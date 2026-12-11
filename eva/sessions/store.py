@@ -31,7 +31,7 @@ class SessionStore:
         self._sessions: dict[str, dict[str, str]] = {}
         if os.path.isdir(folder):
             for name in sorted(os.listdir(folder)):
-                if name.endswith(".json"):
+                if name.endswith(".json") and not name.startswith("."):
                     self._load(name[:-5])
 
     def _load(self, label: str) -> None:
@@ -55,6 +55,22 @@ class SessionStore:
             if str(k).lower() == "authorization" and " " in str(v):
                 self.redactor.add_secret(str(v).split(" ", 1)[1].strip())
         self._sessions[label] = clean
+
+    def save(self, label: str, headers: dict[str, str]) -> str:
+        """Write sessions/<label>.json for a test account Eva created. Never
+        overwrites a session that exists (yours stay yours)."""
+        if not LABEL.match(label):
+            raise SessionError(f"bad session label {label!r}")
+        if not headers or not all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items()):
+            raise SessionError("headers must be a non-empty mapping of strings")
+        os.makedirs(self.folder, exist_ok=True)
+        path = os.path.join(self.folder, label + ".json")
+        if label in self._sessions or os.path.exists(path):
+            raise SessionError(f"session {label!r} exists already; Eva never replaces a session")
+        with open(path, "x", encoding="utf-8") as fh:
+            json.dump({"headers": headers, "created_by": "eva"}, fh)
+        self._load(label)
+        return path
 
     def labels(self) -> list[str]:
         return sorted(self._sessions)

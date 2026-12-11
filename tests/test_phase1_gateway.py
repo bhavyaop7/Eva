@@ -53,7 +53,8 @@ class OutOfScope(GatewayBase):
         r3 = self.gw.request({"method": "POST", "url": self.lab_url("/x"), "body": "a=1"})
         self.assertEqual(r1["refused"], "deny")
         self.assertEqual(r2["refused"], "refuse")
-        self.assertEqual(r3["refused"], "refuse")
+        self.assertEqual(r3["refused"], "approval")  # waits for the human, not sent
+        self.assertRegex(r3["pending_approval"], r"^apr_[0-9a-f]{12}$")
         self.assertEqual(self.lab.total_hits(), 0)
 
     def test_refusals_are_logged_with_reason(self):

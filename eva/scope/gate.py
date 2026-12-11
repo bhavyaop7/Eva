@@ -12,7 +12,8 @@ from .model import Scope, normalize_path
 
 ALLOW = "allow"
 DENY = "deny"  # out of scope: a violation
-REFUSE = "refuse"  # in scope but not allowed this way (method, approval, address)
+REFUSE = "refuse"  # in scope but not allowed this way (method, address)
+APPROVAL = "approval"  # in scope, method allowed, but a human must approve this one request
 
 
 @dataclass
@@ -62,6 +63,11 @@ def decide(scope: Scope, method: str, url: str) -> Decision:
     if path_err:
         return Decision(DENY, path_err, **base)
 
+    excluded = scope.excluded(host, port, path)
+    if excluded is not None:
+        what = excluded.host.pattern + (f" paths {excluded.paths}" if excluded.paths else "")
+        return Decision(DENY, f"{host}{path} is out of scope (out_of_scope: {what})", **base)
+
     rule = next((h for h in scope.hosts if h.matches(host, port)), None)
     if rule is None:
         tp = next((t for t in scope.third_party if t.host.matches(host, port)), None)
@@ -80,8 +86,9 @@ def decide(scope: Scope, method: str, url: str) -> Decision:
     if method not in scope.allowed_methods:
         return Decision(REFUSE, f"method {method} is not allowed by scope.yaml", **base)
     if method in scope.need_approval:
-        # Phase 1: there is no approval channel yet, so these are refused.
-        return Decision(REFUSE, f"method {method} needs your approval", **base)
+        # The gateway holds it until a human approves this exact request
+        # (scope/approvals.py), or an auto_approve rule in scope.yaml covers it.
+        return Decision(APPROVAL, f"method {method} needs your approval", **base)
 
     return Decision(ALLOW, f"{host}:{port} in scope; {why}", **base)
 

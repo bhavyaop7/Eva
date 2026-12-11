@@ -164,10 +164,12 @@ class Tools(LabCase):
         self.assertEqual(self.lab.hits, {})
 
     def test_unsafe_methods_never_reach_the_target(self):
+        # This lab's scope allows only GET, HEAD and OPTIONS, so the gateway refuses
+        # the rest outright. (Approval of allowed POSTs is tested in test_phase9_approval.)
         for m in ("DELETE", "POST", "PUT", "PATCH"):
             r = self.get(method=m)
-            self.assertTrue(r["refused"])
-            self.assertIn("approval", r["error"])
+            self.assertEqual(r["refused"], "refuse")
+            self.assertIn("not allowed", r["reason"])
         self.assertEqual([k for k in self.lab.hits if not k.startswith("/")], [])
         self.assertIn(102, self.lab.orders)
 

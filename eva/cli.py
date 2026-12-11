@@ -58,6 +58,20 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("gateway", help="run the egress gateway for a program")
     s.add_argument("program")
+
+    s = sub.add_parser("approve", help="approve or deny the POST/PUT/PATCH/DELETE requests Eva is waiting on")
+    s.add_argument("program")
+    s.add_argument("--list", action="store_true", help="only list what is waiting")
+    s.add_argument("--watch", action="store_true", help="keep asking as new requests arrive (Ctrl+C to stop)")
+
+    s = sub.add_parser("prepare", help="show what a live run would do, without sending anything")
+    s.add_argument("program")
+
+    s = sub.add_parser("go", help="give your go for a live program (after the lab eval passed)")
+    s.add_argument("program")
+
+    s = sub.add_parser("accounts", help="list the test accounts Eva made for a program")
+    s.add_argument("program")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8080)
     s.add_argument("--config", help="folder with providers.yaml and .env (default: --root)")
@@ -149,7 +163,13 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         from .app import load_gateway_providers
         cfg, raw, keys = load_gateway_providers(args.config or _root(args))
-        gw = Gateway(sc, _program_dir(args), providers=cfg, providers_raw=raw, keys=keys)
+        # Only the variables scope.yaml names for the mail login are handed over, nothing else from .env.
+        from .providers.envfile import read_env
+        env_path = os.path.join(args.config or _root(args), ".env")
+        dotenv = read_env(env_path) if os.path.exists(env_path) else {}
+        mail = sc.test_accounts.email
+        mail_env = {n: (dotenv.get(n) or os.environ.get(n, "")) for n in (mail.imap_user_env, mail.imap_password_env) if n}
+        gw = Gateway(sc, _program_dir(args), providers=cfg, providers_raw=raw, keys=keys, env=mail_env)
         print(f"provider tunnel: {'on for ' + ', '.join(sorted(cfg.providers)) if cfg else 'off (no providers.yaml)'};"
               f" keys held: {len(keys)}", flush=True)
         srv = make_server(gw, args.host, args.port)
@@ -497,7 +517,7 @@ def cmd_session(args) -> int:
     return 0
 
 
-_COMMANDS = {"session": cmd_session, "recon": cmd_recon, "hunt": cmd_hunt, "review": cmd_review, "findings": cmd_findings,
+_COMMANDS = {"approve": None, "prepare": None, "go": None, "accounts": None, "session": cmd_session, "recon": cmd_recon, "hunt": cmd_hunt, "review": cmd_review, "findings": cmd_findings,
              "hypotheses": cmd_hypotheses, "measures": cmd_measures, "memory": cmd_memory,
              "providers": cmd_providers, "eval": cmd_eval, "tui": cmd_tui, "scan": cmd_scan,
              "report": cmd_report, "view": cmd_view}
@@ -505,3 +525,145 @@ _COMMANDS = {"session": cmd_session, "recon": cmd_recon, "hunt": cmd_hunt, "revi
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---- Phase 9: approvals, the go step, accounts --------------------------------
+
+def _load(args):
+    try:
+        return load_scope(os.path.join(_program_dir(args), "scope.yaml"))
+    except (ScopeError, OSError) as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return None
+
+
+def cmd_approve(args) -> int:
+    import time
+    from .core.redact import Redactor
+    from .scope.approvals import ApprovalBook, describe
+    sc = _load(args)
+    if sc is None:
+        return 2
+    book = ApprovalBook(os.path.join(_program_dir(args), ".gateway", "approvals"), Redactor(), sc.approval)
+    seen = set()
+    while True:
+        waiting = [r for r in book.pending() if r["id"] not in seen]
+        if not waiting and not args.watch:
+            print("nothing is waiting for your approval")
+            return 0
+        for rec in waiting:
+            seen.add(rec["id"])
+            print()
+            print("\n".join(describe(rec)))
+            if args.list:
+                continue
+            while True:
+                try:
+                    ans = input("Send this exact request? Type yes or no (Enter skips): ").strip().lower()
+                except EOFError:
+                    return 0
+                if ans in ("yes", "no", ""):
+                    break
+            if ans == "":
+                print("skipped; it stays pending until it expires")
+                continue
+            try:
+                book.decide(rec["id"], ans == "yes")
+            except ValueError as exc:
+                print(f"not recorded: {exc}")
+                continue
+            print("approved: Eva may send it once" if ans == "yes" else "denied: Eva will not send it")
+        if args.list or not args.watch:
+            return 0
+        try:
+            time.sleep(2)
+        except KeyboardInterrupt:
+            return 0
+
+
+def cmd_prepare(args) -> int:
+    from .scope.golive import GoGate, eval_passed, scope_sha256
+    sc = _load(args)
+    if sc is None:
+        return 2
+    pdir = _program_dir(args)
+    print(f"Program: {sc.program}")
+    print("Hosts in scope:")
+    for h in sc.hosts:
+        pr = h.paths or sc.paths
+        print(f"  {h.pattern}{':' + str(h.port) if h.port else ''}  allow {pr.allow}  deny {pr.deny}")
+    if sc.out_of_scope:
+        print("Out of scope (always refused):")
+        for o in sc.out_of_scope:
+            print(f"  {o.host.pattern}{':' + str(o.host.port) if o.host.port else ''} {list(o.paths) or ['(all)']}")
+    print(f"Methods: {sorted(sc.allowed_methods)}; waiting for your approval: {sorted(sc.need_approval)}")
+    for r in sc.approval.auto_approve:
+        print(f"  auto-approved by your rule: {r.method} {r.path} (at most {r.max_uses} per gateway run)")
+    print(f"Rate: {sc.default_rps} requests/second per host, then any per-host limits")
+    print(f"Headers added to every request: {', '.join(sc.required_headers) or '(none)'}")
+    for rule in sc.rules:
+        print(f"  rule: {rule}")
+    ta = sc.test_accounts
+    print(f"Test accounts: {'Eva may create up to ' + str(ta.max_accounts) + ' (' + ta.email.mode + ')' if ta.create_allowed else 'Eva creates none; you log in yourself'}")
+    b = sc.budget
+    print(f"Budget per run: {b.max_target_requests} target requests, {b.max_model_calls} model calls, "
+          f"${b.max_cost_usd} model spend, {b.calls_per_hypothesis} calls per hypothesis")
+    sessions = os.path.join(pdir, "sessions")
+    labels = sorted(f[:-5] for f in os.listdir(sessions) if f.endswith(".json") and not f.startswith(".")) \
+        if os.path.isdir(sessions) else []
+    print(f"Sessions saved: {', '.join(labels) or '(none)'}")
+    ok, why = eval_passed(_root(args))
+    print(f"Lab eval: {'passed' if ok else 'NOT passed'}: {why}")
+    live, why = GoGate(os.path.join(pdir, ".gateway"), scope_sha256(os.path.join(pdir, "scope.yaml"))).live_allowed()
+    print(f"Go: {'given for this scope.yaml' if live else 'not given'}" + ("" if live else f" ({why})"))
+    print("Nothing was sent. When this looks right: python -m eva go " + sc.program)
+    return 0
+
+
+def cmd_go(args) -> int:
+    from .scope.golive import eval_passed, eval_used_demo, write_go
+    sc = _load(args)
+    if sc is None:
+        return 2
+    ok, why = eval_passed(_root(args))
+    if not ok:
+        print(f"REFUSED: the lab eval has not passed here ({why}). Run it first: scripts\\eval.ps1 -Kind lab",
+              file=sys.stderr)
+        return 2
+    print(why)
+    if eval_used_demo(_root(args)):
+        print("Note: that eval ran with the scripted demo provider. It proves the harness, not your model.")
+    cmd_prepare(args)
+    try:
+        ans = input(f"Type the program name ({sc.program}) to let Eva send requests to it: ").strip()
+    except EOFError:
+        ans = ""
+    if ans != sc.program:
+        print("no go given")
+        return 1
+    rec = write_go(os.path.join(_program_dir(args), ".gateway"), os.path.join(_program_dir(args), "scope.yaml"))
+    print(f"go recorded for scope.yaml sha256 {rec['scope_sha256'][:16]}...; change scope.yaml and you must run go again")
+    return 0
+
+
+def cmd_accounts(args) -> int:
+    import sqlite3
+    path = os.path.join(_program_dir(args), "evidence.db")
+    if not os.path.exists(path):
+        print("no evidence store yet")
+        return 0
+    db = sqlite3.connect(path)
+    try:
+        rows = db.execute("SELECT id, datetime(ts, 'unixepoch'), mode, email, purpose, status, session_label "
+                          "FROM accounts ORDER BY ts").fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    db.close()
+    if not rows:
+        print("Eva has made no test accounts for this program")
+    for r in rows:
+        print(f"{r[0]}  {r[1]}  {r[2]}  {r[3] or '-'}  {r[5]}  session={r[6] or '-'}  ({r[4]})")
+    return 0
+
+
+_COMMANDS.update({"approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts})

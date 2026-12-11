@@ -20,6 +20,8 @@ import time
 from dataclasses import dataclass
 
 from ..agents import demo_hunter  # noqa: F401  registers the Demo hunter script
+from ..agents import demo_account  # noqa: F401  registers the Demo account setup script
+from ..agents import account_setup
 from ..agents import hunter as hunter_mod
 from ..agents import registry
 from ..agents.loop import AgentLoop
@@ -155,6 +157,20 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
     coord = agent("coordinator", "code", None)
     status, reason = "done", ""
     try:
+        # 0. test accounts, only when the program allows Eva to make them and a session is missing
+        if ctx.scope.test_accounts.create_allowed and hasattr(ctx.egress, "session_labels"):
+            have = set(ctx.egress.session_labels())
+            missing = tuple(l for l in ROLES_NEEDED if l not in have)
+            if missing:
+                sid = agent("account_setup", "model", coord)
+                tools = account_setup.AccountSetupTools(egress=ctx.egress, scope=ctx.scope, base_url=ctx.base_url,
+                                                        budget=budget, events=events, agent_id=sid, needed=missing)
+                loop = AgentLoop(ctx.router, "hunter", account_setup.page(), tools.tools(), steps=steps,
+                                 events=events, before_call=budget.before_model_call, after_call=spent,
+                                 max_turns=40)
+                res = loop.run(account_setup.brief(ctx.scope, ctx.base_url, missing))
+                agent_done(sid, "done", res.turns, res.stop, res.final_text)
+
         # 1. session health
         check_sessions(ctx, budget, events)
         for _ in ROLES_NEEDED:

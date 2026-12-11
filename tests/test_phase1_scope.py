@@ -5,7 +5,7 @@ import unittest
 
 from helpers import base_scope, make_program
 
-from eva.scope.gate import ALLOW, DENY, REFUSE, decide
+from eva.scope.gate import APPROVAL, ALLOW, DENY, REFUSE, decide
 from eva.scope.model import ScopeError, load_scope, parse_scope
 
 
@@ -113,7 +113,7 @@ class Gate(unittest.TestCase):
     def test_methods(self):
         self.assertEqual(self.v("DELETE", "https://app.example.com/x").verdict, REFUSE)
         d = self.v("POST", "https://app.example.com/x")
-        self.assertEqual(d.verdict, REFUSE)
+        self.assertEqual(d.verdict, APPROVAL)
         self.assertIn("needs your approval", d.reason)
 
     def test_schemes(self):

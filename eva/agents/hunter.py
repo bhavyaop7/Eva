@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from urllib.parse import parse_qsl, urlsplit
 
 from ..core.events import EventBus
@@ -52,6 +53,9 @@ class HunterTools:
         self.spec = spec or registry.HUNTERS["access_control"]
         self.bug_classes = list(self.spec.bug_classes)
         self.agent_id = agent_id
+        self.approval_wait = 600.0  # seconds; never longer than scope.yaml approval.timeout_seconds
+        self.approval_poll = 2.0
+        self.sleep = time.sleep
 
     # ---- tools -----------------------------------------------------------
     def read_recon(self, inp: dict) -> dict:
@@ -123,11 +127,12 @@ class HunterTools:
         if hyp["status"] != "open":
             return {"refused": True, "error": f"{hyp['id']} is closed"}
         method = inp["method"].upper()
-        if method not in SAFE:
-            return {"refused": True, "error": f"{method} needs the human's approval; the hunter cannot send it"}
         path = inp["path"]
         if not path.startswith("/") or path.startswith("//") or re.search(r"[\s\r\n]", path):
             return {"refused": True, "error": "path must be a plain path starting with a single /"}
+        body = inp.get("body")
+        if body is not None and method in SAFE:
+            return {"refused": True, "error": f"{method} takes no body"}
         if hyp["calls"] >= self.cap:
             return {"refused": True, "error": f"{hyp['id']} has used its {self.cap} calls; close it"}
         try:
@@ -136,10 +141,17 @@ class HunterTools:
             return {"refused": True, "error": str(exc)}
         calls = self.db.bump_calls(hyp["id"])
         session = inp.get("session", "attacker")
+        headers = dict(inp.get("headers") or {})
+        if body is not None:
+            headers.setdefault("Content-Type", inp.get("content_type") or "application/json")
         spec = {"method": method, "url": self.base_url + path,
-                "session": None if session == "none" else session,
-                "headers": inp.get("headers") or {}}
+                "session": None if session == "none" else session, "headers": headers,
+                "why": f"{hyp['id']} ({hyp['bug_class']}): {hyp['hypothesis'][:300]}"}
+        if body is not None:
+            spec["body"] = body if isinstance(body, str) else json.dumps(body)
         r = self.egress.request(spec)
+        if r.get("pending_approval"):
+            r = self._wait_for_approval(spec, r)
         out = {k: r.get(k) for k in ("ok", "evidence_id", "status", "redirect", "body_note", "refused", "reason",
                                      "error") if r.get(k) is not None}
         if r.get("ok"):
@@ -151,6 +163,27 @@ class HunterTools:
         if calls >= 0.8 * self.cap:
             out["warning"] = f"{hyp['id']} has used {calls} of {self.cap} calls; conclude it soon"
         return out
+
+    def _wait_for_approval(self, spec: dict, pending: dict) -> dict:
+        """POST, PUT, PATCH and DELETE wait for you: `eva approve <program>` in
+        another window. The gateway decides; this only waits and re-sends."""
+        aid = pending["pending_approval"]
+        if self.events:
+            self.events.emit("approval_needed", approval_id=aid, method=spec["method"], url=spec["url"],
+                             agent=self.agent_id, command=pending.get("reason", ""))
+        deadline = time.monotonic() + min(self.approval_wait, float(pending.get("timeout_seconds") or 600))
+        status = "pending"
+        while time.monotonic() < deadline:
+            status = self.egress.approval_status(aid).get("status", "unknown")
+            if status != "pending":
+                break
+            self.sleep(self.approval_poll)
+        if self.events:
+            self.events.emit("approval_answer", approval_id=aid, status=status, agent=self.agent_id)
+        if status != "approved":
+            return {"ok": False, "refused": "approval",
+                    "reason": f"approval {aid} is {status}; the request was not sent. Move on or close the hypothesis."}
+        return self.egress.request({**spec, "approval_id": aid})
 
     def close_hypothesis(self, inp: dict) -> dict:
         hyp = self.db.hypothesis(inp["hypothesis_id"])
@@ -231,13 +264,17 @@ class HunterTools:
                      "disproof": {"type": "string", "maxLength": 1000}},
                   "required": ["endpoint", "bug_class", "hypothesis", "expected_signal", "disproof"],
                   "additionalProperties": False}, self.record_hypothesis, "paperwork"),
-            Tool("http_request", "Send one request to the target through the scope gateway, as a named session.",
+            Tool("http_request", "Send one request to the target through the scope gateway, as a named session. "
+                 "POST, PUT, PATCH and DELETE wait until the human approves that exact request (or a rule in "
+                 "scope.yaml does); say why in your hypothesis, and expect a no.",
                  {"type": "object", "properties": {
                      "hypothesis_id": s, "method": {"type": "string", "enum": ["GET", "HEAD", "OPTIONS", "POST",
                                                                                "PUT", "PATCH", "DELETE"]},
                      "path": {"type": "string", "maxLength": 2000},
                      "session": {"type": "string", "enum": ["attacker", "victim", "none"]},
-                     "headers": {"type": "object"}},
+                     "headers": {"type": "object"},
+                     "body": {"type": "string", "maxLength": 20000},
+                     "content_type": {"type": "string", "maxLength": 100}},
                   "required": ["hypothesis_id", "method", "path", "session"], "additionalProperties": False},
                  self.http_request, "target"),
             Tool("diff_identity", "Compare two evidence records: status, content type, body and changed JSON "

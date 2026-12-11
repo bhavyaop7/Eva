@@ -38,7 +38,14 @@ _TOP_KEYS = {
     "notes",
     "session_health",
     "budget",
+    "out_of_scope",
+    "user_agent",
+    "rules",
+    "test_accounts",
+    "approval",
 }
+
+MAIL_MODES = ("none", "platform_alias", "temp_mail", "lab")
 
 
 @dataclass
@@ -132,6 +139,59 @@ class Budget:
 
 
 @dataclass
+class OutOfScope:
+    """An asset the program excludes. Checked before the in-scope hosts, so a
+    wildcard in hosts cannot pull it back in. With paths, only those paths are
+    excluded on that host."""
+    host: HostRule
+    paths: list[str] = field(default_factory=list)
+
+    def matches(self, host: str, port: int, path: str) -> bool:
+        if not self.host.matches(host, port):
+            return False
+        if not self.paths:
+            return True
+        norm, _ = normalize_path(path)
+        return any(fnmatch.fnmatchcase(c.lower(), p.lower()) for p in self.paths for c in (path, norm))
+
+
+@dataclass
+class MailConfig:
+    mode: str = "none"
+    alias: str = ""  # platform_alias: e.g. yourhandle+{tag}@wearehackerone.com
+    imap_host: str = ""
+    imap_port: int = 993
+    imap_user_env: str = "EVA_IMAP_USER"
+    imap_password_env: str = "EVA_IMAP_PASSWORD"
+    imap_folder: str = "INBOX"
+    temp_mail_api: str = ""  # temp_mail / lab: base URL of a mail.tm-style API
+
+
+@dataclass
+class TestAccounts:
+    """Whether Eva may create test accounts on this program, and how many.
+    Off unless the program's rules allow account creation."""
+    create_allowed: bool = False
+    max_accounts: int = 2
+    signup_path: str = ""
+    login_path: str = ""
+    email: MailConfig = field(default_factory=MailConfig)
+
+
+@dataclass
+class AutoApprove:
+    method: str
+    path: str
+    max_uses: int
+
+
+@dataclass
+class ApprovalPolicy:
+    timeout_seconds: int = 600
+    auto_approve: list[AutoApprove] = field(default_factory=list)
+
+
+@dataclass
 class Scope:
     program: str
     report_channel: str
@@ -150,6 +210,13 @@ class Scope:
     notes: str = ""
     session_health: "SessionHealth | None" = None
     budget: "Budget" = None  # type: ignore[assignment]
+    out_of_scope: list[OutOfScope] = field(default_factory=list)
+    rules: list[str] = field(default_factory=list)
+    test_accounts: TestAccounts = field(default_factory=TestAccounts)
+    approval: ApprovalPolicy = field(default_factory=ApprovalPolicy)
+
+    def excluded(self, host: str, port: int, path: str) -> "OutOfScope | None":
+        return next((o for o in self.out_of_scope if o.matches(host, port, path)), None)
 
     def rps_for(self, hostport: str) -> float:
         return self.per_host_rps.get(hostport, self.default_rps)
@@ -281,6 +348,35 @@ def parse_scope(data: dict) -> Scope:
             or budget.max_cost_usd < 0:
         raise ScopeError("budget values must be positive")
 
+    oos = []
+    for entry in data.get("out_of_scope", []) or []:
+        if isinstance(entry, str):
+            h, p = _parse_hostport(entry)
+            oos.append(OutOfScope(HostRule(h, p)))
+        elif isinstance(entry, dict) and "host" in entry and not set(entry) - {"host", "paths"}:
+            h, p = _parse_hostport(entry["host"])
+            paths = entry.get("paths") or []
+            if not isinstance(paths, list) or not all(isinstance(x, str) and x.startswith("/") for x in paths):
+                raise ScopeError("out_of_scope paths must be a list of patterns starting with /")
+            oos.append(OutOfScope(HostRule(h, p), list(paths)))
+        else:
+            raise ScopeError(f"out_of_scope entries are a host, or 'host' with optional 'paths': {entry!r}")
+
+    ua = data.get("user_agent")
+    if ua is not None:
+        ua = str(ua)
+        if not ua.strip() or any(c in ua for c in "\r\n\0"):
+            raise ScopeError("user_agent must be one line of text")
+        if not any(k.lower() == "user-agent" for k in req_headers):
+            req_headers = {**req_headers, "User-Agent": ua}
+
+    rules = data.get("rules") or []
+    if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
+        raise ScopeError("rules must be a list of strings (the program's rules, in your words)")
+
+    accounts = _test_accounts(data.get("test_accounts"))
+    approval = _approval(data.get("approval"))
+
     return Scope(
         program=str(data["program"]),
         report_channel=str(data["report_channel"]),
@@ -299,7 +395,84 @@ def parse_scope(data: dict) -> Scope:
         notes=str(data.get("notes", "")),
         session_health=health,
         budget=budget,
+        out_of_scope=oos,
+        rules=[r.strip()[:500] for r in rules if r.strip()][:50],
+        test_accounts=accounts,
+        approval=approval,
     )
+
+
+def _test_accounts(obj) -> TestAccounts:
+    if obj is None:
+        return TestAccounts()
+    keys = {"create_allowed", "max_accounts", "signup_path", "login_path", "email"}
+    if not isinstance(obj, dict) or set(obj) - keys:
+        raise ScopeError(f"test_accounts takes {sorted(keys)}")
+    if "create_allowed" in obj and not isinstance(obj["create_allowed"], bool):
+        raise ScopeError("test_accounts.create_allowed must be true or false")
+    ta = TestAccounts(create_allowed=bool(obj.get("create_allowed", False)),
+                      max_accounts=int(obj.get("max_accounts", 2)),
+                      signup_path=str(obj.get("signup_path") or ""), login_path=str(obj.get("login_path") or ""))
+    if not 1 <= ta.max_accounts <= 10:
+        raise ScopeError("test_accounts.max_accounts must be between 1 and 10")
+    for k in ("signup_path", "login_path"):
+        v = getattr(ta, k)
+        if v and not v.startswith("/"):
+            raise ScopeError(f"test_accounts.{k} must start with /")
+    em = obj.get("email") or {}
+    ekeys = {"mode", "alias", "imap_host", "imap_port", "imap_user_env", "imap_password_env", "imap_folder",
+             "temp_mail_api"}
+    if not isinstance(em, dict) or set(em) - ekeys:
+        raise ScopeError(f"test_accounts.email takes {sorted(ekeys)}")
+    mc = MailConfig(mode=str(em.get("mode", "none")), alias=str(em.get("alias") or ""),
+                    imap_host=str(em.get("imap_host") or ""), imap_port=int(em.get("imap_port", 993)),
+                    imap_user_env=str(em.get("imap_user_env") or "EVA_IMAP_USER"),
+                    imap_password_env=str(em.get("imap_password_env") or "EVA_IMAP_PASSWORD"),
+                    imap_folder=str(em.get("imap_folder") or "INBOX"),
+                    temp_mail_api=str(em.get("temp_mail_api") or "").rstrip("/"))
+    if mc.mode not in MAIL_MODES:
+        raise ScopeError(f"test_accounts.email.mode must be one of {list(MAIL_MODES)}")
+    if mc.mode == "platform_alias":
+        if mc.alias.count("{tag}") != 1 or "@" not in mc.alias or any(c in mc.alias for c in " \r\n"):
+            raise ScopeError("platform_alias needs alias with one {tag}, e.g. yourhandle+{tag}@wearehackerone.com")
+        if not mc.imap_host:
+            raise ScopeError("platform_alias needs imap_host: Eva reads the verification mail from your inbox "
+                             "over IMAP (only mail sent to that exact alias)")
+    if mc.mode in ("temp_mail", "lab"):
+        if not mc.temp_mail_api.startswith(("https://", "http://")):
+            raise ScopeError("temp_mail needs temp_mail_api, the base URL of a mail.tm-style API")
+        if mc.mode == "temp_mail" and not mc.temp_mail_api.startswith("https://"):
+            raise ScopeError("temp_mail_api must be https (lab mode may use http on this machine)")
+    if ta.create_allowed and mc.mode == "none":
+        raise ScopeError("test_accounts.create_allowed is true but email.mode is none; pick platform_alias or "
+                         "temp_mail, whichever the program's rules allow")
+    ta.email = mc
+    return ta
+
+
+def _approval(obj) -> ApprovalPolicy:
+    if obj is None:
+        return ApprovalPolicy()
+    if not isinstance(obj, dict) or set(obj) - {"timeout_seconds", "auto_approve"}:
+        raise ScopeError("approval takes timeout_seconds and auto_approve")
+    pol = ApprovalPolicy(timeout_seconds=int(obj.get("timeout_seconds", 600)))
+    if not 10 <= pol.timeout_seconds <= 3600:
+        raise ScopeError("approval.timeout_seconds must be between 10 and 3600")
+    for e in obj.get("auto_approve") or []:
+        if not isinstance(e, dict) or set(e) - {"method", "path", "max_uses"} or not {"method", "path"} <= set(e):
+            raise ScopeError("auto_approve entries take method, path and optional max_uses")
+        m = str(e["method"]).upper()
+        if m == "DELETE":
+            raise ScopeError("DELETE is never auto-approved; it always asks you, one request at a time")
+        if m not in ("POST", "PUT", "PATCH"):
+            raise ScopeError("auto_approve covers POST, PUT or PATCH only")
+        if not str(e["path"]).startswith("/") or "*" in str(e["path"])[:-1]:
+            raise ScopeError("auto_approve path must start with / and may only end in *")
+        n = int(e.get("max_uses", 5))
+        if not 1 <= n <= 100:
+            raise ScopeError("auto_approve max_uses must be between 1 and 100")
+        pol.auto_approve.append(AutoApprove(m, str(e["path"]), n))
+    return pol
 
 
 def load_scope(path: str) -> Scope:

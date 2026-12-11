@@ -21,9 +21,21 @@ class InProcessEgress:
     def evidence_search(self, text: str) -> list[dict]:
         return self.gw.evidence.search(text)
 
+    def approval_status(self, aid: str) -> dict:
+        return self.gw.approval_status(aid)
+
+    def session_labels(self) -> list[str]:
+        return self.gw.session_labels()
+
+    def mail(self, spec: dict) -> dict:
+        return self.gw.mail(spec)
+
+    def save_session(self, spec: dict) -> dict:
+        return self.gw.save_session(spec)
+
 
 class HttpEgress:
-    def __init__(self, base_url: str, timeout: float = 60) -> None:
+    def __init__(self, base_url: str, timeout: float = 90) -> None:
         self.base = base_url.rstrip("/")
         self.timeout = timeout
 
@@ -51,3 +63,16 @@ class HttpEgress:
     def evidence_search(self, text: str) -> list[dict]:
         from urllib.parse import quote
         return self._call("GET", "/v1/evidence?search=" + quote(text, safe="")).get("results", [])
+
+    def approval_status(self, aid: str) -> dict:
+        from urllib.parse import quote
+        return self._call("GET", f"/v1/approval/{quote(aid, safe='')}")
+
+    def session_labels(self) -> list[str]:
+        return self._call("GET", "/v1/sessions").get("labels", [])
+
+    def mail(self, spec: dict) -> dict:
+        return self._call("POST", "/v1/mail", spec)
+
+    def save_session(self, spec: dict) -> dict:
+        return self._call("POST", "/v1/session/save", spec)

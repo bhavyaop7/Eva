@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import http.client
+import ipaddress
 import json
 import os
 import socket
@@ -30,7 +31,11 @@ from ..core.log import get_logger
 from ..core.redact import Redactor, header_is_secret
 from ..evidence.store import EvidenceStore
 from ..sessions.store import SessionError, SessionStore
-from .gate import ALLOW, decide, resolve_checked
+from ..evidence.store import _is_text
+from .approvals import ApprovalBook
+from .gate import ALLOW, APPROVAL, decide, resolve_checked
+from .golive import GoGate, scope_sha256
+from .vault import Vault
 from .model import Scope
 from . import tunnel
 from .ratelimit import RateLimiter
@@ -70,7 +75,7 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 class Gateway:
     def __init__(self, scope: Scope, program_dir: str, redactor: Redactor | None = None,
                  clock=time.monotonic, sleep=time.sleep, providers=None, providers_raw: dict | None = None,
-                 keys: dict[str, str] | None = None) -> None:
+                 keys: dict[str, str] | None = None, env: dict[str, str] | None = None) -> None:
         self.scope = scope
         self.providers = providers  # ProvidersConfig for the provider tunnel, or None
         self.providers_raw = providers_raw  # the same, as plain data for the engine (no secrets in it)
@@ -87,11 +92,20 @@ class Gateway:
         self.halted: str | None = None
         self._lock = threading.Lock()
         self.spend = None
+        private = os.path.join(program_dir, ".gateway")  # masked in the engine container
+        os.makedirs(private, exist_ok=True)
         if providers is not None:
             from ..providers.spend import SpendLedger
-            private = os.path.join(program_dir, ".gateway")  # masked in the engine container
-            os.makedirs(private, exist_ok=True)
             self.spend = SpendLedger(os.path.join(private, "gateway-spend.db"))
+        self.vault = Vault(os.path.join(program_dir, "sessions", ".vault.json"), self.redactor)
+        self.approvals = ApprovalBook(os.path.join(private, "approvals"), self.redactor, scope.approval)
+        scope_file = os.path.join(program_dir, "scope.yaml")
+        self.go = GoGate(private, scope_sha256(scope_file) if os.path.exists(scope_file) else "")
+        self.env = env or {}
+        for v in self.env.values():
+            if v and len(v) >= 4:
+                self.redactor.add_secret(v)
+        self._accounts = None
 
     # ---- the one way out -------------------------------------------------
     def request(self, spec: dict) -> dict:
@@ -99,23 +113,59 @@ class Gateway:
         url = str(spec.get("url", ""))
         session = spec.get("session")
         caller_headers = spec.get("headers") or {}
+        vault_mode = bool(spec.get("vault"))
+        full_body = bool(spec.get("full_body"))
         body = self._body(spec)
+        approval_note = ""
 
         with self._lock:
             halted = self.halted
         if halted:
             return self._refuse(method, url, "halted", f"gateway halted after a scope violation: {halted}")
 
+        # A link from a verification mail: swap in the real link, then check it like any URL.
+        if "/__eva_link/" in url:
+            real = self.vault.resolve_link(url)
+            if real is None:
+                return self._refuse(method, url, "refuse", "unknown or foreign mail link placeholder")
+            url = real
+
         d = decide(self.scope, method, url)
-        if d.verdict != ALLOW:
+        if d.verdict not in (ALLOW, APPROVAL):
             if d.violation and self.scope.on_violation == "halt":
                 with self._lock:
                     self.halted = d.reason
             return self._refuse(method, url, d.verdict, d.reason)
 
+        # Placeholders become real values only for in-scope (not third-party) hosts.
+        if not d.third_party:
+            url, _ = self.vault.restore(url, d.host)
+            if url != str(spec.get("url", "")) and "/__eva_link/" not in str(spec.get("url", "")):
+                d2 = decide(self.scope, method, url)
+                if d2.verdict not in (ALLOW, APPROVAL):
+                    return self._refuse(method, url, d2.verdict, d2.reason)
+            if body is not None and b"EVASECRET_" in body:
+                restored, _ = self.vault.restore(body.decode("utf-8", "replace"), d.host)
+                body = restored.encode("utf-8")
+
         ip, why = resolve_checked(d.host, d.port, self.scope.allow_private_addresses)
         if ip is None:
             return self._refuse(method, url, "refuse", why)
+        if not ipaddress.ip_address(ip).is_private and not ipaddress.ip_address(ip).is_loopback:
+            live, why = self.go.live_allowed()
+            if not live:
+                return self._refuse(method, url, "refuse", why)
+
+        # State-changing methods: an approval you gave for this exact request,
+        # or an auto_approve rule in scope.yaml. Checked last, so you are never
+        # asked about a request the gateway would refuse anyway.
+        if d.verdict == APPROVAL:
+            ok, why = self._approved(spec, method, url, d.reason)
+            if ok is None:
+                return why  # pending: tells the caller how to get it approved
+            if not ok:
+                return self._refuse(method, url, "refuse", why)
+            approval_note = why
 
         headers: list[tuple[str, str]] = []
         dropped = []
@@ -126,9 +176,19 @@ class Gateway:
             if any(c in str(k) + str(v) for c in "\r\n\0") or not str(k).strip():
                 return self._refuse(method, url, "refuse", "header names and values may not contain line breaks or NUL")
             kl = str(k).lower()
-            if kl in _DROP or kl in required_lower or header_is_secret(kl) or kl.startswith("proxy-"):
+            if kl in _DROP or kl in required_lower or kl.startswith("proxy-"):
                 dropped.append(str(k))
                 continue
+            if header_is_secret(kl):
+                # A credential header is kept only when it carries placeholders this
+                # gateway issued (vault mode); the real values go in here.
+                if not d.third_party and self.vault.has_placeholder(str(v)):
+                    v, _ = self.vault.restore(str(v), d.host)
+                else:
+                    dropped.append(str(k))
+                    continue
+            elif not d.third_party and "EVASECRET_" in str(v):
+                v, _ = self.vault.restore(str(v), d.host)
             headers.append((str(k), str(v)))
         if session is not None:
             try:
@@ -175,6 +235,10 @@ class Gateway:
 
         elapsed = int((time.monotonic() - started) * 1000)
         notes = []
+        if approval_note:
+            notes.append(approval_note)
+        if spec.get("origin"):
+            notes.append(f"sent for {str(spec['origin'])[:40]}")
         if truncated_store:
             notes.append(f"response larger than {MAX_RESPONSE_BYTES} bytes; stored truncated")
         if dropped:
@@ -195,6 +259,8 @@ class Gateway:
             elapsed_ms=elapsed, note="; ".join(notes),
         )
         self.log.info("SENT %s %s session=%s -> %s %s (waited %.2fs)", method, url, session, status, eid, waited)
+        if vault_mode and not d.third_party:
+            return self._vault_response(d.host, eid, status, resp_headers, data, redirect, elapsed, full_body)
         stored = self.evidence.get(eid)
         text = stored["resp_body"] or ""
         return {
@@ -208,6 +274,102 @@ class Gateway:
             "redirect": redirect,
             "elapsed_ms": elapsed,
         }
+
+    def _vault_response(self, host: str, eid: str, status: int, resp_headers, data: bytes, redirect, elapsed,
+                        full_body: bool) -> dict:
+        """Vault mode (the browser, account setup): credentials come back as
+        placeholders instead of [REDACTED], so they can be sent again through
+        this gateway, and only through it."""
+        headers = [(k, self.vault.protect_header(k, v, host)) for k, v in resp_headers]
+        ctype = next((v for k, v in resp_headers if k.lower() == "content-type"), "")
+        is_text = _is_text(ctype, data)
+        out = {"ok": True, "evidence_id": eid, "status": status, "headers": headers, "redirect": redirect,
+               "elapsed_ms": elapsed, "vault": True}
+        if is_text:
+            text = self.vault.protect_text(data.decode("utf-8", "replace"), host)
+            if full_body:
+                out["body_b64"] = base64.b64encode(text.encode("utf-8")).decode("ascii")
+            out["body"] = text[:RETURN_BODY_CHARS]
+            out["body_truncated"] = len(text) > RETURN_BODY_CHARS
+        else:
+            if full_body:
+                out["body_b64"] = base64.b64encode(data).decode("ascii")
+            out["body"] = ""
+            out["body_note"] = f"binary body, {len(data)} bytes"
+        return out
+
+    def _approved(self, spec: dict, method: str, url: str, reason: str):
+        """(True, note) to send, (False, why) to refuse, or (None, pending_dict)."""
+        aid = spec.get("approval_id")
+        if aid:
+            ok, why = self.approvals.consume(str(aid), spec)
+            return ok, (f"approval {aid}: {why}" if ok else why)
+        rule = self.approvals.auto_rule(method, url)
+        if rule is not None:
+            return True, f"auto-approved by your scope.yaml rule {rule.method} {rule.path}"
+        aid = self.approvals.ask(spec, reason, str(spec.get("why") or ""))
+        gid = self.evidence.log_refusal(method, url, "approval", f"waiting for your approval {aid}")
+        self.log.info("APPROVAL NEEDED %s %s: %s", method, url, aid)
+        return None, {"ok": False, "refused": "approval", "pending_approval": aid, "gate_log_id": gid,
+                      "reason": f"{reason}. Waiting for the human: python -m eva approve {self.scope.program}",
+                      "timeout_seconds": self.scope.approval.timeout_seconds}
+
+    def approval_status(self, aid: str) -> dict:
+        return {"id": aid, "status": self.approvals.status(aid)}
+
+    def session_labels(self) -> list[str]:
+        return self.sessions.labels()
+
+    # ---- test accounts and sessions Eva makes ------------------------------
+    def _link_in_scope(self, url: str) -> bool:
+        d = decide(self.scope, "GET", url)
+        return d.allowed and not d.third_party
+
+    @property
+    def accounts(self):
+        if self._accounts is None:
+            from ..mail.accounts import AccountBook
+            self._accounts = AccountBook(scope=self.scope, evidence_path=self.evidence.path,
+                                         sessions_dir=os.path.join(self.program_dir, "sessions"),
+                                         vault=self.vault, redactor=self.redactor, env=self.env,
+                                         in_scope=self._link_in_scope)
+        return self._accounts
+
+    def mail(self, spec: dict) -> dict:
+        op = spec.get("op")
+        if op == "new_account":
+            return self.accounts.new_account(str(spec.get("purpose") or "auth testing"))
+        if op == "inbox":
+            return self.accounts.inbox(str(spec.get("account_id") or ""))
+        if op == "mark":
+            return self.accounts.mark(str(spec.get("account_id") or ""), str(spec.get("status") or ""),
+                                      spec.get("session_label"))
+        return {"ok": False, "error": "op must be new_account, inbox or mark"}
+
+    def save_session(self, spec: dict) -> dict:
+        """Save headers (placeholders allowed) as sessions/<label>.json for an
+        in-scope host. Real values go in here and never leave the gateway."""
+        label = str(spec.get("label") or "")
+        host = str(spec.get("host") or "")
+        headers = spec.get("headers")
+        if not isinstance(headers, dict) or not headers:
+            return {"ok": False, "error": "headers must be a non-empty mapping"}
+        if not self._link_in_scope(f"https://{host}/") and not self._link_in_scope(f"http://{host}/"):
+            return {"ok": False, "error": f"{host!r} is not an in-scope host"}
+        hostname = urlsplit(f"http://{host}/").hostname or ""
+        real = {}
+        for k, v in headers.items():
+            if any(c in str(k) + str(v) for c in "\r\n\0"):
+                return {"ok": False, "error": "line breaks are not allowed in headers"}
+            real[str(k)], _ = self.vault.restore(str(v), hostname)
+            if "EVASECRET_" in real[str(k)]:
+                return {"ok": False, "error": "a placeholder did not belong to this host"}
+        try:
+            self.sessions.save(label, real)
+        except SessionError as exc:
+            return {"ok": False, "error": str(exc)}
+        self.log.info("session %s saved by Eva for %s", label, host)
+        return {"ok": True, "label": label}
 
     def _body(self, spec: dict) -> bytes | None:
         if spec.get("body_b64") is not None:
@@ -269,6 +431,10 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> Threadin
                 from urllib.parse import unquote
                 q = unquote(self.path.split("=", 1)[1])[:200]
                 return self._json(200, {"results": gw.evidence.search(q)})
+            if self.path.startswith("/v1/approval/"):
+                return self._json(200, gw.approval_status(self.path.rsplit("/", 1)[1][:40]))
+            if self.path == "/v1/sessions":
+                return self._json(200, {"labels": gw.session_labels()})
             if self.path.startswith("/v1/evidence/"):
                 rec = gw.evidence.get(self.path.rsplit("/", 1)[1])
                 return self._json(200 if rec else 404, rec or {"ok": False, "reason": "no such evidence"})
@@ -291,7 +457,8 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> Threadin
                 self.end_headers()
                 self.wfile.write(data)
                 return
-            if self.path != "/v1/request":
+            routes = {"/v1/request": gw.request, "/v1/mail": gw.mail, "/v1/session/save": gw.save_session}
+            if self.path not in routes:
                 return self._json(404, {"ok": False, "reason": "not found"})
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > MAX_REQUEST_JSON:
@@ -302,7 +469,7 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> Threadin
                     raise ValueError("not an object")
             except ValueError as exc:
                 return self._json(400, {"ok": False, "reason": f"bad JSON: {exc}"})
-            self._json(200, gw.request(spec))
+            self._json(200, routes[self.path](spec))
 
         def _refuse_other(self):
             if self._not_a_proxy():
