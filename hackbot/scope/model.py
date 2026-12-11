@@ -1,0 +1,270 @@
+"""Scope rules loaded from a program's scope.yaml.
+
+The loader is strict: unknown keys are errors, and a program whose rules do not
+say automation and AI testing are allowed refuses to load.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+from urllib.parse import unquote
+from dataclasses import dataclass, field
+
+import yaml
+
+
+class ScopeError(Exception):
+    """scope.yaml is missing, invalid, or forbids automated/AI testing."""
+
+
+ALL_METHODS = {"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE", "TRACE", "CONNECT"}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+_TOP_KEYS = {
+    "program",
+    "automation_allowed",
+    "ai_testing_allowed",
+    "report_channel",
+    "rewards",
+    "allow_private_addresses",
+    "hosts",
+    "paths",
+    "methods",
+    "rate_limit",
+    "required_headers",
+    "redirects",
+    "third_party",
+    "on_violation",
+    "notes",
+}
+
+
+@dataclass
+class PathRules:
+    allow: list[str] = field(default_factory=lambda: ["/*"])
+    deny: list[str] = field(default_factory=list)
+
+    def permits(self, path: str) -> tuple[bool, str]:
+        """Deny rules are checked on the raw path and on the decoded, normalised
+        path, ignoring case, so /%61dmin, //admin, /./admin and /ADMIN cannot
+        slip past a /admin* deny rule. Allow rules use the normalised path."""
+        norm, err = normalize_path(path)
+        if err:
+            return False, err
+        for pat in self.deny:
+            for candidate in (path, norm):
+                if fnmatch.fnmatchcase(candidate.lower(), pat.lower()):
+                    return False, f"path {path} matches deny rule {pat}"
+        for pat in self.allow:
+            if fnmatch.fnmatchcase(norm, pat):
+                return True, f"path matches {pat}"
+        return False, f"path {path} matches no allow rule"
+
+
+def normalize_path(path: str) -> tuple[str, str]:
+    """Percent-decode (up to 3 rounds, to catch double encoding), drop empty and
+    '.' segments. Returns (normalised, error). Traversal, backslashes and
+    control characters are errors."""
+    decoded = path
+    for _ in range(3):
+        nxt = unquote(decoded)
+        if nxt == decoded:
+            break
+        decoded = nxt
+    if "\\" in decoded:
+        return "", "path contains a backslash; not allowed"
+    if any(ord(c) < 32 or ord(c) == 127 for c in decoded):
+        return "", "path contains control characters; not allowed"
+    segments = decoded.split("/")
+    if ".." in segments:
+        return "", "path traversal sequences are not allowed"
+    kept = [seg for seg in segments if seg not in ("", ".")]
+    norm = "/" + "/".join(kept)
+    if decoded.endswith("/") and norm != "/":
+        norm += "/"
+    return norm, ""
+
+
+@dataclass
+class HostRule:
+    pattern: str  # exact host or *.example.com (subdomains only)
+    port: int | None  # None means 80 and 443
+    paths: PathRules | None = None
+
+    def matches(self, host: str, port: int) -> bool:
+        host = host.lower().rstrip(".")
+        pat = self.pattern.lower().rstrip(".")
+        if self.port is None:
+            if port not in (80, 443):
+                return False
+        elif port != self.port:
+            return False
+        if pat.startswith("*."):
+            suffix = pat[1:]  # ".example.com"
+            return host.endswith(suffix) and len(host) > len(suffix)
+        return host == pat
+
+
+@dataclass
+class ThirdPartyRule:
+    host: HostRule
+    policy: str  # "deny" or "read"
+
+
+@dataclass
+class Scope:
+    program: str
+    report_channel: str
+    rewards: dict
+    allow_private_addresses: bool
+    hosts: list[HostRule]
+    paths: PathRules
+    allowed_methods: set[str]
+    need_approval: set[str]
+    default_rps: float
+    per_host_rps: dict[str, float]
+    required_headers: dict[str, str]
+    follow_redirects: bool
+    third_party: list[ThirdPartyRule]
+    on_violation: str  # "halt" or "log"
+    notes: str = ""
+
+    def rps_for(self, hostport: str) -> float:
+        return self.per_host_rps.get(hostport, self.default_rps)
+
+
+def _parse_hostport(text: str) -> tuple[str, int | None]:
+    text = str(text).strip()
+    if not text:
+        raise ScopeError("empty host entry")
+    if "://" in text or "/" in text:
+        raise ScopeError(f"host entry must be a host or host:port, not a URL: {text!r}")
+    if text.count(":") == 1:
+        h, p = text.split(":")
+        try:
+            return h, int(p)
+        except ValueError as exc:
+            raise ScopeError(f"bad port in {text!r}") from exc
+    return text, None
+
+
+def _paths(obj, where: str) -> PathRules:
+    if obj is None:
+        return PathRules()
+    if not isinstance(obj, dict) or set(obj) - {"allow", "deny"}:
+        raise ScopeError(f"{where}: paths must be a mapping with allow/deny lists")
+    allow = obj.get("allow", ["/*"])
+    deny = obj.get("deny", [])
+    for lst in (allow, deny):
+        if not isinstance(lst, list) or not all(isinstance(x, str) and x.startswith("/") for x in lst):
+            raise ScopeError(f"{where}: path rules must be lists of patterns starting with /")
+    return PathRules(allow=list(allow), deny=list(deny))
+
+
+def _host_rule(entry, where: str) -> HostRule:
+    if isinstance(entry, str):
+        h, p = _parse_hostport(entry)
+        return HostRule(h, p)
+    if isinstance(entry, dict):
+        extra = set(entry) - {"host", "paths"}
+        if extra or "host" not in entry:
+            raise ScopeError(f"{where}: host entries take 'host' and optional 'paths'")
+        h, p = _parse_hostport(entry["host"])
+        return HostRule(h, p, _paths(entry.get("paths"), where) if "paths" in entry else None)
+    raise ScopeError(f"{where}: bad host entry {entry!r}")
+
+
+def parse_scope(data: dict) -> Scope:
+    if not isinstance(data, dict):
+        raise ScopeError("scope.yaml must be a mapping")
+    unknown = set(data) - _TOP_KEYS
+    if unknown:
+        raise ScopeError(f"unknown keys in scope.yaml: {sorted(unknown)}")
+
+    for key in ("automation_allowed", "ai_testing_allowed"):
+        if key not in data:
+            raise ScopeError(f"{key} is missing; the harness will not start without it")
+        if data[key] is not True:
+            raise ScopeError(f"{key} is not true for this program; the harness refuses to start")
+
+    for key in ("program", "report_channel", "hosts"):
+        if key not in data:
+            raise ScopeError(f"{key} is required")
+
+    hosts = data["hosts"]
+    if not isinstance(hosts, list) or not hosts:
+        raise ScopeError("hosts must be a non-empty list")
+    host_rules = [_host_rule(h, "hosts") for h in hosts]
+
+    methods = data.get("methods", {}) or {}
+    if set(methods) - {"allowed", "need_approval"}:
+        raise ScopeError("methods takes 'allowed' and 'need_approval'")
+    allowed = {m.upper() for m in methods.get("allowed", sorted(SAFE_METHODS))}
+    need = {m.upper() for m in methods.get("need_approval", ["POST", "PUT", "PATCH", "DELETE"])}
+    bad = (allowed | need) - ALL_METHODS
+    if bad:
+        raise ScopeError(f"unknown methods: {sorted(bad)}")
+    # Destructive methods always need approval, whatever the file says.
+    need |= (allowed - SAFE_METHODS)
+
+    rl = data.get("rate_limit", {}) or {}
+    if set(rl) - {"default_rps", "per_host"}:
+        raise ScopeError("rate_limit takes 'default_rps' and 'per_host'")
+    default_rps = float(rl.get("default_rps", 1))
+    per_host = {str(k): float(v) for k, v in (rl.get("per_host") or {}).items()}
+    for v in [default_rps, *per_host.values()]:
+        if v <= 0 or v > 50:
+            raise ScopeError("rate limits must be between 0 and 50 requests per second")
+
+    req_headers = data.get("required_headers", {}) or {}
+    if not isinstance(req_headers, dict):
+        raise ScopeError("required_headers must be a mapping")
+
+    redirects = data.get("redirects", {}) or {}
+    if set(redirects) - {"follow"}:
+        raise ScopeError("redirects takes 'follow'")
+    if redirects.get("follow", False):
+        raise ScopeError("redirects.follow: true is not supported; redirects are recorded, never followed")
+
+    third = []
+    for entry in data.get("third_party", []) or []:
+        if not isinstance(entry, dict) or set(entry) - {"host", "policy"} or "host" not in entry:
+            raise ScopeError("third_party entries take 'host' and 'policy'")
+        policy = entry.get("policy", "deny")
+        if policy not in ("deny", "read"):
+            raise ScopeError("third_party policy must be 'deny' or 'read'")
+        h, p = _parse_hostport(entry["host"])
+        third.append(ThirdPartyRule(HostRule(h, p), policy))
+
+    on_violation = data.get("on_violation", "halt")
+    if on_violation not in ("halt", "log"):
+        raise ScopeError("on_violation must be 'halt' or 'log'")
+
+    return Scope(
+        program=str(data["program"]),
+        report_channel=str(data["report_channel"]),
+        rewards=dict(data.get("rewards") or {}),
+        allow_private_addresses=bool(data.get("allow_private_addresses", False)),
+        hosts=host_rules,
+        paths=_paths(data.get("paths"), "paths"),
+        allowed_methods=allowed,
+        need_approval=need,
+        default_rps=default_rps,
+        per_host_rps=per_host,
+        required_headers={str(k): str(v) for k, v in req_headers.items()},
+        follow_redirects=False,
+        third_party=third,
+        on_violation=on_violation,
+        notes=str(data.get("notes", "")),
+    )
+
+
+def load_scope(path: str) -> Scope:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = yaml.safe_load(fh)
+    except FileNotFoundError as exc:
+        raise ScopeError(f"scope file not found: {path}") from exc
+    except yaml.YAMLError as exc:
+        raise ScopeError(f"scope.yaml is not valid YAML: {exc}") from exc
+    return parse_scope(data)

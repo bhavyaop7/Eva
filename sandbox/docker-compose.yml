@@ -1,0 +1,41 @@
+# hackbot sandbox
+#
+#   engine   -> network "internal" only. No route to the internet, no DNS for
+#               outside names. Gets no sessions/ and no evidence.db.
+#   gateway  -> networks "internal" and "egress". The only container that can
+#               reach a target. Holds sessions/ and evidence.db for one program.
+#
+# Usage (from the repo root):
+#   $env:HACKBOT_PROGRAM = "juice-shop"      (PowerShell)
+#   docker compose -f sandbox/docker-compose.yml up -d gateway
+#
+# Phase 1: the engine service only proves the network layout. The agent engine
+# itself arrives in Phase 2, with the provider tunnel for model APIs.
+
+name: hackbot
+
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: sandbox/Dockerfile
+    image: hackbot:dev
+    command: ["gateway", "${HACKBOT_PROGRAM:?set HACKBOT_PROGRAM}", "--host", "0.0.0.0", "--port", "8080"]
+    volumes:
+      - "${HACKBOT_PROGRAMS_DIR:-../programs}/${HACKBOT_PROGRAM}:/data/programs/${HACKBOT_PROGRAM}"
+    networks: [internal, egress]
+
+  engine:
+    image: hackbot:dev
+    depends_on: [gateway]
+    entrypoint: ["python", "-c", "print('engine placeholder: the agent engine arrives in Phase 2')"]
+    environment:
+      HACKBOT_GATEWAY: "http://gateway:8080"
+    read_only: true
+    tmpfs: ["/tmp"]
+    networks: [internal]
+
+networks:
+  internal:
+    internal: true
+  egress: {}

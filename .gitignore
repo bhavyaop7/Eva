@@ -1,0 +1,13 @@
+# secrets and target data never go to git
+.env
+programs/*/sessions/
+programs/*/evidence.db
+programs/*/evidence.db-*
+programs/*/runs/
+programs/*/logs/
+programs/*/recon/
+programs/*/unproven/
+programs/*/findings/
+programs/*/review/
+__pycache__/
+*.pyc

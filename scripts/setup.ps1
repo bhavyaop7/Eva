@@ -1,0 +1,31 @@
+# setup.ps1 - create a virtual environment and install hackbot (PyYAML only in Phase 1).
+# Run from the repo root:  powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+$py = Get-Command py -ErrorAction SilentlyContinue
+if ($null -eq $py) {
+    Write-Host "Python launcher 'py' not found. Install Python 3.12 or newer from python.org first."
+    exit 1
+}
+& py -3.12 --version
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Python 3.12 not found. Install Python 3.12 or newer from python.org first."
+    exit 1
+}
+
+if (-not (Test-Path ".venv")) {
+    & py -3.12 -m venv .venv
+}
+& .\.venv\Scripts\python.exe -m pip install --upgrade pip
+& .\.venv\Scripts\python.exe -m pip install -e .
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
+$docker = Get-Command docker -ErrorAction SilentlyContinue
+if ($null -eq $docker) {
+    Write-Host "Docker not found. The sandbox bypass test will be skipped until Docker Desktop is installed."
+} else {
+    & docker info --format "Docker server {{.ServerVersion}}"
+}
+Write-Host "Setup done. Next: scripts\test.ps1"

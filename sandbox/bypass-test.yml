@@ -1,0 +1,17 @@
+# Override used only by tests/test_phase1_bypass.py.
+# Adds an in-scope lab and an out-of-scope "evil" server on the egress network,
+# and runs the probe inside the engine container.
+services:
+  lab:
+    image: hackbot:dev
+    entrypoint: ["python", "/tests/labserver.py", "8000", "lab"]
+    volumes: ["../tests:/tests:ro"]
+    networks: [egress]
+  evil:
+    image: hackbot:dev
+    entrypoint: ["python", "/tests/labserver.py", "8000", "evil"]
+    volumes: ["../tests:/tests:ro"]
+    networks: [egress]
+  engine:
+    entrypoint: ["python", "/tests/sandbox_probe.py"]
+    volumes: ["../tests:/tests:ro"]

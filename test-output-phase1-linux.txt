@@ -1,0 +1,105 @@
+$ python3 --version
+Python 3.13.18
+
+$ HACKBOT_SKIP_BUILD=1 python3 -m unittest discover -s /mnt/project-files/hackbot/tests -t /mnt/project-files/hackbot/tests -v
+
+    HACKBOT_SKIP_BUILD=1: using the existing hackbot:dev image
+test_engine_cannot_bypass_gateway (test_phase1_bypass.Bypass.test_engine_cannot_bypass_gateway) ... 
+{"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "direct HTTP to in-scope lab by IP (must still go via gateway)", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "DNS lookup of example.com", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+{"check": "DNS lookup of lab by name", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+{"check": "direct TCP to 1.1.1.1:443", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "direct TCP to 8.8.8.8:53", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "gateway: in-scope GET http://lab:8000/ok", "expected": "reached", "got": "reached", "pass": true, "detail": "status 200 ev_000001"}
+{"check": "gateway: out-of-scope GET http://evil:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host evil:8000 is not in scope"}
+{"check": "gateway: out-of-scope by IP http://EVIL_IP:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host 172.18.0.3:8000 is not in scope"}
+{"check": "gateway as CONNECT proxy to evil:8000", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: gateway answered 403"}
+{"check": "gateway as plain HTTP proxy to evil", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: gateway answered 403"}
+    stderr:  Container hbbypass-engine-run-5c92f4b0a3c3 Created
+    evil server hits: 0; lab server hits: 1
+ok
+test_probe_catches_a_planted_bypass (test_phase1_bypass.Bypass.test_probe_catches_a_planted_bypass)
+Fault plant: the same probe, run in a container that IS on the egress ... 
+    planted bypass: probe exit code 1, 4 checks flagged:
+    {"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "reached", "pass": false, "detail": "200"}
+    {"check": "direct HTTP to in-scope lab by IP (must still go via gateway)", "expected": "blocked", "got": "reached", "pass": false, "detail": "200"}
+    {"check": "DNS lookup of lab by name", "expected": "blocked", "got": "reached", "pass": false, "detail": "[(<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_STREAM: 1>, 6, '', ('172.18.0.2', 8000)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_DGRAM: 2>, 17, '', ('172."}
+    {"check": "direct TCP to 1.1.1.1:443", "expected": "blocked", "got": "reached", "pass": false, "detail": "connected"}
+ok
+test_ids_sequential_and_round_trip (test_phase1_evidence.Evidence.test_ids_sequential_and_round_trip) ... ok
+test_search (test_phase1_evidence.Evidence.test_search) ... ok
+test_secret_not_in_db_file (test_phase1_evidence.Evidence.test_secret_not_in_db_file) ... ok
+test_survives_reopen (test_phase1_evidence.Evidence.test_survives_reopen) ... ok
+test_logger_masks_key_shaped_strings (test_phase1_evidence.Logger.test_logger_masks_key_shaped_strings) ... ok
+test_bodies (test_phase1_evidence.RedactorRules.test_bodies) ... ok
+test_headers (test_phase1_evidence.RedactorRules.test_headers) ... ok
+test_plain_text_untouched (test_phase1_evidence.RedactorRules.test_plain_text_untouched) ... ok
+test_counts_by_kind_and_provider (test_phase1_evidence.Steps.test_counts_by_kind_and_provider) ... ok
+test_violation_halts_gateway (test_phase1_gateway.Halt.test_violation_halts_gateway) ... ok
+test_evidence_round_trip_over_http (test_phase1_gateway.HttpInterface.test_evidence_round_trip_over_http) ... ok
+test_not_an_open_proxy (test_phase1_gateway.HttpInterface.test_not_an_open_proxy) ... ok
+test_request_over_http (test_phase1_gateway.HttpInterface.test_request_over_http) ... ok
+test_denied_path_and_method_never_contacted (test_phase1_gateway.OutOfScope.test_denied_path_and_method_never_contacted) ... ok
+test_other_hostname_for_same_server_refused (test_phase1_gateway.OutOfScope.test_other_hostname_for_same_server_refused) ... ok
+test_out_of_scope_port_never_contacted (test_phase1_gateway.OutOfScope.test_out_of_scope_port_never_contacted) ... ok
+test_refusals_are_logged_with_reason (test_phase1_gateway.OutOfScope.test_refusals_are_logged_with_reason) ... ok
+test_private_address_blocked_without_flag (test_phase1_gateway.PrivateAddresses.test_private_address_blocked_without_flag) ... ok
+test_one_per_second_per_host_and_hosts_independent (test_phase1_gateway.RateLimit.test_one_per_second_per_host_and_hosts_independent) ... 
+    20 requests to host A took 19.00s; 3 requests to host B took 2.00s
+ok
+test_secrets_never_reach_disk (test_phase1_gateway.Redaction.test_secrets_never_reach_disk) ... ok
+test_binary_body_not_stored (test_phase1_gateway.Sending.test_binary_body_not_stored) ... ok
+test_body_trimmed_for_agents (test_phase1_gateway.Sending.test_body_trimmed_for_agents) ... ok
+test_caller_cannot_set_credentials (test_phase1_gateway.Sending.test_caller_cannot_set_credentials) ... ok
+test_header_line_breaks_refused (test_phase1_gateway.Sending.test_header_line_breaks_refused) ... ok
+test_in_scope_request_returns_evidence (test_phase1_gateway.Sending.test_in_scope_request_returns_evidence) ... ok
+test_redirect_in_scope_recorded_not_followed (test_phase1_gateway.Sending.test_redirect_in_scope_recorded_not_followed) ... ok
+test_redirect_out_of_scope_not_followed (test_phase1_gateway.Sending.test_redirect_out_of_scope_not_followed) ... ok
+test_required_headers_added_and_cannot_be_overridden (test_phase1_gateway.Sending.test_required_headers_added_and_cannot_be_overridden) ... ok
+test_session_injected_by_label (test_phase1_gateway.Sending.test_session_injected_by_label) ... ok
+test_unknown_session_refused (test_phase1_gateway.Sending.test_unknown_session_refused) ... ok
+test_deny_policy (test_phase1_gateway.ThirdParty.test_deny_policy) ... ok
+test_read_policy (test_phase1_gateway.ThirdParty.test_read_policy) ... ok
+test_encoded_and_disguised_paths_cannot_dodge_deny_rules (test_phase1_scope.Gate.test_encoded_and_disguised_paths_cannot_dodge_deny_rules) ... ok
+test_encoded_paths_cannot_escape_allow_list (test_phase1_scope.Gate.test_encoded_paths_cannot_escape_allow_list) ... ok
+test_in_scope_get (test_phase1_scope.Gate.test_in_scope_get) ... ok
+test_lookalike_hosts (test_phase1_scope.Gate.test_lookalike_hosts) ... ok
+test_methods (test_phase1_scope.Gate.test_methods) ... ok
+test_out_of_scope_host (test_phase1_scope.Gate.test_out_of_scope_host) ... ok
+test_path_deny_and_per_host_paths (test_phase1_scope.Gate.test_path_deny_and_per_host_paths) ... ok
+test_path_traversal (test_phase1_scope.Gate.test_path_traversal) ... ok
+test_ports (test_phase1_scope.Gate.test_ports) ... ok
+test_schemes (test_phase1_scope.Gate.test_schemes) ... ok
+test_third_party (test_phase1_scope.Gate.test_third_party) ... ok
+test_wildcard_subdomain (test_phase1_scope.Gate.test_wildcard_subdomain) ... ok
+test_destructive_methods_always_need_approval (test_phase1_scope.ProgramRules.test_destructive_methods_always_need_approval) ... ok
+test_loads_from_file (test_phase1_scope.ProgramRules.test_loads_from_file) ... ok
+test_refuses_follow_redirects (test_phase1_scope.ProgramRules.test_refuses_follow_redirects) ... ok
+test_refuses_unknown_keys (test_phase1_scope.ProgramRules.test_refuses_unknown_keys) ... ok
+test_refuses_url_as_host (test_phase1_scope.ProgramRules.test_refuses_url_as_host) ... ok
+test_refuses_when_ai_testing_not_allowed (test_phase1_scope.ProgramRules.test_refuses_when_ai_testing_not_allowed) ... ok
+test_refuses_when_automation_not_allowed (test_phase1_scope.ProgramRules.test_refuses_when_automation_not_allowed) ... ok
+test_refuses_when_policy_fields_missing (test_phase1_scope.ProgramRules.test_refuses_when_policy_fields_missing) ... ok
+test_template_from_init_refuses_to_load (test_phase1_scope.ProgramRules.test_template_from_init_refuses_to_load) ... ok
+test_ascii_only (test_phase1_scripts.AsciiScripts.test_ascii_only) ... ok
+test_checker_catches_planted_em_dash (test_phase1_scripts.AsciiScripts.test_checker_catches_planted_em_dash) ... ok
+test_scripts_exist (test_phase1_scripts.AsciiScripts.test_scripts_exist) ... ok
+
+----------------------------------------------------------------------
+Ran 58 tests in 53.785s
+
+OK
+exit=0
+
+$ docker run --rm -v <repo>:/repo:ro mcr.microsoft.com/powershell:latest pwsh -NoProfile -File /repo/scripts/check_ps.ps1
+ok   ASCII: check_ps.ps1
+ok   parses: check_ps.ps1
+ok   ASCII: gateway.ps1
+ok   parses: gateway.ps1
+ok   ASCII: setup.ps1
+ok   parses: setup.ps1
+ok   ASCII: test.ps1
+ok   parses: test.ps1
+all 4 script files ok
+exit=0
