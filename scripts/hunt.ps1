@@ -15,20 +15,20 @@ if (-not (Test-Path $python)) {
     exit 1
 }
 
-& $python -m hackbot check-scope $Program
+& $python -m eva check-scope $Program
 if ($LASTEXITCODE -ne 0) { exit 1 }
 foreach ($label in @("attacker", "victim")) {
     if (-not (Test-Path "programs\$Program\sessions\$label.json")) {
-        Write-Host "No $label session. Log in yourself, then run: python -m hackbot session $Program $label"
+        Write-Host "No $label session. Log in yourself, then run: python -m eva session $Program $label"
         exit 1
     }
 }
 
-$env:HACKBOT_PROGRAM = $Program
+$env:EVA_PROGRAM = $Program
 & docker compose -f sandbox\docker-compose.yml up -d --build gateway
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & docker compose -f sandbox\docker-compose.yml run --rm -T engine hunt $Program
 $code = $LASTEXITCODE
-& $python -m hackbot review $Program
-& $python -m hackbot measures $Program
+& $python -m eva review $Program
+& $python -m eva measures $Program
 exit $code

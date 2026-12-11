@@ -1,21 +1,21 @@
 """Command line.
 
-    python -m hackbot                                  terminal UI (same as: tui)
-    python -m hackbot tui [program] [--target URL] [--gateway URL] [--local-lab]
-    python -m hackbot init <program>
-    python -m hackbot check-scope <program>
-    python -m hackbot session <program> attacker|victim   (hidden input)
-    python -m hackbot providers
-    python -m hackbot gateway <program> [--host 127.0.0.1] [--port 8080]
-    python -m hackbot recon <program> [--target URL] [--gateway URL | --local-lab]
-    python -m hackbot hunt <program> [--target URL] [--gateway URL | --local-lab]
-    python -m hackbot review <program>        drafts waiting for you (nothing is ever submitted)
-    python -m hackbot findings <program>
-    python -m hackbot hypotheses <program>
-    python -m hackbot measures <program> [--run RUN_ID]
-    python -m hackbot memory <program>
-    python -m hackbot evidence <program> get <id> | search <text>
-    python -m hackbot eval lab [--url URL] | juiceshop --url URL
+    python -m eva                                  terminal UI (same as: tui)
+    python -m eva tui [program] [--target URL] [--gateway URL] [--local-lab]
+    python -m eva init <program>
+    python -m eva check-scope <program>
+    python -m eva session <program> attacker|victim   (hidden input)
+    python -m eva providers
+    python -m eva gateway <program> [--host 127.0.0.1] [--port 8080]
+    python -m eva recon <program> [--target URL] [--gateway URL | --local-lab]
+    python -m eva hunt <program> [--target URL] [--gateway URL | --local-lab]
+    python -m eva review <program>        drafts waiting for you (nothing is ever submitted)
+    python -m eva findings <program>
+    python -m eva hypotheses <program>
+    python -m eva measures <program> [--run RUN_ID]
+    python -m eva memory <program>
+    python -m eva evidence <program> get <id> | search <text>
+    python -m eva eval lab [--url URL] | juiceshop --url URL
 """
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ def _program_dir(args) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="hackbot")
-    p.add_argument("--root", default=os.environ.get("HACKBOT_ROOT", "."), help="repo root holding programs/")
+    p = argparse.ArgumentParser(prog="eva")
+    p.add_argument("--root", default=os.environ.get("EVA_ROOT", "."), help="repo root holding programs/")
     sub = p.add_subparsers(dest="cmd")
 
     s = sub.add_parser("init", help="create a program folder with a scope.yaml template")
@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     def runtime_args(sp):
         sp.add_argument("program")
         sp.add_argument("--target", help="base URL; default: first host in scope.yaml")
-        sp.add_argument("--gateway", help="gateway URL (sandbox mode); default: $HACKBOT_GATEWAY")
+        sp.add_argument("--gateway", help="gateway URL (sandbox mode); default: $EVA_GATEWAY")
         sp.add_argument("--local-lab", action="store_true", help="run the gateway in this process (labs only)")
 
     runtime_args(sub.add_parser("recon", help="run deterministic recon through the gateway"))
@@ -209,7 +209,7 @@ def _db(args):
 def cmd_review(args) -> int:
     d = os.path.join(_program_dir(args), "review")
     files = sorted(f for f in os.listdir(d) if f.endswith(".md")) if os.path.isdir(d) else []
-    print(f"{len(files)} draft(s) in {d}. Read each one and submit it yourself; hackbot never submits.")
+    print(f"{len(files)} draft(s) in {d}. Read each one and submit it yourself; eva never submits.")
     for f in files:
         with open(os.path.join(d, f), encoding="utf-8") as fh:
             title = next((line[2:].strip() for line in fh if line.startswith("# ")), f)
@@ -264,7 +264,7 @@ def cmd_memory(args) -> int:
 def cmd_providers(args) -> int:
     from .app import provider_lines
     try:
-        lines = provider_lines(_root(args), os.environ.get("HACKBOT_GATEWAY"))
+        lines = provider_lines(_root(args), os.environ.get("EVA_GATEWAY"))
     except Exception as exc:  # noqa: BLE001 - shown to you as is
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
@@ -319,7 +319,7 @@ def cmd_session(args) -> int:
     import getpass
     folder = os.path.join(_program_dir(args), "sessions")
     if not os.path.isdir(folder):
-        print(f"no program folder: run  python -m hackbot init {args.program}  first", file=sys.stderr)
+        print(f"no program folder: run  python -m eva init {args.program}  first", file=sys.stderr)
         return 2
     print(f"Log in to the {args.label} test account in your browser, then copy the request headers it sends.")
     print("Input is hidden. Leave a line empty to skip it.")

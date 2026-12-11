@@ -7,17 +7,17 @@ import unittest
 
 import helpers
 from fakellm import FakeLLM
-from hackbot.agents.hunter import HunterTools
-from hackbot.agents.loop import AgentLoop, Tool, check_input, ToolInputError, wrap_untrusted
-from hackbot.engine.egress import InProcessEgress
-from hackbot.hunt.budget import RunBudget
-from hackbot.hunt.db import HuntDB
-from hackbot.hunt.orchestrator import HuntContext, run_hunt
-from hackbot.providers.config import parse_providers
-from hackbot.providers.router import Router
-from hackbot.providers.spend import SpendLedger
-from hackbot.scope.gateway import Gateway
-from hackbot.scope.model import parse_scope
+from eva.agents.hunter import HunterTools
+from eva.agents.loop import AgentLoop, Tool, check_input, ToolInputError, wrap_untrusted
+from eva.engine.egress import InProcessEgress
+from eva.hunt.budget import RunBudget
+from eva.hunt.db import HuntDB
+from eva.hunt.orchestrator import HuntContext, run_hunt
+from eva.providers.config import parse_providers
+from eva.providers.router import Router
+from eva.providers.spend import SpendLedger
+from eva.scope.gateway import Gateway
+from eva.scope.model import parse_scope
 from labs.idor_lab import ATTACKER_TOKEN, VICTIM_TOKEN, Lab
 
 

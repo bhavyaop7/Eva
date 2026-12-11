@@ -1,4 +1,4 @@
-# hackbot sandbox
+# eva sandbox
 #
 #   engine   -> network "internal" only. No route to the internet, no DNS for
 #               outside names. Runs the agents (hunter, validator, triager).
@@ -10,40 +10,40 @@
 #               evidence store, providers.yaml and the keys from .env.
 #
 # Usage (from the repo root, PowerShell):
-#   $env:HACKBOT_PROGRAM = "juice-shop"
+#   $env:EVA_PROGRAM = "juice-shop"
 #   docker compose -f sandbox/docker-compose.yml up -d gateway
 #   docker compose -f sandbox/docker-compose.yml run --rm engine hunt juice-shop
 #   docker compose -f sandbox/docker-compose.yml run --rm engine tui juice-shop
 # scripts\hunt.ps1 does the same.
 
-name: hackbot
+name: eva
 
 services:
   gateway:
     build:
       context: ..
       dockerfile: sandbox/Dockerfile
-    image: hackbot:dev
-    command: ["gateway", "${HACKBOT_PROGRAM:?set HACKBOT_PROGRAM}", "--host", "0.0.0.0", "--port", "8080",
+    image: eva:dev
+    command: ["gateway", "${EVA_PROGRAM:?set EVA_PROGRAM}", "--host", "0.0.0.0", "--port", "8080",
               "--config", "/config"]
     volumes:
-      - "${HACKBOT_PROGRAMS_DIR:-../programs}/${HACKBOT_PROGRAM}:/data/programs/${HACKBOT_PROGRAM}"
+      - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
       # providers.yaml and .env (keys) are read here and nowhere else
-      - "${HACKBOT_CONFIG_DIR:-..}:/config:ro"
+      - "${EVA_CONFIG_DIR:-..}:/config:ro"
     networks: [internal, egress]
 
   engine:
-    image: hackbot:dev
+    image: eva:dev
     depends_on: [gateway]
-    command: ["hunt", "${HACKBOT_PROGRAM:?set HACKBOT_PROGRAM}"]
+    command: ["hunt", "${EVA_PROGRAM:?set EVA_PROGRAM}"]
     environment:
-      HACKBOT_GATEWAY: "http://gateway:8080"
+      EVA_GATEWAY: "http://gateway:8080"
     volumes:
-      - "${HACKBOT_PROGRAMS_DIR:-../programs}/${HACKBOT_PROGRAM}:/data/programs/${HACKBOT_PROGRAM}"
+      - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
     tmpfs:
       - "/tmp"
-      - "/data/programs/${HACKBOT_PROGRAM}/sessions"
-      - "/data/programs/${HACKBOT_PROGRAM}/.gateway"
+      - "/data/programs/${EVA_PROGRAM}/sessions"
+      - "/data/programs/${EVA_PROGRAM}/.gateway"
     read_only: true
     stdin_open: true
     tty: true

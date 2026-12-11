@@ -12,9 +12,9 @@ import tempfile
 import unittest
 
 import helpers  # noqa: F401  (puts the repo on sys.path)
-from hackbot.eval import idor_lab
-from hackbot.eval import run_eval as E
-from hackbot.ui.app import HackbotApp, clean, format_event
+from eva.eval import idor_lab
+from eva.eval import run_eval as E
+from eva.ui.app import EvaApp, clean, format_event
 
 
 class Pure(unittest.TestCase):
@@ -59,7 +59,7 @@ class TUI(unittest.TestCase):
 
     def test_commands_plan_mode_and_full_hunt(self):
         async def go():
-            app = HackbotApp(self.root, "eval-idor-lab", local_lab=True)
+            app = EvaApp(self.root, "eval-idor-lab", local_lab=True)
             async with app.run_test(size=(140, 50)) as pilot:
                 await self.type(pilot, "/help")
                 await self.type(pilot, "/scope")
@@ -106,7 +106,7 @@ class TUI(unittest.TestCase):
 
     def test_stop_halts_the_hunt(self):
         async def go():
-            app = HackbotApp(self.root, "eval-idor-lab", local_lab=True)
+            app = EvaApp(self.root, "eval-idor-lab", local_lab=True)
             async with app.run_test(size=(120, 40)) as pilot:
                 await pilot.press("shift+tab")
                 await self.type(pilot, "/hunt")
@@ -128,7 +128,7 @@ class TUI(unittest.TestCase):
 
     def test_no_gateway_and_no_local_lab_refuses(self):
         async def go():
-            app = HackbotApp(self.root, "eval-idor-lab")
+            app = EvaApp(self.root, "eval-idor-lab")
             async with app.run_test() as pilot:
                 await pilot.press("shift+tab")
                 await self.type(pilot, "/hunt")

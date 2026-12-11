@@ -4,8 +4,8 @@
 # tests/test_phase7_sandbox.py. Local lab only.
 services:
   lab:
-    image: hackbot:dev
-    entrypoint: ["python", "-m", "hackbot.eval.idor_lab", "--host", "0.0.0.0", "--port", "8000"]
+    image: eva:dev
+    entrypoint: ["python", "-m", "eva.eval.idor_lab", "--host", "0.0.0.0", "--port", "8000"]
     networks: [egress]
   gateway:
     depends_on: [lab]

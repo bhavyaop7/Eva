@@ -21,8 +21,8 @@ import unittest
 from helpers import ROOT
 
 sys.path.insert(0, ROOT)
-from hackbot.eval import idor_lab  # noqa: E402
-from hackbot.eval import run_eval as E  # noqa: E402
+from eva.eval import idor_lab  # noqa: E402
+from eva.eval import run_eval as E  # noqa: E402
 
 PROGRAM = "eval-idor-lab"
 FAKE_KEY = "sk-fake-gateway-held-7d1c9e4b2a6f8035"
@@ -61,8 +61,8 @@ class SandboxHunt(unittest.TestCase):
                 os.chmod(os.path.join(base, f), 0o666)
         self.files = ["-f", os.path.join(ROOT, "sandbox", "docker-compose.yml"),
                       "-f", os.path.join(ROOT, "sandbox", "lab.yml")]
-        self.env = dict(os.environ, HACKBOT_PROGRAM=PROGRAM,
-                        HACKBOT_PROGRAMS_DIR=os.path.join(self.root, "programs"), HACKBOT_CONFIG_DIR=self.config)
+        self.env = dict(os.environ, EVA_PROGRAM=PROGRAM,
+                        EVA_PROGRAMS_DIR=os.path.join(self.root, "programs"), EVA_CONFIG_DIR=self.config)
 
     def tearDown(self):
         subprocess.run(self.compose(["down", "-v", "--remove-orphans"]), env=self.env, capture_output=True,
@@ -146,7 +146,7 @@ class SandboxHunt(unittest.TestCase):
             fh.write("services:\n"
                      "  gateway:\n"
                      "    entrypoint: [\"sh\", \"-c\", \"python /tests/fakellm.py 8001 /tmp/fakellm.json &"
-                     " exec python -m hackbot --root /data \\\"$$@\\\"\", \"sh\"]\n"
+                     " exec python -m eva --root /data \\\"$$@\\\"\", \"sh\"]\n"
                      f"    volumes: [\"{os.path.join(ROOT, 'tests')}:/tests:ro\"]\n")
         self.files += ["-f", override]
         self.up()

@@ -3,7 +3,7 @@ egress and router. Shared by the command line and the terminal UI.
 
 Two ways to run:
   sandbox  - the engine runs in the engine container; its only way out is the
-             gateway container (HACKBOT_GATEWAY or --gateway). Keys stay in
+             gateway container (EVA_GATEWAY or --gateway). Keys stay in
              the gateway. This is how a real program is hunted.
   local lab - the gateway runs inside this process. Allowed only for a target
              on this machine with allow_private_addresses: true (your labs).
@@ -106,7 +106,7 @@ def build(root: str, program: str, *, target: str | None = None, gateway_url: st
     pdir = os.path.join(root, "programs", program)
     scope = load_scope(os.path.join(pdir, "scope.yaml"))
     target = (target or default_target(scope)).rstrip("/")
-    gateway_url = gateway_url or os.environ.get("HACKBOT_GATEWAY")
+    gateway_url = gateway_url or os.environ.get("EVA_GATEWAY")
     try:
         cfg, env, note = load_provider_config(root, gateway_url)
     except (ProviderConfigError, OSError) as exc:
@@ -137,7 +137,7 @@ def build(root: str, program: str, *, target: str | None = None, gateway_url: st
 
 
 def provider_lines(root: str, gateway_url: str | None = None) -> list[str]:
-    """What /providers and `hackbot providers` show. Never shows a key, only
+    """What /providers and `eva providers` show. Never shows a key, only
     whether it is set."""
     cfg, env, note = load_provider_config(root, gateway_url)
     lines = [note]

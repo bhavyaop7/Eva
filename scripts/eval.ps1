@@ -21,19 +21,19 @@ if (-not (Test-Path $python)) {
 }
 
 if ($Kind -eq "lab" -and -not $Sandbox) {
-    & $python -m hackbot eval lab
+    & $python -m eva eval lab
     exit $LASTEXITCODE
 }
 
 if ($Kind -eq "lab" -and $Sandbox) {
-    & $python -m hackbot --root . eval lab --prepare-sandbox
+    & $python -m eva --root . eval lab --prepare-sandbox
     if ($LASTEXITCODE -ne 0) { exit 1 }
-    $env:HACKBOT_PROGRAM = "eval-idor-lab"
+    $env:EVA_PROGRAM = "eval-idor-lab"
     $files = @("-f", "sandbox\docker-compose.yml", "-f", "sandbox\lab.yml")
     & docker compose @files up -d --build gateway lab
     if ($LASTEXITCODE -ne 0) { exit 1 }
     & docker compose @files run --rm -T engine hunt eval-idor-lab
-    & $python -m hackbot --root . eval lab --score
+    & $python -m eva --root . eval lab --score
     $code = $LASTEXITCODE
     & docker compose @files down
     exit $code
@@ -59,5 +59,5 @@ for ($i = 0; $i -lt 90; $i++) {
     }
 }
 if (-not $ready) { Write-Host "Juice Shop did not start"; exit 1 }
-& $python -m hackbot eval juiceshop --url http://127.0.0.1:3000
+& $python -m eva eval juiceshop --url http://127.0.0.1:3000
 exit $LASTEXITCODE

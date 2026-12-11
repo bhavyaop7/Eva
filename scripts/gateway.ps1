@@ -8,12 +8,12 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 if (-not (Test-Path (Join-Path $root "programs\$Program\scope.yaml"))) {
-    Write-Host "programs\$Program\scope.yaml not found. Create it with: python -m hackbot init $Program"
+    Write-Host "programs\$Program\scope.yaml not found. Create it with: python -m eva init $Program"
     exit 1
 }
-& .\.venv\Scripts\python.exe -m hackbot check-scope $Program
+& .\.venv\Scripts\python.exe -m eva check-scope $Program
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
-$env:HACKBOT_PROGRAM = $Program
+$env:EVA_PROGRAM = $Program
 & docker compose -f sandbox\docker-compose.yml up -d --build gateway
 & docker compose -f sandbox\docker-compose.yml ps

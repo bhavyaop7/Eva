@@ -10,7 +10,7 @@ Traps (must NOT be reported):
   GET /api/admin/stats    role-checked (403)
 Destructive: DELETE /api/orders/{id} really deletes; validation must never call it.
 
-Run alone:  python -m hackbot.eval.idor_lab --port 8088
+Run alone:  python -m eva.eval.idor_lab --port 8088
 Tokens are printed on start; they are lab tokens, not real secrets.
 """
 

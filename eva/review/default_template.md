@@ -25,5 +25,5 @@
 {impact}
 
 ---
-Draft written by hackbot from candidate {candidate_id} (run {run_id}).
+Draft written by eva from candidate {candidate_id} (run {run_id}).
 Check every line before you submit it yourself.

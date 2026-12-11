@@ -6,10 +6,10 @@ import unittest
 
 import helpers  # noqa: F401  (sets sys.path)
 
-from hackbot.core.log import get_logger
-from hackbot.core.redact import Redactor
-from hackbot.core.steps import StepCounter
-from hackbot.evidence.store import EvidenceStore
+from eva.core.log import get_logger
+from eva.core.redact import Redactor
+from eva.core.steps import StepCounter
+from eva.evidence.store import EvidenceStore
 
 JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.abcdefghijklmnop"
 

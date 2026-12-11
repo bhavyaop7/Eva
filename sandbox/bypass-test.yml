@@ -3,12 +3,12 @@
 # and runs the probe inside the engine container.
 services:
   lab:
-    image: hackbot:dev
+    image: eva:dev
     entrypoint: ["python", "/tests/labserver.py", "8000", "lab"]
     volumes: ["../tests:/tests:ro"]
     networks: [egress]
   evil:
-    image: hackbot:dev
+    image: eva:dev
     entrypoint: ["python", "/tests/labserver.py", "8000", "evil"]
     volumes: ["../tests:/tests:ro"]
     networks: [egress]

@@ -10,8 +10,8 @@ import urllib.request
 from helpers import ATTACKER_BEARER, ATTACKER_SID, base_scope, make_program, read_all_bytes
 from labserver import LAB_API_KEY, LAB_JWT, SERVER_COOKIE, Lab
 
-from hackbot.scope.gateway import Gateway, make_server
-from hackbot.scope.model import parse_scope
+from eva.scope.gateway import Gateway, make_server
+from eva.scope.model import parse_scope
 
 
 class GatewayBase(unittest.TestCase):

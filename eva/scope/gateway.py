@@ -232,7 +232,7 @@ class Gateway:
 
 def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
-        server_version = "hackbot-gateway"
+        server_version = "eva-gateway"
         sys_version = ""
 
         def log_message(self, fmt, *args):  # route through the redacting logger

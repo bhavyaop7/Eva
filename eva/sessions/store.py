@@ -5,7 +5,7 @@ Format:
     {"headers": {"Authorization": "Bearer ...", "Cookie": "sid=..."}}
 
 The harness never logs in. You write these files, by hand or with
-`python -m hackbot session <program> <label>`, which reads the values from
+`python -m eva session <program> <label>`, which reads the values from
 you with hidden input and never prints them.
 """
 

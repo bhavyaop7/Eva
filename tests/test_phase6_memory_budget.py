@@ -6,17 +6,17 @@ import unittest
 
 import helpers
 from fakellm import FakeLLM
-from hackbot.core.redact import Redactor
-from hackbot.engine.egress import InProcessEgress
-from hackbot.hunt.budget import BudgetExceeded, RunBudget
-from hackbot.hunt.db import HuntDB
-from hackbot.hunt.memory import Memory, MemoryRefused
-from hackbot.hunt.orchestrator import HuntContext, run_hunt
-from hackbot.providers.config import parse_providers
-from hackbot.providers.router import Router
-from hackbot.providers.spend import SpendLedger
-from hackbot.scope.gateway import Gateway
-from hackbot.scope.model import Budget, parse_scope
+from eva.core.redact import Redactor
+from eva.engine.egress import InProcessEgress
+from eva.hunt.budget import BudgetExceeded, RunBudget
+from eva.hunt.db import HuntDB
+from eva.hunt.memory import Memory, MemoryRefused
+from eva.hunt.orchestrator import HuntContext, run_hunt
+from eva.providers.config import parse_providers
+from eva.providers.router import Router
+from eva.providers.spend import SpendLedger
+from eva.scope.gateway import Gateway
+from eva.scope.model import Budget, parse_scope
 from labs.idor_lab import Lab
 
 GOOD_V = {"verdict": "confirmed", "control_ok": True, "candidate_id": "cand_0001", "evidence_ids": ["ev_000001"]}
@@ -68,7 +68,7 @@ class MemoryGate(unittest.TestCase):
         self.assertEqual(sum(1 for line in text.splitlines() if line.startswith("[")), 2)
 
     def test_no_model_tool_writes_memory(self):
-        from hackbot.agents.hunter import HunterTools
+        from eva.agents.hunter import HunterTools
         names = [t.name for t in HunterTools(egress=None, db=self.db, run_id="run_1", program_dir=self.d,
                                              base_url="http://x", budget=RunBudget(Budget())).tools()]
         self.assertFalse([n for n in names if "memory" in n], names)

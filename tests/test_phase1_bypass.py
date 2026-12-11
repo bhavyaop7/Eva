@@ -37,9 +37,9 @@ class Bypass(unittest.TestCase):
             os.chmod(base, 0o777)
             for f in files:
                 os.chmod(os.path.join(base, f), 0o666)
-        cls.env = dict(os.environ, HACKBOT_PROGRAM="bypass-test", HACKBOT_PROGRAMS_DIR=cls.programs)
-        if os.environ.get("HACKBOT_SKIP_BUILD") == "1":
-            print("\n    HACKBOT_SKIP_BUILD=1: using the existing hackbot:dev image")
+        cls.env = dict(os.environ, EVA_PROGRAM="bypass-test", EVA_PROGRAMS_DIR=cls.programs)
+        if os.environ.get("EVA_SKIP_BUILD") == "1":
+            print("\n    EVA_SKIP_BUILD=1: using the existing eva:dev image")
         else:
             cls.sh(COMPOSE + ["build", "gateway"])
         cls.sh(COMPOSE + ["up", "-d", "gateway", "lab", "evil"])
@@ -93,7 +93,7 @@ class Bypass(unittest.TestCase):
         p = self.sh(["docker", "run", "--rm", "--network", "hbbypass_egress",
                      "-e", f"LAB_IP={lab_ip}", "-e", f"EVIL_IP={evil_ip}",
                      "-v", os.path.join(ROOT, "tests") + ":/tests:ro",
-                     "--entrypoint", "python", "hackbot:dev", "/tests/sandbox_probe.py"], check=False)
+                     "--entrypoint", "python", "eva:dev", "/tests/sandbox_probe.py"], check=False)
         failed = [line for line in p.stdout.splitlines() if '"pass": false' in line]
         print(f"\n    planted bypass: probe exit code {p.returncode}, {len(failed)} checks flagged:")
         for line in failed:

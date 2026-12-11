@@ -1,14 +1,14 @@
 {
   "eval": "juiceshop",
   "target": "http://127.0.0.1:3000",
-  "program_dir": "/tmp/evfinal-js/programs/eval-juice-shop",
-  "run_id": "run_20261211_094841_0bf6",
+  "program_dir": "/tmp/evr-js/programs/eval-juice-shop",
+  "run_id": "run_20261211_131653_65e5",
   "status": "done",
   "reason": "",
   "providers": [
     "demo"
   ],
-  "seconds": 4.3,
+  "seconds": 4.8,
   "budget": {
     "model_calls": 32,
     "max_model_calls": 120,
@@ -34,7 +34,7 @@
     "target": 43
   },
   "total_steps": 95,
-  "input_tokens": 318357,
+  "input_tokens": 318641,
   "output_tokens": 1890,
   "cost_usd": 0
 }

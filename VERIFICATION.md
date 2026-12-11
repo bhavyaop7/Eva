@@ -10,7 +10,7 @@ Not yet run on Windows. Full raw output: `test-output-phase1-linux.txt`.
 ### Commands
 
 ```
-HACKBOT_SKIP_BUILD=1 python3 -m unittest discover -s tests -t tests -v
+EVA_SKIP_BUILD=1 python3 -m unittest discover -s tests -t tests -v
 docker run --rm -v <repo>:/repo:ro mcr.microsoft.com/powershell:latest pwsh -NoProfile -File /repo/scripts/check_ps.ps1
 ```
 
@@ -82,17 +82,17 @@ Raw PowerShell parser output: `eval-results/powershell-parser-check.txt`.
 
 ```
 # all 127 tests (Phase 1 to 7, sandbox, TUI); ResourceWarnings switched on
-HACKBOT_SKIP_BUILD=1 python -W always::ResourceWarning -m unittest discover -s tests -t tests -v
+EVA_SKIP_BUILD=1 python -W always::ResourceWarning -m unittest discover -s tests -t tests -v
 
 # evals (offline Demo provider, no key)
-python -m hackbot eval lab --out <dir>
-python -m hackbot eval juiceshop --url http://127.0.0.1:3000 --out <dir>   # Juice Shop in Docker on loopback
+python -m eva eval lab --out <dir>
+python -m eva eval juiceshop --url http://127.0.0.1:3000 --out <dir>   # Juice Shop in Docker on loopback
 
 # PowerShell: ASCII check and the real parser
 docker run --rm -v <repo>:/repo:ro mcr.microsoft.com/powershell:latest pwsh -NoProfile -File /repo/scripts/check_ps.ps1
 ```
 
-`HACKBOT_SKIP_BUILD=1` means the tests reuse an image built beforehand. In this cloud machine the
+`EVA_SKIP_BUILD=1` means the tests reuse an image built beforehand. In this cloud machine the
 image had to be built from a copy of `sandbox/Dockerfile` with the machine's TLS proxy CA added
 (same as Phase 1). The repo Dockerfile itself has still not been built here.
 
@@ -183,12 +183,12 @@ What these numbers do and do not show:
    today; the comments now say so. DeepSeek and GLM model names are marked as examples to check.
 5. **Leaked file and database handles in the tests** (19 ResourceWarnings in the first clean
    run). Tests now close every ledger, database and file. Re-run: 0 warnings.
-6. **Network audit test failed on the clean run** (126 of 127). `hackbot/app.py` (reads
-   `GET /v1/providers` from the gateway) and `hackbot/eval/run_eval.py` (creates the lab accounts,
+6. **Network audit test failed on the clean run** (126 of 127). `eva/app.py` (reads
+   `GET /v1/providers` from the gateway) and `eva/eval/run_eval.py` (creates the lab accounts,
    loopback only through `require_local`) also open connections. Both are now on the allowed list
    with the reason written beside them, and the test checks that app.py makes exactly one HTTP
    call and that run_eval.py has `require_local`. Re-run: 127 of 127.
-7. **Placeholder scan** (`TODO|FIXME|XXX|NotImplemented|placeholder|stub` over hackbot/, sandbox/,
+7. **Placeholder scan** (`TODO|FIXME|XXX|NotImplemented|placeholder|stub` over eva/, sandbox/,
    scripts/): one hit, the TUI input box's hint text. No stub files.
 8. **Secrets:** check-ignore confirms `.env`, `providers.yaml`, `sessions/`, `.gateway/`,
    `hunt.db`, `spend.db` are ignored and `.env.example`, `providers.example.yaml` are not.
@@ -215,3 +215,26 @@ What these numbers do and do not show:
   is code. Only the hunter and the triager call a model.
 - **Juice Shop coverage** is one endpoint, supplied by accounts.yaml, not found by recon.
 - **Third-party DNS** check is unchanged from Phase 1.
+
+## Rename to Eva
+
+On 2026-12-11 the harness was renamed from hackbot to Eva: package `eva`, command `eva` /
+`python -m eva`, script `scripts\eva.ps1`, environment variables `EVA_*`, image `eva:dev`,
+UI title "Eva". Nothing else changed. Re-run from a fresh copy, fresh virtual environment and a
+rebuilt image (same proxy CA workaround as above):
+
+```
+EVA_SKIP_BUILD=1 python -W always::ResourceWarning -m unittest discover -s tests -t tests -v
+Ran 127 tests in 143.000s
+
+OK
+```
+
+ResourceWarnings: 0. PowerShell parser check: `all 7 script files ok`. Evals (Demo provider):
+lab 2 true positives, 0 false positives, 0 missed, 122 steps, 241561 / 2605 tokens; Juice Shop
+1 true positive, 0 false positives, 0 missed, 95 steps, 318641 / 1890 tokens (a fresh Juice
+Shop container; input tokens differ by 284 from the run above because its seeded data differs).
+
+The raw files `test-output-phases1-7-linux.txt` and `eval-results/` now hold these post-rename
+runs; the figures in the sections above came from the pre-rename runs.
+`test-output-phase1-linux.txt` is the original Phase 1 record and still says hackbot.

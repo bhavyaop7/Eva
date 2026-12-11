@@ -61,7 +61,7 @@ class Router:
         self.ledger = ledger
         self.redactor = redactor or Redactor()
         self.tunnel = tunnel
-        self.log = log or logging.getLogger("hackbot.providers")
+        self.log = log or logging.getLogger("eva.providers")
         self.demo = demo or DemoBackend()
         self._backends: dict[str, object] = {}
         for spec in config.providers.values():

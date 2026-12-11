@@ -1,8 +1,8 @@
-# hackbot
+# Eva
 
 A bug bounty harness for programs that have confirmed you may test them, and for local labs.
 Deterministic code owns scope, evidence, budgets and pass/fail. Model agents only decide where to
-look and what a result means. A human (you) reviews and submits everything; hackbot never submits.
+look and what a result means. A human (you) reviews and submits everything; Eva never submits.
 
 Status: **Phases 1 to 7 built.** What runs with no API key today is the whole pipeline on the
 offline Demo provider (scripted agents). Real providers (Claude, DeepSeek, GLM) are wired in but
@@ -54,12 +54,12 @@ Put real providers in `providers.yaml` and run it again to measure a model.
 ## The terminal UI
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\hackbot.ps1 -Program eval-idor-lab -LocalLab   # a lab
-powershell -ExecutionPolicy Bypass -File scripts\hackbot.ps1 -Program my-program -Sandbox       # a real program
+powershell -ExecutionPolicy Bypass -File scripts\eva.ps1 -Program eval-idor-lab -LocalLab   # a lab
+powershell -ExecutionPolicy Bypass -File scripts\eva.ps1 -Program my-program -Sandbox       # a real program
 ```
 
-(For `-LocalLab` on the seeded lab, first run `python -m hackbot.eval.idor_lab` in another window
-and `python -m hackbot --root . eval lab --url http://127.0.0.1:8088 --out .` once to create the
+(For `-LocalLab` on the seeded lab, first run `python -m eva.eval.idor_lab` in another window
+and `python -m eva --root . eval lab --url http://127.0.0.1:8088 --out .` once to create the
 program folder.)
 
 A chat-style screen: the run streams into the log, you type at the bottom, the status line shows
@@ -84,21 +84,21 @@ Up and down arrows recall earlier input.
 ## A real program
 
 ```powershell
-.\.venv\Scripts\python.exe -m hackbot init my-program
+.\.venv\Scripts\python.exe -m eva init my-program
 notepad programs\my-program\scope.yaml        # copy the program's rules; set session_health
 notepad programs\my-program\accounts.yaml     # object ids your victim account owns (no tokens)
-.\.venv\Scripts\python.exe -m hackbot check-scope my-program
-.\.venv\Scripts\python.exe -m hackbot session my-program attacker   # hidden input
-.\.venv\Scripts\python.exe -m hackbot session my-program victim
+.\.venv\Scripts\python.exe -m eva check-scope my-program
+.\.venv\Scripts\python.exe -m eva session my-program attacker   # hidden input
+.\.venv\Scripts\python.exe -m eva session my-program victim
 powershell -ExecutionPolicy Bypass -File scripts\hunt.ps1 -Program my-program
-.\.venv\Scripts\python.exe -m hackbot review my-program
+.\.venv\Scripts\python.exe -m eva review my-program
 ```
 
 - `scope.yaml` refuses to load until `automation_allowed: true` and `ai_testing_allowed: true`,
   which you set only when the program's rules allow it. It also carries hosts, paths, methods,
   per-host rate limits, required headers, redirect and third-party policy, report channel, rewards,
   the session health check and the run budget.
-- Sessions: you log in yourself with two test accounts you own. `hackbot session` reads the headers
+- Sessions: you log in yourself with two test accounts you own. `eva session` reads the headers
   with hidden input. They live only in `sessions\` (gitignored), only the gateway reads them, and
   their values are masked in evidence, logs, events and memory. A dead login stops the hunt with
   "re-login needed" before any model call.
@@ -114,28 +114,28 @@ powershell -ExecutionPolicy Bypass -File scripts\hunt.ps1 -Program my-program
 ## Command line
 
 ```
-python -m hackbot                      terminal UI
-python -m hackbot init | check-scope | session | gateway | recon | hunt <program>
-python -m hackbot review | findings | hypotheses | measures | memory <program>
-python -m hackbot evidence <program> get <id> | search <text>
-python -m hackbot providers
-python -m hackbot eval lab | juiceshop --url http://127.0.0.1:3000
+python -m eva                      terminal UI
+python -m eva init | check-scope | session | gateway | recon | hunt <program>
+python -m eva review | findings | hypotheses | measures | memory <program>
+python -m eva evidence <program> get <id> | search <text>
+python -m eva providers
+python -m eva eval lab | juiceshop --url http://127.0.0.1:3000
 ```
 
 ## Layout
 
 ```
-hackbot/core       redaction, redacting logger, step counter, event bus
-hackbot/scope      scope.yaml model, scope gate, rate limiter, egress gateway, provider tunnel
-hackbot/evidence   evidence.db (SQLite), IDs ev_000001...
-hackbot/sessions   session headers by label
-hackbot/providers  providers.yaml, .env, Messages API client, router, spend caps, Demo provider
-hackbot/recon      deterministic recon through the gateway
-hackbot/agents     agent loop, hunter (access control) and triager, each with its own page
-hackbot/hunt       orchestrator, hypothesis registry, validator, gates, memory, budgets, measures
-hackbot/review     default report template
-hackbot/eval       seeded IDOR lab and the Phase 7 eval
-hackbot/ui         Textual terminal UI
+eva/core       redaction, redacting logger, step counter, event bus
+eva/scope      scope.yaml model, scope gate, rate limiter, egress gateway, provider tunnel
+eva/evidence   evidence.db (SQLite), IDs ev_000001...
+eva/sessions   session headers by label
+eva/providers  providers.yaml, .env, Messages API client, router, spend caps, Demo provider
+eva/recon      deterministic recon through the gateway
+eva/agents     agent loop, hunter (access control) and triager, each with its own page
+eva/hunt       orchestrator, hypothesis registry, validator, gates, memory, budgets, measures
+eva/review     default report template
+eva/eval       seeded IDOR lab and the Phase 7 eval
+eva/ui         Textual terminal UI
 sandbox/           Dockerfile, compose (gateway + engine), lab.yml for the sandbox eval
 scripts/           Windows PowerShell scripts (ASCII only, parser-checked)
 tests/             unittest suites

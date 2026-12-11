@@ -1,8 +1,8 @@
 """Phase 7 eval: the full harness against local labs only.
 
-    python -m hackbot eval lab                      # seeded IDOR lab, started in this process
-    python -m hackbot eval lab --url URL            # the lab running elsewhere on this machine
-    python -m hackbot eval juiceshop --url http://127.0.0.1:3000
+    python -m eva eval lab                      # seeded IDOR lab, started in this process
+    python -m eva eval lab --url URL            # the lab running elsewhere on this machine
+    python -m eva eval juiceshop --url http://127.0.0.1:3000
 
 Eval setup does what you do by hand on a real program: it creates the two
 test accounts on the LOCAL lab, logs in and saves sessions/attacker.json and
@@ -100,7 +100,7 @@ def _scope(name: str, host: str, port: int, health: dict, rps: float) -> dict:
             "allow_private_addresses": True, "hosts": [f"{host}:{port}"],
             "paths": {"allow": ["/*"], "deny": ["/internal/*"]},
             "methods": {"allowed": ["GET", "HEAD", "OPTIONS"]},
-            "rate_limit": {"default_rps": rps}, "required_headers": {"X-Bug-Bounty": "hackbot-eval"},
+            "rate_limit": {"default_rps": rps}, "required_headers": {"X-Bug-Bounty": "eva-eval"},
             "redirects": {"follow": False}, "third_party": [], "on_violation": "log",
             "session_health": health,
             "budget": {"max_model_calls": 120, "max_target_requests": 300, "max_cost_usd": 2.0,
@@ -243,4 +243,4 @@ def demo_router_factory(redactor, pdir):
 
 
 def default_root() -> str:
-    return tempfile.mkdtemp(prefix="hackbot-eval-")
+    return tempfile.mkdtemp(prefix="eva-eval-")

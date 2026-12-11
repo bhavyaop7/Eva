@@ -6,10 +6,10 @@ import time
 import unittest
 
 import helpers
-from hackbot.engine.egress import InProcessEgress
-from hackbot.recon.pipeline import run_recon, template
-from hackbot.scope.gateway import Gateway
-from hackbot.scope.model import parse_scope
+from eva.engine.egress import InProcessEgress
+from eva.recon.pipeline import run_recon, template
+from eva.scope.gateway import Gateway
+from eva.scope.model import parse_scope
 from labs.idor_lab import Lab
 
 

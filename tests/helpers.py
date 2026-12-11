@@ -46,7 +46,7 @@ def base_scope(**over) -> dict:
 
 def make_program(scope: dict, sessions: bool = True) -> str:
     """Create a throwaway program folder; returns its path."""
-    d = tempfile.mkdtemp(prefix="hackbot-test-")
+    d = tempfile.mkdtemp(prefix="eva-test-")
     for sub in ("sessions", "logs"):
         os.makedirs(os.path.join(d, sub), exist_ok=True)
     with open(os.path.join(d, "scope.yaml"), "w", encoding="utf-8") as fh:
@@ -90,9 +90,9 @@ def lab_program(lab, **over) -> tuple[str, dict]:
 
 
 def demo_router(redactor=None, ledger_dir=None):
-    from hackbot.providers.config import DEMO_ONLY, parse_providers
-    from hackbot.providers.router import Router
-    from hackbot.providers.spend import SpendLedger
+    from eva.providers.config import DEMO_ONLY, parse_providers
+    from eva.providers.router import Router
+    from eva.providers.spend import SpendLedger
     ledger = SpendLedger(os.path.join(ledger_dir or tempfile.mkdtemp(), "spend.db"))
     OPEN_LEDGERS.append(ledger)
     return Router(parse_providers(DEMO_ONLY), {}, ledger, redactor)

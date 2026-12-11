@@ -5,8 +5,8 @@ import unittest
 
 from helpers import base_scope, make_program
 
-from hackbot.scope.gate import ALLOW, DENY, REFUSE, decide
-from hackbot.scope.model import ScopeError, load_scope, parse_scope
+from eva.scope.gate import ALLOW, DENY, REFUSE, decide
+from eva.scope.model import ScopeError, load_scope, parse_scope
 
 
 class ProgramRules(unittest.TestCase):
@@ -44,7 +44,7 @@ class ProgramRules(unittest.TestCase):
 
     def test_template_from_init_refuses_to_load(self):
         import tempfile
-        from hackbot.workspace import init_program
+        from eva.workspace import init_program
         root = tempfile.mkdtemp()
         path = init_program(root, "newprog")
         with self.assertRaisesRegex(ScopeError, "automation_allowed is not true"):

@@ -1,7 +1,7 @@
 """Terminal UI: a chat-style front end in the style of the Claude Code, opencode
 and Codex command lines, on top of the same engine the command line uses.
 
-    python -m hackbot                 (or: python -m hackbot tui <program>)
+    python -m eva                 (or: python -m eva tui <program>)
 
 What you type:
   /commands  run harness actions (see /help)
@@ -32,7 +32,7 @@ from textual.widgets import Input, RichLog, Static
 from ..scope.model import ScopeError, load_scope
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-TITLE = "hackbot"
+TITLE = "Eva"
 
 HELP = [
     ("/program [name]", "pick a program (no name: list them)"),
@@ -44,7 +44,7 @@ HELP = [
     ("/hypotheses", "the hypothesis registry"),
     ("/evidence <id|text>", "one evidence record, or search evidence"),
     ("/replay <cand_id>", "run the code validator again on a candidate (safe methods only)"),
-    ("/review [cand_id]", "report drafts waiting for you; hackbot never submits"),
+    ("/review [cand_id]", "report drafts waiting for you; eva never submits"),
     ("/findings", "all candidates and their status"),
     ("/budget", "this program's budget and the running hunt's use of it"),
     ("/cost", "false-positive rate, duplicates, tokens, cost per confirmed finding"),
@@ -128,7 +128,7 @@ def format_event(ev: dict) -> tuple[str, str] | None:
     return "dim", clean(f"{k}: {json.dumps({x: y for x, y in ev.items() if x not in ('ts', 'kind')})[:200]}")
 
 
-class HackbotApp(App):
+class EvaApp(App):
     CSS = """
     Screen { background: $background; }
     #banner { height: auto; border: round $accent; padding: 0 1; margin: 0 1; }
@@ -151,7 +151,7 @@ class HackbotApp(App):
         self.program = None
         self.scope = None
         self.target = target
-        self.gateway = gateway or os.environ.get("HACKBOT_GATEWAY")
+        self.gateway = gateway or os.environ.get("EVA_GATEWAY")
         self.local_lab = local_lab
         self.mode = "PLAN"
         self.notes: list[str] = []
@@ -174,7 +174,7 @@ class HackbotApp(App):
 
     def on_mount(self) -> None:
         self.title = TITLE
-        self.say("bold", "hackbot: you review and submit everything; the harness never submits.")
+        self.say("bold", "Eva: you review and submit everything; the harness never submits.")
         where = f"sandbox, gateway {self.gateway}" if self.gateway else (
             "local lab (gateway in this process)" if self.local_lab else
             "no gateway set: /hunt needs the sandbox (scripts\\hunt.ps1) or --local-lab for a lab")
@@ -190,7 +190,7 @@ class HackbotApp(App):
         prog = self.program or "none"
         tgt = self.target or (self._default_target() or "-")
         self.query_one("#banner", Static).update(Text.assemble(
-            ("hackbot", "bold"), "  ", ("program ", "dim"), (prog, "bold"), "  ", ("target ", "dim"), tgt, "  ",
+            ("Eva", "bold"), "  ", ("program ", "dim"), (prog, "bold"), "  ", ("target ", "dim"), tgt, "  ",
             ("mode ", "dim"), (self.mode, "bold green" if self.mode == "HUNT" else "bold yellow")))
         b = self.live_budget
         bits = [f"{self.mode} mode (shift+tab)"]
@@ -302,7 +302,7 @@ class HackbotApp(App):
             if names:
                 self.say("white", "programs: " + ", ".join(names) + "   (/program <name>)")
             else:
-                self.say("white", "no programs yet. Create one: python -m hackbot init <name>, then edit its scope.yaml")
+                self.say("white", "no programs yet. Create one: python -m eva init <name>, then edit its scope.yaml")
             return
         if self.running:
             self.say("red", "a hunt is running; /stop it first")
@@ -497,7 +497,7 @@ class HackbotApp(App):
                 for line in fh.read().splitlines():
                     self.say("white", clean(line))
             self.say("yellow", "read it, check it, write the impact yourself and submit it yourself. "
-                               "hackbot never submits.")
+                               "Eva never submits.")
             return
         self.say("white", f"{len(files)} draft(s) waiting for you in {d}")
         for f in files:
@@ -665,5 +665,5 @@ class HackbotApp(App):
 
 def run_tui(root: str, program: str | None = None, *, target: str | None = None, gateway: str | None = None,
             local_lab: bool = False) -> int:
-    HackbotApp(root, program, target=target, gateway=gateway, local_lab=local_lab).run()
+    EvaApp(root, program, target=target, gateway=gateway, local_lab=local_lab).run()
     return 0

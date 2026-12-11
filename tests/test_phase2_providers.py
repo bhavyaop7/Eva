@@ -13,15 +13,15 @@ import yaml
 
 import helpers  # noqa: F401  (puts the repo on sys.path)
 from fakellm import FakeLLM
-from hackbot.core.log import get_logger
-from hackbot.core.redact import Redactor
-from hackbot.providers.client import ProviderError
-from hackbot.providers.config import DEMO_ONLY, EXAMPLE, ProviderConfigError, parse_providers
-from hackbot.providers.envfile import read_env
-from hackbot.providers.router import AllProvidersDown, Refused, Router
-from hackbot.providers.spend import SpendCapReached, SpendLedger
-from hackbot.scope.gateway import Gateway, make_server
-from hackbot.scope.model import parse_scope
+from eva.core.log import get_logger
+from eva.core.redact import Redactor
+from eva.providers.client import ProviderError
+from eva.providers.config import DEMO_ONLY, EXAMPLE, ProviderConfigError, parse_providers
+from eva.providers.envfile import read_env
+from eva.providers.router import AllProvidersDown, Refused, Router
+from eva.providers.spend import SpendCapReached, SpendLedger
+from eva.scope.gateway import Gateway, make_server
+from eva.scope.model import parse_scope
 
 KEY_A = "sk-ant-api03-FAKEKEYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 KEY_B = "sk-deepseekfake0123456789abcdef0123"

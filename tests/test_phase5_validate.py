@@ -7,22 +7,22 @@ import re
 import unittest
 
 import helpers
-from hackbot.agents.triager import triage
-from hackbot.engine.egress import InProcessEgress
-from hackbot.hunt import promote
-from hackbot.hunt.db import HuntDB
-from hackbot.hunt.validator import Validator, control_path
-from hackbot.providers.config import parse_providers
-from hackbot.providers.router import Router
-from hackbot.providers.spend import SpendLedger
-from hackbot.recon.pipeline import run_recon
-from hackbot.scope.gateway import Gateway
-from hackbot.scope.model import parse_scope
+from eva.agents.triager import triage
+from eva.engine.egress import InProcessEgress
+from eva.hunt import promote
+from eva.hunt.db import HuntDB
+from eva.hunt.validator import Validator, control_path
+from eva.providers.config import parse_providers
+from eva.providers.router import Router
+from eva.providers.spend import SpendLedger
+from eva.recon.pipeline import run_recon
+from eva.scope.gateway import Gateway
+from eva.scope.model import parse_scope
 from labs.idor_lab import ATTACKER_TOKEN, VICTIM_TOKEN, Lab
 
 
 def cand(path, bug="idor", method="GET", cid="cand_t"):
-    from hackbot.recon.pipeline import template
+    from eva.recon.pipeline import template
     return {"id": cid, "run_id": "run_v", "endpoint": template(path), "bug_class": bug, "title": f"{bug} {path}",
             "evidence_ids": [], "poc": {"method": method, "path": path, "session": "attacker"},
             "severity": "high", "severity_reason": "reads another user's private data by changing the id"}
@@ -219,16 +219,16 @@ class ReviewQueue(unittest.TestCase):
 
 class NothingSubmits(unittest.TestCase):
     def test_only_the_gateway_and_provider_client_open_network_connections(self):
-        allowed = {os.path.join("hackbot", "scope", "gateway.py"), os.path.join("hackbot", "scope", "tunnel.py"),
-                   os.path.join("hackbot", "providers", "client.py"), os.path.join("hackbot", "engine", "egress.py"),
-                   os.path.join("hackbot", "scope", "gate.py"),
+        allowed = {os.path.join("eva", "scope", "gateway.py"), os.path.join("eva", "scope", "tunnel.py"),
+                   os.path.join("eva", "providers", "client.py"), os.path.join("eva", "engine", "egress.py"),
+                   os.path.join("eva", "scope", "gate.py"),
                    # app.py: reads GET /v1/providers from the scope gateway (never a target, never a provider).
-                   os.path.join("hackbot", "app.py"),
+                   os.path.join("eva", "app.py"),
                    # run_eval.py: creates the two lab accounts on a loopback-only lab (require_local refuses others).
-                   os.path.join("hackbot", "eval", "run_eval.py")}
+                   os.path.join("eva", "eval", "run_eval.py")}
         net = re.compile(r"urlopen|HTTPConnection|HTTPSConnection|socket\.|requests\.|http\.client|smtplib")
         offenders = []
-        for base, _, files in os.walk(os.path.join(helpers.ROOT, "hackbot")):
+        for base, _, files in os.walk(os.path.join(helpers.ROOT, "eva")):
             for f in files:
                 if f.endswith(".py"):
                     rel = os.path.relpath(os.path.join(base, f), helpers.ROOT)
@@ -238,11 +238,11 @@ class NothingSubmits(unittest.TestCase):
                         offenders.append(rel)
         print("\n    modules that may open connections:", sorted(allowed))
         self.assertEqual(offenders, [])
-        with open(os.path.join(helpers.ROOT, "hackbot", "app.py"), encoding="utf-8") as fh:
+        with open(os.path.join(helpers.ROOT, "eva", "app.py"), encoding="utf-8") as fh:
             app_src = fh.read()
         self.assertEqual(app_src.count(".open("), 1, "app.py should make exactly one HTTP call")
         self.assertIn("/v1/providers", app_src)
-        with open(os.path.join(helpers.ROOT, "hackbot", "eval", "run_eval.py"), encoding="utf-8") as fh:
+        with open(os.path.join(helpers.ROOT, "eva", "eval", "run_eval.py"), encoding="utf-8") as fh:
             ev_src = fh.read()
         self.assertIn("def require_local", ev_src)
         nothing = re.compile(r"submit_report|hackerone|bugcrowd|intigriti", re.I)

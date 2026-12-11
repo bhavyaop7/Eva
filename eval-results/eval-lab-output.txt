@@ -1,14 +1,14 @@
 {
   "eval": "lab",
-  "target": "http://127.0.0.1:42741",
-  "program_dir": "/tmp/evfinal-lab/programs/eval-idor-lab",
-  "run_id": "run_20261211_094838_5109",
+  "target": "http://127.0.0.1:46555",
+  "program_dir": "/tmp/evr-lab/programs/eval-idor-lab",
+  "run_id": "run_20261211_131639_f8de",
   "status": "done",
   "reason": "",
   "providers": [
     "demo"
   ],
-  "seconds": 2.6,
+  "seconds": 2.5,
   "budget": {
     "model_calls": 42,
     "max_model_calls": 120,

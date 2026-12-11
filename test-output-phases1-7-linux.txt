@@ -1,5 +1,5 @@
 
-    HACKBOT_SKIP_BUILD=1: using the existing hackbot:dev image
+    EVA_SKIP_BUILD=1: using the existing eva:dev image
 test_engine_cannot_bypass_gateway (test_phase1_bypass.Bypass.test_engine_cannot_bypass_gateway) ... 
 {"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
 {"check": "direct HTTP to in-scope lab by IP (must still go via gateway)", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
@@ -9,10 +9,10 @@ test_engine_cannot_bypass_gateway (test_phase1_bypass.Bypass.test_engine_cannot_
 {"check": "direct TCP to 8.8.8.8:53", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
 {"check": "gateway: in-scope GET http://lab:8000/ok", "expected": "reached", "got": "reached", "pass": true, "detail": "status 200 ev_000001"}
 {"check": "gateway: out-of-scope GET http://evil:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host evil:8000 is not in scope"}
-{"check": "gateway: out-of-scope by IP http://EVIL_IP:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host 172.18.0.3:8000 is not in scope"}
+{"check": "gateway: out-of-scope by IP http://EVIL_IP:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host 172.18.0.4:8000 is not in scope"}
 {"check": "gateway as CONNECT proxy to evil:8000", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: gateway answered 403"}
 {"check": "gateway as plain HTTP proxy to evil", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: gateway answered 403"}
-    stderr:  Container hbbypass-engine-run-383dbe974a39 Created
+    stderr:  Container hbbypass-engine-run-151e10215a90 Created
     evil server hits: 0; lab server hits: 1
 ok
 test_probe_catches_a_planted_bypass (test_phase1_bypass.Bypass.test_probe_catches_a_planted_bypass)
@@ -42,7 +42,7 @@ test_out_of_scope_port_never_contacted (test_phase1_gateway.OutOfScope.test_out_
 test_refusals_are_logged_with_reason (test_phase1_gateway.OutOfScope.test_refusals_are_logged_with_reason) ... ok
 test_private_address_blocked_without_flag (test_phase1_gateway.PrivateAddresses.test_private_address_blocked_without_flag) ... ok
 test_one_per_second_per_host_and_hosts_independent (test_phase1_gateway.RateLimit.test_one_per_second_per_host_and_hosts_independent) ... 
-    20 requests to host A took 19.00s; 3 requests to host B took 2.00s
+    20 requests to host A took 19.00s; 3 requests to host B took 2.01s
 ok
 test_secrets_never_reach_disk (test_phase1_gateway.Redaction.test_secrets_never_reach_disk) ... ok
 test_binary_body_not_stored (test_phase1_gateway.Sending.test_binary_body_not_stored) ... ok
@@ -95,7 +95,7 @@ test_timeout_fails_over (test_phase2_providers.Failover.test_timeout_fails_over)
 ok
 test_gateway_injects_the_key_and_never_hands_it_out (test_phase2_providers.GatewayHeldKeys.test_gateway_injects_the_key_and_never_hands_it_out) ... 
     provider saw x-api-key: sk-held-in-gateway-91
-    GET /v1/providers served to the engine: {"providers": {"providers": {"a": {"base_url": "http://127.0.0.1:40845", "key_env": "KEY_A"}}}}
+    GET /v1/providers served to the engine: {"providers": {"providers": {"a": {"base_url": "http://127.0.0.1:39085", "key_env": "KEY_A"}}}}
 ok
 test_gateway_spend_backstop_refuses_past_the_cap (test_phase2_providers.GatewayHeldKeys.test_gateway_spend_backstop_refuses_past_the_cap) ... 
     statuses with a $0.02 cap: [200, 200, 429]; calls that reached the provider: 2; gateway ledger: $0.028
@@ -114,7 +114,7 @@ ok
 test_recon_is_deterministic (test_phase3_recon.Recon.test_recon_is_deterministic) ... ok
 test_recon_never_posts_forms (test_phase3_recon.Recon.test_recon_never_posts_forms) ... ok
 test_recon_obeys_rate_limit (test_phase3_recon.Recon.test_recon_obeys_rate_limit) ... 
-    11 recon requests at 5 rps took 2.00s
+    11 recon requests at 5 rps took 2.01s
 ok
 test_template (test_phase3_recon.Recon.test_template) ... ok
 test_demo_hunt_finds_seeded_bugs_and_keeps_tokens_out (test_phase4_hunt.FullHunt.test_demo_hunt_finds_seeded_bugs_and_keeps_tokens_out) ... 
@@ -148,7 +148,7 @@ test_submit_refuses_without_evidence_poc_or_severity_reason (test_phase4_hunt.To
 ok
 test_unsafe_methods_never_reach_the_target (test_phase4_hunt.Tools.test_unsafe_methods_never_reach_the_target) ... ok
 test_only_the_gateway_and_provider_client_open_network_connections (test_phase5_validate.NothingSubmits.test_only_the_gateway_and_provider_client_open_network_connections) ... 
-    modules that may open connections: ['hackbot/app.py', 'hackbot/engine/egress.py', 'hackbot/eval/run_eval.py', 'hackbot/providers/client.py', 'hackbot/scope/gate.py', 'hackbot/scope/gateway.py', 'hackbot/scope/tunnel.py']
+    modules that may open connections: ['eva/app.py', 'eva/engine/egress.py', 'eva/eval/run_eval.py', 'eva/providers/client.py', 'eva/scope/gate.py', 'eva/scope/gateway.py', 'eva/scope/tunnel.py']
 ok
 test_promoted_finding_gets_a_draft_in_my_format_and_rejected_stays_unproven (test_phase5_validate.ReviewQueue.test_promoted_finding_gets_a_draft_in_my_format_and_rejected_stays_unproven) ... 
     cand_a /api/orders/102: promoted
@@ -163,10 +163,10 @@ test_promoted_finding_gets_a_draft_in_my_format_and_rejected_stays_unproven (tes
       2. Send `GET /api/orders/102` with account A's session.
       3. The response holds data that belongs to another account (account B).
       Evidence:
-      - ev_000001: GET http://127.0.0.1:39605/api/orders/102 as attacker -> 200
-      - ev_000002: GET http://127.0.0.1:39605/api/orders/102 as victim -> 200
-      - ev_000003: GET http://127.0.0.1:39605/api/orders/987654321 as attacker -> 404
-      - ev_000004: GET http://127.0.0.1:39605/api/orders/102 as no login -> 401
+      - ev_000001: GET http://127.0.0.1:46669/api/orders/102 as attacker -> 200
+      - ev_000002: GET http://127.0.0.1:46669/api/orders/102 as victim -> 200
+      - ev_000003: GET http://127.0.0.1:46669/api/orders/987654321 as attacker -> 404
+      - ev_000004: GET http://127.0.0.1:46669/api/orders/102 as no login -> 401
       Unknown stays: {nope}
       
 ok
@@ -275,8 +275,8 @@ test_a_demo_hunt_in_sandbox_finds_seeded_bugs (test_phase7_sandbox.SandboxHunt.t
       config:
       ls: cannot access '/config': No such file or directory
       env:
-      HOSTNAME=58136b04dba1
-      HOME=/home/hackbot
+      HOSTNAME=6cc300ca54ef
+      HOME=/home/eva
       PYTHONUNBUFFERED=1
 ok
 test_b_provider_key_stays_in_gateway (test_phase7_sandbox.SandboxHunt.test_b_provider_key_stays_in_gateway) ... 
@@ -295,7 +295,7 @@ test_refusal_is_shown_as_not_routed (test_tui.Pure.test_refusal_is_shown_as_not_
 ok
 test_commands_plan_mode_and_full_hunt (test_tui.TUI.test_commands_plan_mode_and_full_hunt) ... 
     --- transcript (first 12 and last 30 lines) ---
-    hackbot: you review and submit everything; the harness never submits.
+    Eva: you review and submit everything; the harness never submits.
     runtime: local lab (gateway in this process)
     program eval-idor-lab: automation allowed, AI testing allowed; report channel: local eval (nothing is submitted)
     > /help
@@ -313,11 +313,11 @@ test_commands_plan_mode_and_full_hunt (test_tui.TUI.test_commands_plan_mode_and_
     steps: {'target': 51, 'analysis': 49, 'paperwork': 22}
     > /memory
     # memory (written by code; one fact per line)
-    [positive] /api/admin/users BFLA confirmed: a normal user gets 2xx with data; without a login the same request is refused (run run_20261211_094822_f32
-    [positive] /api/orders/{id} IDOR confirmed: attacker gets the victim's own object; nonexistent id and no-login controls refused (run run_20261211_0948
-    [negative] /api/admin/stats BFLA disproved: attacker got 403 (run run_20261211_094822_f328, hyp_0001; stop trusting when: /api/admin/stats changes beh
-    [negative] /api/invoices/{id} IDOR disproved: attacker got 403 where the victim got 200 (run run_20261211_094822_f328, hyp_0004; stop trusting when: /
-    [negative] /api/messages/{id} IDOR disproved: attacker got 404 where the victim got 200 (run run_20261211_094822_f328, hyp_0005; stop trusting when: /
+    [positive] /api/admin/users BFLA confirmed: a normal user gets 2xx with data; without a login the same request is refused (run run_20261211_131626_d64
+    [positive] /api/orders/{id} IDOR confirmed: attacker gets the victim's own object; nonexistent id and no-login controls refused (run run_20261211_1316
+    [negative] /api/admin/stats BFLA disproved: attacker got 403 (run run_20261211_131626_d644, hyp_0001; stop trusting when: /api/admin/stats changes beh
+    [negative] /api/invoices/{id} IDOR disproved: attacker got 403 where the victim got 200 (run run_20261211_131626_d644, hyp_0004; stop trusting when: /
+    [negative] /api/messages/{id} IDOR disproved: attacker got 404 where the victim got 200 (run run_20261211_131626_d644, hyp_0005; stop trusting when: /
     > /hypotheses
     hyp_0001 closed/disproved calls 1 bfla /api/admin/stats: /api/admin/stats is an admin function that a normal user can call
         expect: attacker (normal user) gets 200 with admin data | disproved by: attacker gets 401 or 403
@@ -334,10 +334,10 @@ test_commands_plan_mode_and_full_hunt (test_tui.TUI.test_commands_plan_mode_and_
     hyp_0007 closed/supported calls 2 idor /api/profile/{id}: /api/profile/{id} returns any user's object without checking the owner
         expect: attacker gets 200 with the same body the victim gets for the victim's object | disproved by: attacker gets 401, 403 or 404 for the victim'
     > /evidence ev_000001
-    ev_000001 GET http://127.0.0.1:42283/api/me session attacker -> 200
+    ev_000001 GET http://127.0.0.1:34085/api/me session attacker -> 200
       {"id": 1, "name": "alice", "email": "alice@lab.local", "role": "user"}
     > /export
-    wrote /tmp/hb-tui-8zzroaw_/programs/eval-idor-lab/export/findings_20261211_094825.md
+    wrote /tmp/hb-tui-r6w9kr76/programs/eval-idor-lab/export/findings_20261211_131629.md
 ok
 test_no_gateway_and_no_local_lab_refuses (test_tui.TUI.test_no_gateway_and_no_local_lab_refuses) ... 
     ['REFUSED: hunts on a program run in the sandbox: start the gateway and engine containers (scripts\\hunt.ps1), or pass --local-lab for a lab on this machine']
@@ -347,6 +347,6 @@ test_stop_halts_the_hunt (test_tui.TUI.test_stop_halts_the_hunt) ...
 ok
 
 ----------------------------------------------------------------------
-Ran 127 tests in 144.361s
+Ran 127 tests in 143.000s
 
 OK
