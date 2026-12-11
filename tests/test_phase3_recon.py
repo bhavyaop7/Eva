@@ -45,8 +45,11 @@ class Recon(unittest.TestCase):
             for eid in e["evidence_ids"]:
                 self.assertTrue(self.gw.evidence.exists(eid), eid)
         forms = self.load("forms.json")
-        self.assertEqual(forms[0]["method"], "POST")
-        self.assertIn("message", [i["name"] for i in forms[0]["inputs"]])
+        posts = [f for f in forms if f["method"] == "POST"]
+        self.assertEqual(len(posts), 1, forms)
+        self.assertIn("message", [i["name"] for i in posts[0]["inputs"]])
+        gets = {f["action"].split("?")[0].rsplit("/", 1)[-1] for f in forms if f["method"] == "GET"}
+        self.assertTrue({"search", "greet"} <= gets, forms)
 
     def test_out_of_scope_links_listed_not_fetched(self):
         run_recon(InProcessEgress(self.gw), self.gw.scope, self.out, [self.lab.base + "/"])

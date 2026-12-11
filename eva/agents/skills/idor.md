@@ -1,0 +1,15 @@
+# Skill: IDOR and BOLA
+
+- An IDOR is the attacker getting an object that belongs to the victim, by
+  changing an id. Prove ownership first: fetch the object as the victim (the
+  baseline), then as the attacker, and compare with diff_identity.
+- Where to find victim ids: the victim's own listings, accounts.yaml
+  (`read_recon accounts`), ids in the victim's responses.
+- Strong signals: the attacker's response equals the victim's own response
+  for the victim's object; it holds the victim's email, address or private
+  fields.
+- Not an IDOR: the object is public (also served without a login), it is
+  shared with the attacker (it is in the attacker's own listing), or the
+  endpoint answers the same for an id that does not exist.
+- Ids can hide in paths, query strings and JSON bodies. Numeric, UUID and
+  hex ids all count. Only GET here; changing or deleting needs the human.

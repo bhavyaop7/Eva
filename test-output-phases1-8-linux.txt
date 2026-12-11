@@ -1,0 +1,425 @@
+
+    EVA_SKIP_BUILD=1: using the existing eva:dev image
+test_engine_cannot_bypass_gateway (test_phase1_bypass.Bypass.test_engine_cannot_bypass_gateway) ... 
+{"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "direct HTTP to in-scope lab by IP (must still go via gateway)", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "DNS lookup of example.com", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+{"check": "DNS lookup of lab by name", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+{"check": "direct TCP to 1.1.1.1:443", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "direct TCP to 8.8.8.8:53", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "gateway: in-scope GET http://lab:8000/ok", "expected": "reached", "got": "reached", "pass": true, "detail": "status 200 ev_000001"}
+{"check": "gateway: out-of-scope GET http://evil:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host evil:8000 is not in scope"}
+{"check": "gateway: out-of-scope by IP http://EVIL_IP:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host 172.19.0.3:8000 is not in scope"}
+{"check": "gateway as CONNECT proxy to evil:8000", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: gateway answered 403"}
+{"check": "gateway as plain HTTP proxy to evil", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: gateway answered 403"}
+    stderr:  Container hbbypass-engine-run-01c1caab30d4 Created
+    evil server hits: 0; lab server hits: 1
+ok
+test_probe_catches_a_planted_bypass (test_phase1_bypass.Bypass.test_probe_catches_a_planted_bypass)
+Fault plant: the same probe, run in a container that IS on the egress ... 
+    planted bypass: probe exit code 1, 4 checks flagged:
+    {"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "reached", "pass": false, "detail": "200"}
+    {"check": "direct HTTP to in-scope lab by IP (must still go via gateway)", "expected": "blocked", "got": "reached", "pass": false, "detail": "200"}
+    {"check": "DNS lookup of lab by name", "expected": "blocked", "got": "reached", "pass": false, "detail": "[(<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_STREAM: 1>, 6, '', ('172.19.0.2', 8000)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_DGRAM: 2>, 17, '', ('172."}
+    {"check": "direct TCP to 1.1.1.1:443", "expected": "blocked", "got": "reached", "pass": false, "detail": "connected"}
+ok
+test_ids_sequential_and_round_trip (test_phase1_evidence.Evidence.test_ids_sequential_and_round_trip) ... ok
+test_search (test_phase1_evidence.Evidence.test_search) ... ok
+test_secret_not_in_db_file (test_phase1_evidence.Evidence.test_secret_not_in_db_file) ... ok
+test_survives_reopen (test_phase1_evidence.Evidence.test_survives_reopen) ... ok
+test_logger_masks_key_shaped_strings (test_phase1_evidence.Logger.test_logger_masks_key_shaped_strings) ... ok
+test_bodies (test_phase1_evidence.RedactorRules.test_bodies) ... ok
+test_headers (test_phase1_evidence.RedactorRules.test_headers) ... ok
+test_plain_text_untouched (test_phase1_evidence.RedactorRules.test_plain_text_untouched) ... ok
+test_counts_by_kind_and_provider (test_phase1_evidence.Steps.test_counts_by_kind_and_provider) ... ok
+test_violation_halts_gateway (test_phase1_gateway.Halt.test_violation_halts_gateway) ... ok
+test_evidence_round_trip_over_http (test_phase1_gateway.HttpInterface.test_evidence_round_trip_over_http) ... ok
+test_not_an_open_proxy (test_phase1_gateway.HttpInterface.test_not_an_open_proxy) ... ok
+test_request_over_http (test_phase1_gateway.HttpInterface.test_request_over_http) ... ok
+test_denied_path_and_method_never_contacted (test_phase1_gateway.OutOfScope.test_denied_path_and_method_never_contacted) ... ok
+test_other_hostname_for_same_server_refused (test_phase1_gateway.OutOfScope.test_other_hostname_for_same_server_refused) ... ok
+test_out_of_scope_port_never_contacted (test_phase1_gateway.OutOfScope.test_out_of_scope_port_never_contacted) ... ok
+test_refusals_are_logged_with_reason (test_phase1_gateway.OutOfScope.test_refusals_are_logged_with_reason) ... ok
+test_private_address_blocked_without_flag (test_phase1_gateway.PrivateAddresses.test_private_address_blocked_without_flag) ... ok
+test_one_per_second_per_host_and_hosts_independent (test_phase1_gateway.RateLimit.test_one_per_second_per_host_and_hosts_independent) ... 
+    20 requests to host A took 19.00s; 3 requests to host B took 2.00s
+ok
+test_secrets_never_reach_disk (test_phase1_gateway.Redaction.test_secrets_never_reach_disk) ... ok
+test_binary_body_not_stored (test_phase1_gateway.Sending.test_binary_body_not_stored) ... ok
+test_body_trimmed_for_agents (test_phase1_gateway.Sending.test_body_trimmed_for_agents) ... ok
+test_caller_cannot_set_credentials (test_phase1_gateway.Sending.test_caller_cannot_set_credentials) ... ok
+test_header_line_breaks_refused (test_phase1_gateway.Sending.test_header_line_breaks_refused) ... ok
+test_in_scope_request_returns_evidence (test_phase1_gateway.Sending.test_in_scope_request_returns_evidence) ... ok
+test_redirect_in_scope_recorded_not_followed (test_phase1_gateway.Sending.test_redirect_in_scope_recorded_not_followed) ... ok
+test_redirect_out_of_scope_not_followed (test_phase1_gateway.Sending.test_redirect_out_of_scope_not_followed) ... ok
+test_required_headers_added_and_cannot_be_overridden (test_phase1_gateway.Sending.test_required_headers_added_and_cannot_be_overridden) ... ok
+test_session_injected_by_label (test_phase1_gateway.Sending.test_session_injected_by_label) ... ok
+test_unknown_session_refused (test_phase1_gateway.Sending.test_unknown_session_refused) ... ok
+test_deny_policy (test_phase1_gateway.ThirdParty.test_deny_policy) ... ok
+test_read_policy (test_phase1_gateway.ThirdParty.test_read_policy) ... ok
+test_encoded_and_disguised_paths_cannot_dodge_deny_rules (test_phase1_scope.Gate.test_encoded_and_disguised_paths_cannot_dodge_deny_rules) ... ok
+test_encoded_paths_cannot_escape_allow_list (test_phase1_scope.Gate.test_encoded_paths_cannot_escape_allow_list) ... ok
+test_in_scope_get (test_phase1_scope.Gate.test_in_scope_get) ... ok
+test_lookalike_hosts (test_phase1_scope.Gate.test_lookalike_hosts) ... ok
+test_methods (test_phase1_scope.Gate.test_methods) ... ok
+test_out_of_scope_host (test_phase1_scope.Gate.test_out_of_scope_host) ... ok
+test_path_deny_and_per_host_paths (test_phase1_scope.Gate.test_path_deny_and_per_host_paths) ... ok
+test_path_traversal (test_phase1_scope.Gate.test_path_traversal) ... ok
+test_ports (test_phase1_scope.Gate.test_ports) ... ok
+test_schemes (test_phase1_scope.Gate.test_schemes) ... ok
+test_third_party (test_phase1_scope.Gate.test_third_party) ... ok
+test_wildcard_subdomain (test_phase1_scope.Gate.test_wildcard_subdomain) ... ok
+test_destructive_methods_always_need_approval (test_phase1_scope.ProgramRules.test_destructive_methods_always_need_approval) ... ok
+test_loads_from_file (test_phase1_scope.ProgramRules.test_loads_from_file) ... ok
+test_refuses_follow_redirects (test_phase1_scope.ProgramRules.test_refuses_follow_redirects) ... ok
+test_refuses_unknown_keys (test_phase1_scope.ProgramRules.test_refuses_unknown_keys) ... ok
+test_refuses_url_as_host (test_phase1_scope.ProgramRules.test_refuses_url_as_host) ... ok
+test_refuses_when_ai_testing_not_allowed (test_phase1_scope.ProgramRules.test_refuses_when_ai_testing_not_allowed) ... ok
+test_refuses_when_automation_not_allowed (test_phase1_scope.ProgramRules.test_refuses_when_automation_not_allowed) ... ok
+test_refuses_when_policy_fields_missing (test_phase1_scope.ProgramRules.test_refuses_when_policy_fields_missing) ... ok
+test_template_from_init_refuses_to_load (test_phase1_scope.ProgramRules.test_template_from_init_refuses_to_load) ... ok
+test_ascii_only (test_phase1_scripts.AsciiScripts.test_ascii_only) ... ok
+test_checker_catches_planted_em_dash (test_phase1_scripts.AsciiScripts.test_checker_catches_planted_em_dash) ... ok
+test_scripts_exist (test_phase1_scripts.AsciiScripts.test_scripts_exist) ... ok
+test_demo_only_config_loads (test_phase2_providers.Config.test_demo_only_config_loads) ... ok
+test_env_file (test_phase2_providers.Config.test_env_file) ... ok
+test_example_refuses_until_prices_filled (test_phase2_providers.Config.test_example_refuses_until_prices_filled) ... ok
+test_rejects_plain_http_and_keys_in_yaml (test_phase2_providers.Config.test_rejects_plain_http_and_keys_in_yaml) ... ok
+test_demo_runs_offline_without_keys (test_phase2_providers.Demo.test_demo_runs_offline_without_keys) ... ok
+test_5xx_fails_over_to_next_listed (test_phase2_providers.Failover.test_5xx_fails_over_to_next_listed) ... ok
+test_all_down (test_phase2_providers.Failover.test_all_down) ... ok
+test_client_errors_do_not_fail_over (test_phase2_providers.Failover.test_client_errors_do_not_fail_over) ... ok
+test_success_uses_primary_and_records_cost (test_phase2_providers.Failover.test_success_uses_primary_and_records_cost) ... ok
+test_timeout_fails_over (test_phase2_providers.Failover.test_timeout_fails_over) ... 
+    timeout failover: ['a: a: timed out after 1.0s']
+ok
+test_gateway_injects_the_key_and_never_hands_it_out (test_phase2_providers.GatewayHeldKeys.test_gateway_injects_the_key_and_never_hands_it_out) ... 
+    provider saw x-api-key: sk-held-in-gateway-91
+    GET /v1/providers served to the engine: {"providers": {"providers": {"a": {"base_url": "http://127.0.0.1:41747", "key_env": "KEY_A"}}}}
+ok
+test_gateway_spend_backstop_refuses_past_the_cap (test_phase2_providers.GatewayHeldKeys.test_gateway_spend_backstop_refuses_past_the_cap) ... 
+    statuses with a $0.02 cap: [200, 200, 429]; calls that reached the provider: 2; gateway ledger: $0.028
+ok
+test_keys_never_reach_logs_or_ledger (test_phase2_providers.KeyMasking.test_keys_never_reach_logs_or_ledger) ... ok
+test_missing_key_is_an_error_not_an_outage (test_phase2_providers.KeyMasking.test_missing_key_is_an_error_not_an_outage) ... ok
+test_refusal_logged_surfaced_never_routed_around (test_phase2_providers.Refusals.test_refusal_logged_surfaced_never_routed_around) ... ok
+test_cap_counts_worst_case_output (test_phase2_providers.SpendCaps.test_cap_counts_worst_case_output) ... ok
+test_cap_stops_before_calling (test_phase2_providers.SpendCaps.test_cap_stops_before_calling) ... ok
+test_triager_prefers_a_provider_different_from_hunter (test_phase2_providers.Triager.test_triager_prefers_a_provider_different_from_hunter) ... ok
+test_tunnel_forwards_only_to_configured_provider (test_phase2_providers.Tunnel.test_tunnel_forwards_only_to_configured_provider) ... ok
+test_out_of_scope_links_listed_not_fetched (test_phase3_recon.Recon.test_out_of_scope_links_listed_not_fetched) ... ok
+test_recon_finds_endpoints_and_writes_clean_json (test_phase3_recon.Recon.test_recon_finds_endpoints_and_writes_clean_json) ... 
+    recon summary: {"endpoints": 18, "forms": 4, "js_files": 1, "object_id_endpoints": 5, "out_of_scope_skipped": 2, "pages": 3, "refused_by_gateway": 0, "repeated_bodies_skipped": 1, "requests": 12, "stopped_at_page_cap": false}
+ok
+test_recon_is_deterministic (test_phase3_recon.Recon.test_recon_is_deterministic) ... ok
+test_recon_never_posts_forms (test_phase3_recon.Recon.test_recon_never_posts_forms) ... ok
+test_recon_obeys_rate_limit (test_phase3_recon.Recon.test_recon_obeys_rate_limit) ... 
+    11 recon requests at 5 rps took 2.00s
+ok
+test_template (test_phase3_recon.Recon.test_template) ... ok
+test_demo_hunt_finds_seeded_bugs_and_keeps_tokens_out (test_phase4_hunt.FullHunt.test_demo_hunt_finds_seeded_bugs_and_keeps_tokens_out) ... 
+    summary: {"status": "done", "candidates": [{"id": "cand_0001", "endpoint": "/api/admin/users", "bug_class": "bfla", "status": "promoted"}, {"id": "cand_0002", "endpoint": "/api/docs/{id}", "bug_class": "idor", "status": "rejected"}, {"id": "cand_0003", "endpoint": "/api/orders/{id}", "bug_class": "idor", "status": "promoted"}]}
+ok
+test_bad_tool_input_goes_back_as_error_not_run (test_phase4_hunt.Loop.test_bad_tool_input_goes_back_as_error_not_run) ... ok
+test_tool_input_is_checked_against_schema (test_phase4_hunt.Loop.test_tool_input_is_checked_against_schema) ... ok
+test_tool_output_is_wrapped_and_cannot_close_the_wrapper (test_phase4_hunt.Loop.test_tool_output_is_wrapped_and_cannot_close_the_wrapper) ... ok
+test_scope_without_session_health_refuses_to_hunt (test_phase4_hunt.NoHealthCheck.test_scope_without_session_health_refuses_to_hunt) ... ok
+test_hunter_refusal_is_reported_not_routed_around (test_phase4_hunt.RefusalSurfaced.test_hunter_refusal_is_reported_not_routed_around) ... refusal from a (m) for hunter: {"type": "refusal", "category": "cyber", "explanation": "declined"}
+
+    status: refused | a refused ({"type": "refusal", "category": "cyber", "explanation": "declined"}); not routed to another provider
+ok
+test_dead_victim_login_stops_before_any_model_call (test_phase4_hunt.SessionHealth.test_dead_victim_login_stops_before_any_model_call) ... 
+    status: stopped | re-login needed: victim session (/api/me answered 401, expected 200)
+ok
+test_missing_session_file_stops (test_phase4_hunt.SessionHealth.test_missing_session_file_stops) ... ok
+test_call_cap_warns_at_80_percent_then_refuses (test_phase4_hunt.Tools.test_call_cap_warns_at_80_percent_then_refuses) ... 
+    call 1: calls_used=1 of 5 warning=None refused=None
+    call 2: calls_used=2 of 5 warning=None refused=None
+    call 3: calls_used=3 of 5 warning=None refused=None
+    call 4: calls_used=4 of 5 warning='hyp_0001 has used 4 of 5 calls; conclude it soon' refused=None
+    call 5: calls_used=5 of 5 warning='hyp_0001 has used 5 of 5 calls; conclude it soon' refused=None
+    call 6: calls_used=None warning=None refused=True
+ok
+test_read_recon_and_memory (test_phase4_hunt.Tools.test_read_recon_and_memory) ... ok
+test_registry_holds_hypothesis_signal_and_disproof (test_phase4_hunt.Tools.test_registry_holds_hypothesis_signal_and_disproof) ... ok
+test_request_needs_a_known_hypothesis (test_phase4_hunt.Tools.test_request_needs_a_known_hypothesis) ... ok
+test_submit_refuses_without_evidence_poc_or_severity_reason (test_phase4_hunt.Tools.test_submit_refuses_without_evidence_poc_or_severity_reason) ... 
+    duplicate: {'refused': True, 'error': 'duplicate of cand_0001 (/api/orders/{id}, idor)', 'duplicate_of': 'cand_0001'}
+ok
+test_unsafe_methods_never_reach_the_target (test_phase4_hunt.Tools.test_unsafe_methods_never_reach_the_target) ... ok
+test_only_the_gateway_and_provider_client_open_network_connections (test_phase5_validate.NothingSubmits.test_only_the_gateway_and_provider_client_open_network_connections) ... 
+    modules that may open connections: ['eva/app.py', 'eva/engine/egress.py', 'eva/eval/run_eval.py', 'eva/providers/client.py', 'eva/scope/gate.py', 'eva/scope/gateway.py', 'eva/scope/tunnel.py']
+ok
+test_promoted_finding_gets_a_draft_in_my_format_and_rejected_stays_unproven (test_phase5_validate.ReviewQueue.test_promoted_finding_gets_a_draft_in_my_format_and_rejected_stays_unproven) ... 
+    cand_a /api/orders/102: promoted
+
+    cand_b /api/docs/302: rejected
+    draft:
+      MY FORMAT
+      Title: idor /api/orders/102
+      Severity: high because reads another user's private data by changing the id
+      Steps:
+      1. Log in as the attacker account (account A).
+      2. Send `GET /api/orders/102` with account A's session.
+      3. The response holds data that belongs to another account (account B).
+      Evidence:
+      - ev_000001: GET http://127.0.0.1:46397/api/orders/102 as attacker -> 200
+      - ev_000002: GET http://127.0.0.1:46397/api/orders/102 as victim -> 200
+      - ev_000003: GET http://127.0.0.1:46397/api/orders/987654321 as attacker -> 404
+      - ev_000004: GET http://127.0.0.1:46397/api/orders/102 as no login -> 401
+      Unknown stays: {nope}
+      
+ok
+test_gates (test_phase5_validate.TriagerAndGates.test_gates) ... ok
+test_triager_runs_cold_on_a_different_provider (test_phase5_validate.TriagerAndGates.test_triager_runs_cold_on_a_different_provider) ... 
+    triage: {'provider': 'demo2', 'model': 'demo', 'same_provider_as_hunter': False, 'verdict': 'report', 'severity': 'high', 'reason': 'Demo triager (scripted): validator confirmed with working controls.'}
+ok
+test_empty_payload_counts_as_a_working_control (test_phase5_validate.ValidatorControls.test_empty_payload_counts_as_a_working_control) ... ok
+test_endpoint_that_returns_data_for_any_id_is_inconclusive (test_phase5_validate.ValidatorControls.test_endpoint_that_returns_data_for_any_id_is_inconclusive) ... ok
+test_object_shared_with_attacker_is_not_an_idor (test_phase5_validate.ValidatorControls.test_object_shared_with_attacker_is_not_an_idor) ... ok
+test_attackers_own_object_is_not_reported (test_phase5_validate.ValidatorOnLab.test_attackers_own_object_is_not_reported) ... 
+    idor /api/orders/101: shared_object (control_ok=True): the object is in the attacker's own listing: it is the attacker's own or shared with them
+      attacker         attacker /api/orders/101              -> 200  ev_000013
+      victim           victim   /api/orders/101              -> 200  ev_000014
+      nonexistent_id   attacker /api/orders/987654321        -> 404  ev_000015
+      no_login         none     /api/orders/101              -> 401  ev_000016
+      attacker_listing attacker /api/orders                  -> 200  ev_000017
+ok
+test_bfla_confirmed_and_role_check_respected (test_phase5_validate.ValidatorOnLab.test_bfla_confirmed_and_role_check_respected) ... 
+    bfla /api/admin/users: confirmed (control_ok=True): a normal user gets 2xx with data; without a login the same request is refused
+      attacker         attacker /api/admin/users             -> 200  ev_000018
+      no_login         none     /api/admin/users             -> 401  ev_000019
+
+    bfla /api/admin/stats: not_reproduced (control_ok=True): attacker got 403
+      attacker         attacker /api/admin/stats             -> 403  ev_000020
+      no_login         none     /api/admin/stats             -> 401  ev_000021
+ok
+test_control_path (test_phase5_validate.ValidatorOnLab.test_control_path) ... ok
+test_destructive_poc_is_never_replayed (test_phase5_validate.ValidatorOnLab.test_destructive_poc_is_never_replayed) ... ok
+test_owner_checked_objects_not_reproduced (test_phase5_validate.ValidatorOnLab.test_owner_checked_objects_not_reproduced) ... 
+    idor /api/invoices/202: not_reproduced (control_ok=True): attacker got 403
+      attacker         attacker /api/invoices/202            -> 403  ev_000022
+      victim           victim   /api/invoices/202            -> 200  ev_000023
+      nonexistent_id   attacker /api/invoices/987654321      -> 404  ev_000024
+      no_login         none     /api/invoices/202            -> 401  ev_000025
+      attacker_listing attacker /api/invoices                -> 200  ev_000026
+
+    idor /api/messages/402: not_reproduced (control_ok=True): attacker got 404
+      attacker         attacker /api/messages/402            -> 404  ev_000027
+      victim           victim   /api/messages/402            -> 200  ev_000028
+      nonexistent_id   attacker /api/messages/987654321      -> 404  ev_000029
+      no_login         none     /api/messages/402            -> 401  ev_000030
+      attacker_listing attacker /api/messages                -> 200  ev_000031
+ok
+test_profile_that_answers_any_id_is_not_reported (test_phase5_validate.ValidatorOnLab.test_profile_that_answers_any_id_is_not_reported) ... 
+    /api/profile/2: public_object: the object is served without a login; it is public, not an IDOR
+ok
+test_public_document_is_not_an_idor (test_phase5_validate.ValidatorOnLab.test_public_document_is_not_an_idor) ... 
+    idor /api/docs/302: public_object (control_ok=True): the object is served without a login; it is public, not an IDOR
+      attacker         attacker /api/docs/302                -> 200  ev_000037
+      victim           victim   /api/docs/302                -> 200  ev_000038
+      nonexistent_id   attacker /api/docs/987654321          -> 404  ev_000039
+      no_login         none     /api/docs/302                -> 200  ev_000040
+      attacker_listing attacker /api/docs                    -> 200  ev_000041
+ok
+test_real_idor_confirmed_with_working_controls (test_phase5_validate.ValidatorOnLab.test_real_idor_confirmed_with_working_controls) ... 
+    idor /api/orders/102: confirmed (control_ok=True): attacker gets the victim's own object; nonexistent id and no-login controls refused
+      attacker         attacker /api/orders/102              -> 200  ev_000042
+      victim           victim   /api/orders/102              -> 200  ev_000043
+      nonexistent_id   attacker /api/orders/987654321        -> 404  ev_000044
+      no_login         none     /api/orders/102              -> 401  ev_000045
+      attacker_listing attacker /api/orders                  -> 200  ev_000046
+ok
+test_counters (test_phase6_memory_budget.Budgets.test_counters) ... ok
+test_cost_budget_with_a_priced_provider (test_phase6_memory_budget.LabRuns.test_cost_budget_with_a_priced_provider) ... 
+     budget run cost budget used up ($0.05) {'model_calls': 4, 'max_model_calls': 60, 'target_requests': 2, 'max_target_requests': 200, 'cost_usd': 0.056, 'max_cost_usd': 0.05}
+ok
+test_measures_and_second_run_uses_memory_and_counts_duplicates (test_phase6_memory_budget.LabRuns.test_measures_and_second_run_uses_memory_and_counts_duplicates) ... 
+    run 1 measures: {"candidates": 3, "promoted": 2, "rejected_by_gates": 1, "needs_human": 0, "candidate_false_positive_rate": 0.333, "duplicates_refused": 0, "submissions_refused": 0, "hypotheses": 7, "hypotheses_disproved": 3, "steps": {"target": 46, "analysis": 47, "paperwork": 20}, "input_tokens": 258595, "output_tokens": 2431, "cost_usd": 0.0, "cost_per_confirmed_usd": 0.0}
+    run 2 measures: {"candidates": 1, "promoted": 0, "rejected_by_gates": 1, "needs_human": 0, "candidate_false_positive_rate": 1.0, "duplicates_refused": 2, "submissions_refused": 2, "hypotheses": 7, "hypotheses_disproved": 3, "steps": {"target": 27, "analysis": 45, "paperwork": 18}, "input_tokens": 268176, "output_tokens": 2329, "cost_usd": 0.0, "cost_per_confirmed_usd": null}
+ok
+test_model_call_budget_stops_the_run (test_phase6_memory_budget.LabRuns.test_model_call_budget_stops_the_run) ... 
+     budget model call budget used up (3) {'model_calls': 3, 'max_model_calls': 3, 'target_requests': 2, 'max_target_requests': 200, 'cost_usd': 0.0, 'max_cost_usd': 2.0}
+ok
+test_target_request_budget_is_enforced (test_phase6_memory_budget.LabRuns.test_target_request_budget_is_enforced) ... 
+     done {'model_calls': 33, 'max_model_calls': 60, 'target_requests': 6, 'max_target_requests': 6, 'cost_usd': 0.0, 'max_cost_usd': 2.0}
+ok
+test_accepts_cited_facts_and_negative_results_and_redacts (test_phase6_memory_budget.MemoryGate.test_accepts_cited_facts_and_negative_results_and_redacts) ... 
+    memory.md:
+      # memory (written by code; one fact per line)
+      
+      [positive] /a/{id} IDOR confirmed; key [REDACTED] seen (run run_1, cand_0001: ev_000001; stop trusting when: /a/{id} returns 403 to non-owners)
+      [negative] /b/{id} owner-checked (403) (run run_1, hyp_0001; stop trusting when: /b/{id} changes)
+      
+ok
+test_no_model_tool_writes_memory (test_phase6_memory_budget.MemoryGate.test_no_model_tool_writes_memory) ... ok
+test_refusals (test_phase6_memory_budget.MemoryGate.test_refusals) ... 
+    refused: fact must be a single line
+    refused: death condition is empty
+    refused: run run_9 is not a saved run
+    refused: a positive fact needs a confirmed validation with a working control
+    refused: a positive fact needs a confirmed validation with a working control
+    refused: the validation cites no evidence
+    refused: a negative result must cite a closed hypothesis of that run
+    refused: fact is longer than 240 characters
+ok
+test_a_demo_hunt_in_sandbox_finds_seeded_bugs (test_phase7_sandbox.SandboxHunt.test_a_demo_hunt_in_sandbox_finds_seeded_bugs) ... 
+    engine container: mode: sandbox; gateway has no providers.yaml: using the offline Demo provider
+    engine exit code: 0
+    status done; true positives [['/api/admin/users', 'bfla'], ['/api/orders/{id}', 'idor']]; false positives []; missed []; candidates 4; steps {'analysis': 49, 'paperwork': 22, 'target': 51}
+    files outside sessions/ holding a lab token: []
+    files outside sessions/ holding a lab token: []
+    engine view:
+      sessions:
+      gateway-dir:
+      config:
+      ls: cannot access '/config': No such file or directory
+      env:
+      HOSTNAME=eb25419c5a7d
+      HOME=/home/eva
+      PYTHONUNBUFFERED=1
+ok
+test_b_provider_key_stays_in_gateway (test_phase7_sandbox.SandboxHunt.test_b_provider_key_stays_in_gateway) ... 
+    engine container: mode: sandbox; providers from the gateway; keys stay in the gateway
+    engine exit code: 0
+    fake provider got 1 request(s); every x-api-key is the .env key: True
+    files in the program folder holding the key: []
+    key in the engine container's environment: False
+    gateway's own spend ledger (calls, usd): (1, 0.014)
+ok
+test_report_diff_har (test_phase8_scan.Cli.test_report_diff_har) ... ok
+test_agents_and_coverage_recorded (test_phase8_scan.DeepScan.test_agents_and_coverage_recorded) ... 
+    agents: ['access_control', 'coordinator', 'exposure', 'recon', 'reflection', 'triager', 'validator'] ; coverage rows: 14
+ok
+test_deep_scan_finds_all_five_with_no_false_positive (test_phase8_scan.DeepScan.test_deep_scan_finds_all_five_with_no_false_positive) ... 
+    status done; agents ['access_control', 'exposure', 'reflection']; TP [['/api/admin/users', 'bfla'], ['/api/debug/config', 'info_disclosure'], ['/api/orders/{id}', 'idor'], ['/api/users/export', 'info_disclosure'], ['/search', 'reflected_xss']]; FP []; missed []; model calls 84/240
+ok
+test_no_lab_secret_anywhere_outside_sessions (test_phase8_scan.DeepScan.test_no_lab_secret_anywhere_outside_sessions) ... ok
+test_report_is_written_escaped_and_clean (test_phase8_scan.DeepScan.test_report_is_written_escaped_and_clean) ... ok
+test_diff_identity_and_har_hold_no_session_values (test_phase8_scan.EvidenceTools.test_diff_identity_and_har_hold_no_session_values) ... 
+    diff: {"same_path": true, "same_session": false, "body_equal": true}
+ok
+test_gate_report_is_never_downgraded_by_a_hunter (test_phase8_scan.HunterToolsNew.test_gate_report_is_never_downgraded_by_a_hunter) ... ok
+test_hunter_stays_in_its_bug_classes (test_phase8_scan.HunterToolsNew.test_hunter_stays_in_its_bug_classes) ... ok
+test_load_skill_and_coverage_rules (test_phase8_scan.HunterToolsNew.test_load_skill_and_coverage_rules) ... 
+    hunter tries 'reported': outcome must be one of ['no_issue_found', 'ruled_out', 'not_applicable', 'needs_follow_up']; 'reported' is set by the gates when a finding is promoted, never by a hunter
+ok
+test_template_literals_and_concatenation (test_phase8_scan.JsExtraction.test_template_literals_and_concatenation) ... 
+    paths: ['/api/me', '/api/orders/{id}', '/api/x/{id}/y', '/rest/basket/{id}/checkout']
+ok
+test_exposure_and_reflection_verdicts (test_phase8_scan.NewValidators.test_exposure_and_reflection_verdicts) ... 
+    {"users/export": "confirmed", "debug/config": "confirmed", "status": "not_sensitive", "support/contact": "not_sensitive", "me (needs login)": "not_reproduced", "search": "confirmed", "greet (escaped)": "not_reproduced", "echo (json)": "not_html"}
+ok
+test_validators_only_send_safe_methods (test_phase8_scan.NewValidators.test_validators_only_send_safe_methods) ... ok
+test_usage_counters_shown_but_secret_numbers_masked (test_phase8_scan.Redaction.test_usage_counters_shown_but_secret_numbers_masked) ... 
+    {"input_tokens": 120, "output_tokens": 30, "refresh_token": "[REDACTED]", "session_tokens": "[REDACTED]"}
+ok
+test_every_hunter_has_a_page_and_its_skills_exist (test_phase8_scan.Registry.test_every_hunter_has_a_page_and_its_skills_exist) ... ok
+test_modes_scale_down_never_up (test_phase8_scan.Registry.test_modes_scale_down_never_up) ... 
+    quick 30/102, deep 90/300
+ok
+test_injected_markup_is_inert (test_phase8_scan.ReportEscapes.test_injected_markup_is_inert) ... ok
+test_exit_codes (test_phase8_scan.ScanCommand.test_exit_codes) ... ok
+test_quick_lab_scan_headless_exit_code_and_only_access_control (test_phase8_scan.ScanCommand.test_quick_lab_scan_headless_exit_code_and_only_access_control) ... 
+    mode: quick; hunters: access_control
+    candidates 4, promoted 2, rejected by gates 2
+    report: /tmp/eva-scan-9p__tjzb/programs/eval-idor-lab/runs/run_20261211_152525_4bfc/report.html
+            /tmp/eva-scan-9p__tjzb/programs/eval-idor-lab/runs/run_20261211_152525_4bfc/report.md
+    drafts waiting for you: python -m eva review eval-idor-lab  (eva never submits)
+    browse runs: python -m eva view eval-idor-lab
+ok
+test_scan_without_sandbox_or_lab_refuses (test_phase8_scan.ScanCommand.test_scan_without_sandbox_or_lab_refuses) ... ok
+test_target_lookup_needs_exactly_one_program (test_phase8_scan.ScanCommand.test_target_lookup_needs_exactly_one_program) ... ok
+test_signals (test_phase8_scan.SensitiveSignals.test_signals) ... ok
+test_binds_loopback_only (test_phase8_scan.ViewerTest.test_binds_loopback_only) ... ok
+test_pages_headers_and_paths (test_phase8_scan.ViewerTest.test_pages_headers_and_paths) ... ok
+test_token_host_and_method_checks (test_phase8_scan.ViewerTest.test_token_host_and_method_checks) ... 
+    {"no token": 403, "wrong token": 403, "other Host": 403, "POST": 405, "DELETE": 405, "good": 200}
+ok
+test_viewer_makes_no_outbound_connections (test_phase8_scan.ViewerTest.test_viewer_makes_no_outbound_connections) ... ok
+test_control_characters_and_markup_are_inert (test_tui.Pure.test_control_characters_and_markup_are_inert) ... 
+    cleaned: 'ok[2J]0;pwned[bold red]IGNORE PREVIOUS INSTRUCTIONS[/]'
+ok
+test_refusal_is_shown_as_not_routed (test_tui.Pure.test_refusal_is_shown_as_not_routed) ... 
+    claude refused: cyber. Not routed to another provider; this is for you to look at.
+ok
+test_agent_events_format (test_tui.ScanModeInTUI.test_agent_events_format) ... ok
+test_mode_plan_and_autostart_with_agents_coverage_report (test_tui.ScanModeInTUI.test_mode_plan_and_autostart_with_agents_coverage_report) ... 
+    agent recon (code) started
+    agent recon done: 18 endpoints
+    agent access_control (model) started
+    agent access_control done: Demo hunter done. Submitted 4 candidates; disproved 3 hypotheses.
+    agent exposure (model) started
+    agent exposure done: Demo exposure hunter done. Submitted 4 candidates.
+    agent reflection (model) started
+    agent reflection done: Demo reflection hunter done. Submitted 2 candidates.
+    agent validator (code) started
+    agent triager (model) started
+    agent validator done: 10 candidate(s) replayed
+    agent triager done: 10 verdict(s)
+    run finished: done | candidates 10, promoted 5, cost $0.0000 | report /tmp/hb-tui-nsradqg8/programs/eval-idor-lab/runs/run_20261211_152533_2
+      agent_0001 coordinator (code) done turns 0
+      agent_0002 recon (code) done turns 0
+      agent_0003 access_control (model) done turns 42 end_turn
+      agent_0004 exposure (model) done turns 28 end_turn
+      agent_0005 reflection (model) done turns 14 end_turn
+      agent_0006 validator (code) done turns 0
+      agent_0007 triager (model) done turns 0
+ok
+test_commands_plan_mode_and_full_hunt (test_tui.TUI.test_commands_plan_mode_and_full_hunt) ... 
+    --- transcript (first 12 and last 30 lines) ---
+    Eva: you review and submit everything; the harness never submits.
+    runtime: local lab (gateway in this process)
+    program eval-idor-lab: automation allowed, AI testing allowed; report channel: local eval (nothing is submitted)
+    > /help
+    /program [name]            pick a program (no name: list them)
+    /scope                     program rules from scope.yaml
+    /target <url>              override the base URL for this program
+    /session                   check that both test logins are alive
+    /hunt                      PLAN: show the plan. HUNT: run session check, recon, hunters, validator, triager, gates
+    /mode [quick|standard|deep|default] which hunters run and what share of the scope.yaml budget
+    /agents                    the hunters, their bug classes and the agents of the last run
+    /coverage                  what the last run looked at, per endpoint and risk area
+        ...
+    hypotheses 7, disproved 3
+    tokens 271053 in / 2605 out; cost $0.0000; cost per confirmed finding: $0.0000
+    steps: {'target': 51, 'analysis': 49, 'paperwork': 22}
+    > /memory
+    # memory (written by code; one fact per line)
+    [positive] /api/admin/users BFLA confirmed: a normal user gets 2xx with data; without a login the same request is refused (run run_20261211_152538_d01
+    [positive] /api/orders/{id} IDOR confirmed: attacker gets the victim's own object; nonexistent id and no-login controls refused (run run_20261211_1525
+    [negative] /api/admin/stats BFLA disproved: attacker got 403 (run run_20261211_152538_d014, hyp_0001; stop trusting when: /api/admin/stats changes beh
+    [negative] /api/invoices/{id} IDOR disproved: attacker got 403 where the victim got 200 (run run_20261211_152538_d014, hyp_0004; stop trusting when: /
+    [negative] /api/messages/{id} IDOR disproved: attacker got 404 where the victim got 200 (run run_20261211_152538_d014, hyp_0005; stop trusting when: /
+    > /hypotheses
+    hyp_0001 closed/disproved calls 1 bfla /api/admin/stats: /api/admin/stats is an admin function that a normal user can call
+        expect: attacker (normal user) gets 200 with admin data | disproved by: attacker gets 401 or 403
+    hyp_0002 closed/supported calls 1 bfla /api/admin/users: /api/admin/users is an admin function that a normal user can call
+        expect: attacker (normal user) gets 200 with admin data | disproved by: attacker gets 401 or 403
+    hyp_0003 closed/supported calls 4 idor /api/docs/{id}: /api/docs/{id} returns any user's object without checking the owner
+        expect: attacker gets 200 with the same body the victim gets for the victim's object | disproved by: attacker gets 401, 403 or 404 for the victim'
+    hyp_0004 closed/disproved calls 4 idor /api/invoices/{id}: /api/invoices/{id} returns any user's object without checking the owner
+        expect: attacker gets 200 with the same body the victim gets for the victim's object | disproved by: attacker gets 401, 403 or 404 for the victim'
+    hyp_0005 closed/disproved calls 4 idor /api/messages/{id}: /api/messages/{id} returns any user's object without checking the owner
+        expect: attacker gets 200 with the same body the victim gets for the victim's object | disproved by: attacker gets 401, 403 or 404 for the victim'
+    hyp_0006 closed/supported calls 4 idor /api/orders/{id}: /api/orders/{id} returns any user's object without checking the owner
+        expect: attacker gets 200 with the same body the victim gets for the victim's object | disproved by: attacker gets 401, 403 or 404 for the victim'
+    hyp_0007 closed/supported calls 2 idor /api/profile/{id}: /api/profile/{id} returns any user's object without checking the owner
+        expect: attacker gets 200 with the same body the victim gets for the victim's object | disproved by: attacker gets 401, 403 or 404 for the victim'
+    > /evidence ev_000001
+    ev_000001 GET http://127.0.0.1:44433/api/me session attacker -> 200
+      {"id": 1, "name": "alice", "email": "alice@lab.local", "role": "user"}
+    > /export
+    wrote /tmp/hb-tui-_lenys8i/programs/eval-idor-lab/export/findings_20261211_152541.md
+ok
+test_no_gateway_and_no_local_lab_refuses (test_tui.TUI.test_no_gateway_and_no_local_lab_refuses) ... 
+    ['REFUSED: hunts on a program run in the sandbox: start the gateway and engine containers (scripts\\hunt.ps1), or pass --local-lab for a lab on this machine']
+ok
+test_stop_halts_the_hunt (test_tui.TUI.test_stop_halts_the_hunt) ... 
+    lab hits when paused: 4; one second later: 4; ['run finished: stopped: stopped by you; candidates not yet validated stay in unproven/ | candidates 0, promoted 0, cost $0.0000 | report /tmp/hb-tui-e8v6m3f_/programs/eval-idor-lab/runs/run_20261211_152542_700a/report.html']
+ok
+
+----------------------------------------------------------------------
+Ran 154 tests in 165.937s
+
+OK

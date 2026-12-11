@@ -11,6 +11,19 @@ import os
 DEFAULT_TEMPLATE = os.path.join(os.path.dirname(__file__), "..", "review", "default_template.md")
 
 
+STEPS = {
+    "idor": "1. Log in as the attacker account (account A).\n2. Send `{method} {path}` with account A's session.\n"
+            "3. The response holds data that belongs to another account (account B).",
+    "bfla": "1. Log in as a normal user.\n2. Send `{method} {path}`.\n3. The admin-only function answers with data.",
+    "info_disclosure": "1. Do not log in.\n2. Send `{method} {path}`.\n"
+                       "3. The response holds private data (see the validation below).",
+    "reflected_xss": "1. Open `{path}` in a browser (no login needed unless noted).\n"
+                     "2. The value of `{param}` is written into the HTML page without escaping.\n"
+                     "3. The validator proved it with a harmless <b> marker; no script was sent.",
+}
+STEPS["bola"] = STEPS["idor"]
+
+
 class _Safe(dict):
     def __missing__(self, key):
         return "{" + key + "}"
@@ -45,12 +58,8 @@ def draft(program_dir: str, scope, cand: dict, validation: dict, triage: dict, e
     with open(tpl_path, encoding="utf-8") as fh:
         tpl = fh.read()
     poc = cand["poc"]
-    steps = (f"1. Log in as the attacker account (account A).\n"
-             f"2. Send `{poc['method']} {poc['path']}` with account A's session.\n"
-             f"3. The response holds data that belongs to another account (account B)."
-             if cand["bug_class"] != "bfla" else
-             f"1. Log in as a normal user.\n2. Send `{poc['method']} {poc['path']}`.\n"
-             f"3. The admin-only function answers with data.")
+    steps = STEPS.get(cand["bug_class"], STEPS["idor"]).format(method=poc["method"], path=poc["path"],
+                                                                param=poc.get("parameter", ""))
     checks = "\n".join(f"- {c['name']}: {c['session']} {c['path']} -> {c['status']} ({c.get('evidence_id')})"
                        for c in validation.get("checks", []))
     fields = _Safe(

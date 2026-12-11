@@ -145,3 +145,69 @@ class TUI(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScanModeInTUI(unittest.TestCase):
+    """eva scan without -n opens the TUI already in HUNT with the chosen mode."""
+
+    def setUp(self):
+        self.lab = idor_lab.Lab().start()
+        self.root = tempfile.mkdtemp(prefix="hb-tui-")
+        self.pdir = E.setup_lab(self.root, self.lab.base)
+        self.addCleanup(self.lab.close)
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    async def type(self, pilot, text):
+        box = pilot.app.query_one("#prompt")
+        box.value = text
+        await pilot.press("enter")
+        await pilot.pause()
+
+    def test_mode_plan_and_autostart_with_agents_coverage_report(self):
+        async def plan():
+            app = EvaApp(self.root, "eval-idor-lab", local_lab=True)
+            async with app.run_test(size=(140, 50)) as pilot:
+                await self.type(pilot, "/mode insane")
+                await self.type(pilot, "/mode standard")
+                await self.type(pilot, "/hunt")
+                await self.type(pilot, "/agents")
+                return app
+
+        app = run_async(plan())
+        t = app.transcript
+        self.assertTrue(any(x.startswith("unknown mode insane") for x in t))
+        self.assertTrue(any("scan mode: standard" in x for x in t))
+        self.assertTrue(any("hunters, one after another: access_control" in x and "reflection" in x for x in t))
+        self.assertEqual(sum(self.lab.hits.values()), 0, "PLAN mode sent requests to the lab")
+
+        async def scan():
+            app = EvaApp(self.root, "eval-idor-lab", local_lab=True, autostart=True, scan_mode="deep")
+            async with app.run_test(size=(140, 50)) as pilot:
+                await pilot.pause()
+                await app.workers.wait_for_complete()
+                await pilot.pause()
+                await self.type(pilot, "/agents")
+                await self.type(pilot, "/coverage")
+                await self.type(pilot, "/report")
+                return app
+
+        app = run_async(scan())
+        t = app.transcript
+        print("\n    " + "\n    ".join(x[:140] for x in t if x.startswith(("agent ", "run finished", "  agent_"))))
+        self.assertTrue(any(x.startswith("mode: HUNT (started by eva scan)") for x in t))
+        self.assertTrue(any(x.startswith("agent reflection (model) started") for x in t))
+        self.assertTrue(any(x.startswith("run finished: done") and "report" in x for x in t))
+        self.assertTrue(any("/api/users/export  info_disclosure: reported" in x for x in t))
+        self.assertTrue(any(x.endswith("report.html") for x in t))
+        for token in (idor_lab.ATTACKER_TOKEN, idor_lab.VICTIM_TOKEN):
+            self.assertFalse(any(token in x for x in t))
+
+    def test_agent_events_format(self):
+        self.assertIsNone(format_event({"kind": "agent_start", "name": "coordinator", "agent_kind": "code"}))
+        _, line = format_event({"kind": "agent_start", "name": "exposure", "agent_kind": "model"})
+        self.assertEqual(line, "agent exposure (model) started")
+        _, line = format_event({"kind": "hunter_done", "agent": "reflection", "turns": 3, "stop": "end_turn"})
+        self.assertIn("hunter reflection finished", line)
+        _, line = format_event({"kind": "agent_done", "agent_id": "agent_0002", "name": "recon", "status": "done",
+                                "note": "18 endpoints"})
+        self.assertEqual(line, "agent recon done: 18 endpoints")

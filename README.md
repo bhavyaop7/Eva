@@ -4,7 +4,8 @@ A bug bounty harness for programs that have confirmed you may test them, and for
 Deterministic code owns scope, evidence, budgets and pass/fail. Model agents only decide where to
 look and what a result means. A human (you) reviews and submits everything; Eva never submits.
 
-Status: **Phases 1 to 7 built.** What runs with no API key today is the whole pipeline on the
+Status: **Phases 1 to 8 built.** Phase 8 added the one-command scan, three hunters, coverage,
+a run report, a read-only browser viewer, an identity diff and HAR export. What runs with no API key today is the whole pipeline on the
 offline Demo provider (scripted agents). Real providers (Claude, DeepSeek, GLM) are wired in but
 have not been called with a real key yet. See `VERIFICATION.md` for exactly what is tested and what
 is not, especially on Windows.
@@ -39,7 +40,34 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 `test-output-windows.txt`. Without Docker the sandbox tests are reported as skipped, not passed.
 Use Windows Terminal for the UI; the old console host draws Textual apps poorly.
 
-## Try it first: the eval (local labs only)
+## Try it first: one command on the seeded lab
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\scan.ps1 -Lab                      # terminal UI, deep mode
+powershell -ExecutionPolicy Bypass -File scripts\scan.ps1 -Lab -Mode quick -Headless # plain text + exit code
+.\.venv\Scripts\python.exe -m eva view eval-idor-lab                              # browse the report
+```
+
+`-Lab` starts the seeded lab on this machine (no Docker) and scans it: session check, recon,
+hunters, code validator, cold triager, gates, then `report.md` and `report.html` in
+`programs\eval-idor-lab\runs\<run>\`. With the Demo provider it finds all five seeded bugs and
+rejects the five traps.
+
+| mode | hunters | share of the scope.yaml budget |
+|---|---|---|
+| `quick` | access control (IDOR, BOLA, BFLA) | about a third |
+| `standard` | access control, exposure (private data without a login), reflection (reflected XSS) | about two thirds |
+| `deep` | the same three | all of it |
+
+A mode only picks hunters and a share of the budget; `scope.yaml` stays the ceiling. Hunters run
+one after another and split the run's model calls. `-Headless` exit codes: 0 finished with nothing
+promoted, 1 findings waiting for your review, 2 refused before starting, 3 the run did not finish.
+`-Instruction "text"` adds a note to each hunter's brief; it cannot change scope, budgets or gates.
+
+`eva view` serves a read-only page on 127.0.0.1 only. It prints one link with a random token;
+without it every page answers 403. It only answers GET and sends nothing anywhere.
+
+## The eval (local labs only)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\eval.ps1 -Kind lab              # no Docker needed
@@ -79,6 +107,8 @@ Up and down arrows recall earlier input.
 | `/replay <cand_id>` | run the code validator again (safe methods only) |
 | `/review [cand_id]` | report drafts waiting for you |
 | `/findings` `/cost` `/budget` | status, false-positive rate, duplicates, cost per confirmed finding |
+| `/mode [quick\|standard\|deep\|default]` | which hunters run and their share of the budget |
+| `/agents` `/coverage` `/report` | the hunters, what the last run looked at, where its report is |
 | `/providers` `/memory` `/notes` `/export` `/target` | |
 
 ## A real program
@@ -90,8 +120,9 @@ notepad programs\my-program\accounts.yaml     # object ids your victim account o
 .\.venv\Scripts\python.exe -m eva check-scope my-program
 .\.venv\Scripts\python.exe -m eva session my-program attacker   # hidden input
 .\.venv\Scripts\python.exe -m eva session my-program victim
-powershell -ExecutionPolicy Bypass -File scripts\hunt.ps1 -Program my-program
+powershell -ExecutionPolicy Bypass -File scripts\scan.ps1 -Program my-program -Mode standard
 .\.venv\Scripts\python.exe -m eva review my-program
+.\.venv\Scripts\python.exe -m eva view my-program
 ```
 
 - `scope.yaml` refuses to load until `automation_allowed: true` and `ai_testing_allowed: true`,
@@ -116,10 +147,23 @@ powershell -ExecutionPolicy Bypass -File scripts\hunt.ps1 -Program my-program
 ```
 python -m eva                      terminal UI
 python -m eva init | check-scope | session | gateway | recon | hunt <program>
+python -m eva scan [program] [--target URL] [--mode quick|standard|deep] [-n] [--instruction TEXT]
+python -m eva scan --lab [--mode deep] [-n]
+python -m eva report <program> [--run RUN_ID]
+python -m eva view <program>
 python -m eva review | findings | hypotheses | measures | memory <program>
-python -m eva evidence <program> get <id> | search <text>
+python -m eva evidence <program> get <id> | search <text> | diff <id> <id> | har [--run RUN_ID] [--out F]
 python -m eva providers
-python -m eva eval lab | juiceshop --url http://127.0.0.1:3000
+python -m eva eval lab [--mode M] | juiceshop --url http://127.0.0.1:3000
+```
+
+`eva scan --target URL` with no program uses the one program whose `scope.yaml` allows that
+host, and refuses if none or several do. It never writes a scope for you.
+`evidence diff` compares two evidence records (status, content type, which JSON fields differ);
+it gives no verdict. `evidence har` exports evidence as a HAR file for Burp or your browser's
+dev tools; bodies and headers are the stored, already-masked copies.
+
+```
 ```
 
 ## Layout
@@ -127,15 +171,18 @@ python -m eva eval lab | juiceshop --url http://127.0.0.1:3000
 ```
 eva/core       redaction, redacting logger, step counter, event bus
 eva/scope      scope.yaml model, scope gate, rate limiter, egress gateway, provider tunnel
-eva/evidence   evidence.db (SQLite), IDs ev_000001...
+eva/evidence   evidence.db (SQLite), IDs ev_000001..., identity diff, HAR export
 eva/sessions   session headers by label
 eva/providers  providers.yaml, .env, Messages API client, router, spend caps, Demo provider
 eva/recon      deterministic recon through the gateway
-eva/agents     agent loop, hunter (access control) and triager, each with its own page
-eva/hunt       orchestrator, hypothesis registry, validator, gates, memory, budgets, measures
+eva/agents     agent loop, hunters (access control, exposure, reflection) and triager, each with its
+               own page; registry of hunters and scan modes; skills/ (short pages a hunter can load)
+eva/hunt       orchestrator, hypothesis registry, coverage, validator, gates, memory, budgets,
+               measures, run report
 eva/review     default report template
 eva/eval       seeded IDOR lab and the Phase 7 eval
-eva/ui         Textual terminal UI
+eva/ui         Textual terminal UI, read-only browser viewer
+eva/scan.py    eva scan: program lookup, headless run, exit codes
 sandbox/           Dockerfile, compose (gateway + engine), lab.yml for the sandbox eval
 scripts/           Windows PowerShell scripts (ASCII only, parser-checked)
 tests/             unittest suites

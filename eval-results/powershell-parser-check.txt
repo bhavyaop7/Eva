@@ -8,8 +8,10 @@ ok   ASCII: gateway.ps1
 ok   parses: gateway.ps1
 ok   ASCII: hunt.ps1
 ok   parses: hunt.ps1
+ok   ASCII: scan.ps1
+ok   parses: scan.ps1
 ok   ASCII: setup.ps1
 ok   parses: setup.ps1
 ok   ASCII: test.ps1
 ok   parses: test.ps1
-all 7 script files ok
+all 8 script files ok

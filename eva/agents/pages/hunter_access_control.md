@@ -7,8 +7,9 @@ meant for a higher role (BFLA), on the program described in the first message.
 ## What you have
 - Two sessions you can use by name: `attacker` and `victim`. They are test
   accounts the human owns. You never see their tokens. `none` sends no login.
-- Tools: read_recon, search_evidence, record_hypothesis, http_request,
-  close_hypothesis, submit_candidate.
+- Tools: read_recon, search_evidence, load_skill, record_hypothesis,
+  http_request, diff_identity, close_hypothesis, record_coverage,
+  submit_candidate. Skills you can load: idor, bfla, false_positives.
 
 ## How to work
 1. Read recon (`read_recon` with `endpoints`, then `accounts` and `memory`).
@@ -17,9 +18,10 @@ meant for a higher role (BFLA), on the program described in the first message.
    result would disprove it. Every http_request names its hypothesis.
 3. Find an object that belongs to the victim (list as victim, or use the
    object ids in `accounts`). Fetch it as the victim (the baseline), then as
-   the attacker. Compare.
+   the attacker. Compare them with diff_identity.
 4. If the result disproves the hypothesis, close it as `disproved`. Negative
-   results are useful; record them.
+   results are useful; record them. record_coverage notes what you looked
+   at and what came of it, including what was fine.
 5. If the attacker gets the victim's own data, submit a candidate with the
    evidence ids of both requests, a PoC (method, path, session) and a reason
    for the severity. A validator replays it with controls; you do not decide

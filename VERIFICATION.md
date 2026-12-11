@@ -214,6 +214,7 @@ What these numbers do and do not show:
 - **Planner and validator model roles** are reserved: the orchestrator is code and the validator
   is code. Only the hunter and the triager call a model.
 - **Juice Shop coverage** is one endpoint, supplied by accounts.yaml, not found by recon.
+  (Phase 8: recon now finds it from main.js; see below.)
 - **Third-party DNS** check is unchanged from Phase 1.
 
 ## Rename to Eva
@@ -238,3 +239,102 @@ Shop container; input tokens differ by 284 from the run above because its seeded
 The raw files `test-output-phases1-7-linux.txt` and `eval-results/` now hold these post-rename
 runs; the figures in the sections above came from the pre-rename runs.
 `test-output-phase1-linux.txt` is the original Phase 1 record and still says hackbot.
+
+## Phase 8: one-command scan, more hunters, coverage, report, viewer
+
+Asked for: make Eva feel as complete as Strix (usestrix/strix) and ARTEX (BaaRai/ARTEX),
+keeping the scope gate, the evidence store and human review.
+
+### What was read, and what was taken
+
+Both repos were cloned on 2026-12-11 as data only: nothing was installed, built or run.
+
+- **Strix** (commit 826bd57): Apache-2.0. No code was copied. Ideas taken: one command from
+  target to report, scan modes, a headless mode with exit codes, a graph of agents with one job
+  each, a coverage record per endpoint and risk area, a run report with a viewer, and short
+  skill pages an agent loads on demand.
+- **ARTEX** (commit 23d52d2): AGPL-3.0, so no code was copied. It credits FailSafe ARTEX as its
+  inspiration, so it reads as a separate project built on that idea, not a straight copy. Ideas
+  taken: comparing two identities' responses side by side (Eva's version reports facts only and
+  holds no credential values), and HAR export. Things worth knowing before you run it yourself:
+  its runner mounts the Docker socket (which gives that container control of Docker on the host),
+  `install.sh` pipes `get.docker.com` into `sh`, it downloads a JAR from a personal release
+  (pinned by a checksum), its LLM presets include a Tencent endpoint, and it can send results to
+  Telegram and DingTalk. A quick scan found no binaries or encoded payloads. This was a read, not
+  a full audit.
+- Not taken: anything for evading detection, mass targeting or testing outside a scope.
+
+### What was built
+
+| piece | where | what keeps it safe |
+|---|---|---|
+| `eva scan` (+ `scripts\scan.ps1`) | eva/scan.py, eva/cli.py | program comes from its own scope.yaml; `--target` alone must match exactly one program; never writes a scope |
+| scan modes quick / standard / deep | eva/agents/registry.py | a mode picks hunters and a share of the budget; scope.yaml is the ceiling |
+| exposure hunter (info disclosure) | hunter_exposure.md, validator `_exposure` | the code validator replays without a login against a made-up sibling path; "private" means masked secrets, private key names or two or more emails |
+| reflection hunter (reflected XSS) | hunter_reflection.md, validator `_reflection` | a fresh marker with a raw `<b>` in the named parameter; must come back unescaped in an HTML page; GET only |
+| skills | eva/agents/skills/*.md, `load_skill` | read-only pages by name; unknown names refused |
+| coverage | hunt.db `coverage`, `record_coverage` | hunters may not write "reported"; only the gates do, and a gate's "reported" is never downgraded |
+| agent graph | hunt.db `agents`, events `agent_start` / `agent_done` | the coordinator is code |
+| run report | eva/hunt/report.py, `eva report` | written by code, redacted with the run's own redactor; all target and model text escaped |
+| viewer | eva/ui/view.py, `eva view` | 127.0.0.1 only, random token, Host check, GET only, CSP `default-src 'none'`, page script uses textContent only, no outbound connections |
+| identity diff | eva/evidence/diff.py, hunter tool and `evidence diff` | facts only, no verdict, no header values |
+| HAR export | eva/evidence/har.py, `evidence har` | built from stored records, which were redacted on write |
+| recon reads template literals | eva/recon/pipeline.py | finds `` `${host}/rest/basket/${id}` `` style paths in JavaScript |
+| token counts visible again | eva/core/redact.py | only the exact names `input_tokens`, `output_tokens` and similar, only for numbers; `refresh_token: 123` is still masked |
+| your instructions recorded | run_start event `your_notes` | the record shows what you asked for |
+
+The seeded lab gained three real bugs (unauthenticated user export, unauthenticated debug config
+with a fake key, unescaped `/search?q`) and four traps (public status, public support contact,
+escaped `/greet?name`, JSON `/api/echo?q`).
+
+### Results (raw files in the repo)
+
+Clean copy of the tree, fresh image `eva:dev` built with `--no-cache` (same proxy CA workaround as
+above), Docker sandbox tests included, warnings for leaked handles turned into errors:
+
+```
+EVA_SKIP_BUILD=1 python -W error::ResourceWarning -m unittest -v      (from tests/)
+Ran 154 tests in 165.937s
+
+OK
+```
+
+Raw: `test-output-phases1-8-linux.txt`. Lines from it:
+
+```
+    status done; agents ['access_control', 'exposure', 'reflection']; TP [['/api/admin/users', 'bfla'], ['/api/debug/config', 'info_disclosure'], ['/api/orders/{id}', 'idor'], ['/api/users/export', 'info_disclosure'], ['/search', 'reflected_xss']]; FP []; missed []; model calls 84/240
+    agents: ['access_control', 'coordinator', 'exposure', 'recon', 'reflection', 'triager', 'validator'] ; coverage rows: 14
+    {"users/export": "confirmed", "debug/config": "confirmed", "status": "not_sensitive", "support/contact": "not_sensitive", "me (needs login)": "not_reproduced", "search": "confirmed", "greet (escaped)": "not_reproduced", "echo (json)": "not_html"}
+    {"no token": 403, "wrong token": 403, "other Host": 403, "POST": 405, "DELETE": 405, "good": 200}
+    quick 30/102, deep 90/300
+```
+
+`eva scan -n --mode deep` inside the Docker sandbox (engine container, gateway container, lab
+container), raw in `eval-results/scan-sandbox-lab-deep.txt`: exit code 1 (findings waiting for
+review), candidates 10, promoted 5, rejected 5. Scored with `eva eval lab --score`: 5 true
+positives, 0 false positives, 0 missed. The two lab tokens and the fake key appear in 0 files
+outside `sessions/`.
+
+Juice Shop (fresh local container, deep mode, Demo provider), raw in
+`eval-results/eval-juiceshop-deep-output.txt`: recon now finds 59 endpoints including
+`/rest/basket/{id}`, `/rest/basket/{id}/checkout` and `/rest/basket/{id}/coupon/{id}` from
+main.js. The hunter submitted the basket IDOR and it was confirmed: 1 true positive, 0 false
+positives, 0 missed. The exposure and reflection demo scripts know only the seeded lab, so they
+found nothing there; that says nothing about a real model.
+
+PowerShell: `all 8 script files ok` (`eval-results/powershell-parser-check.txt`).
+Placeholder scan: two hits, both real text (the template comment about `{placeholders}` and the
+input box's hint). No stub files.
+
+### Not tested, or not finished (Phase 8)
+
+- **Windows**: nothing new has run on Windows. `scan.ps1` parses and is ASCII. In the sandbox,
+  the report path printed is the container's (`/data/programs/...`); on Windows it is
+  `programs\<name>\runs\<run>\`.
+- **Real models**: the three hunters have only run as Demo scripts. How well a real model uses
+  the exposure and reflection pages, the skills and the coverage tool is unmeasured.
+- **Hunters run one after another**, not in parallel. They share one budget.
+- **No browser tool** (Strix and ARTEX drive a real browser). Adding one would need Playwright,
+  which is a new dependency for you to approve. Stored and DOM XSS are out of reach without it.
+- **No proxy tool** for your own Burp traffic; HAR export goes the other way only.
+- The viewer has been tested with an HTTP client, not opened in a real browser here.

@@ -25,6 +25,10 @@ from ..scope.model import Scope
 COMMON_PATHS = ("/robots.txt", "/sitemap.xml", "/openapi.json", "/swagger.json", "/api-docs",
                 "/v2/api-docs", "/.well-known/security.txt")
 JS_PATH = re.compile(r"""["'`](/(?:[A-Za-z0-9_\-.~]+/?)*[A-Za-z0-9_\-.~]*(?:\$\{[^}]+\})?)["'`]""")
+# Template literals with a host prefix and id slots:
+#   `${this.hostServer}/rest/basket/${t}/checkout`  ->  /rest/basket/{id}/checkout
+JS_TEMPLATE = re.compile(r"`(?:\$\{[^}`]{1,80}\})?(/(?:[A-Za-z0-9_\-.~/]|\$\{[^}`]{1,80}\})*)`")
+_SLOT = re.compile(r"\$\{[^}`]{1,80}\}")
 API_HINT = re.compile(r"^/(api|rest|v\d+|graphql|auth|admin|user|account)", re.I)
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
@@ -90,17 +94,28 @@ def _clean(url: str) -> str:
 
 
 def _js_paths(js: str) -> list[str]:
+    """Paths named in JavaScript: plain string literals, string + id
+    concatenations ("/api/x/" + id) and template literals, with or without a
+    host prefix (`${host}/api/x/${id}/y`). Each ${...} slot becomes {id}."""
     found = set()
-    for m in JS_PATH.finditer(js):
-        p = m.group(1)
+
+    def keep(p: str) -> None:
         if len(p) < 2 or p.startswith("//") or " " in p:
-            continue
-        if re.search(r"\.(png|jpe?g|gif|svg|css|woff2?|ico)$", p, re.I):
-            continue
-        if "${" in p or (p.endswith("/") and len(p) > 1):
-            found.add(p.split("${")[0].rstrip("/") + "/{id}")  # "/api/x/" + id  or  `/api/x/${id}`
-        else:
-            found.add(p)
+            return
+        if re.search(r"\.(png|jpe?g|gif|svg|css|woff2?|ico|map)$", p, re.I):
+            return
+        p = _SLOT.sub("{id}", p)
+        p = re.sub(r"/{2,}", "/", p)
+        if p.endswith("/") and len(p) > 1:
+            p = p.rstrip("/") + "/{id}"  # "/api/x/" + id
+        if p in ("/", "/{id}"):
+            return
+        found.add(p)
+
+    for m in JS_PATH.finditer(js):
+        keep(m.group(1))
+    for m in JS_TEMPLATE.finditer(js):
+        keep(m.group(1))
     return sorted(found)
 
 

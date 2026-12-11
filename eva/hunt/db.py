@@ -29,6 +29,15 @@ CREATE TABLE IF NOT EXISTS candidates (
 CREATE TABLE IF NOT EXISTS refused_submissions (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, ts REAL, reason TEXT, duplicate_of TEXT
 );
+CREATE TABLE IF NOT EXISTS agents (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, run_id TEXT, parent TEXT, name TEXT, kind TEXT,
+    status TEXT DEFAULT 'running', started REAL, ended REAL, turns INTEGER DEFAULT 0, stop TEXT, note TEXT
+);
+CREATE TABLE IF NOT EXISTS coverage (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, agent TEXT, surface TEXT, risk_area TEXT,
+    outcome TEXT, note TEXT, evidence_ids TEXT, source TEXT, updated REAL,
+    UNIQUE (run_id, surface, risk_area)
+);
 CREATE TABLE IF NOT EXISTS memory (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, kind TEXT, fact TEXT, run_id TEXT,
     source TEXT, death_condition TEXT, active INTEGER DEFAULT 1
@@ -136,6 +145,48 @@ class HuntDB:
                 raise ValueError(k)
             self.execute(f"UPDATE candidates SET {k} = ? WHERE id = ?",
                          (json.dumps(v) if not isinstance(v, str) else v, cid))
+
+    # agents (the run's agent graph; written by the orchestrator only)
+    def add_agent(self, run_id: str, name: str, kind: str, parent: str | None) -> str:
+        return self._new_id("agents", "agent", "run_id, parent, name, kind, started",
+                            (run_id, parent, name, kind, time.time()))
+
+    def end_agent(self, aid: str, status: str, turns: int = 0, stop: str = "", note: str = "") -> None:
+        self.execute("UPDATE agents SET status = ?, ended = ?, turns = ?, stop = ?, note = ? WHERE id = ?",
+                     (status, time.time(), turns, stop, note, aid))
+
+    def agents(self, run_id: str) -> list[dict]:
+        return self.rows("SELECT * FROM agents WHERE run_id = ? ORDER BY seq", (run_id,))
+
+    # coverage: what was looked at, per surface and risk area, and what came of it
+    def set_coverage(self, run_id: str, agent: str, surface: str, risk_area: str, outcome: str, note: str = "",
+                     evidence_ids: list | None = None, source: str = "code") -> str:
+        """Insert or update; returns 'recorded' or 'updated'. A 'reported' row
+        (set by the gates) is never downgraded by a later hunter call."""
+        old = self.one("SELECT * FROM coverage WHERE run_id = ? AND surface = ? AND risk_area = ?",
+                       (run_id, surface, risk_area))
+        if old is None:
+            self.execute("INSERT INTO coverage (run_id, agent, surface, risk_area, outcome, note, evidence_ids,"
+                         " source, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (run_id, agent, surface, risk_area, outcome, note[:500], json.dumps(evidence_ids or []),
+                          source, time.time()))
+            return "recorded"
+        if old["outcome"] == "reported" and source != "gate":
+            return "kept"
+        ids = sorted(set(json.loads(old["evidence_ids"] or "[]")) | set(evidence_ids or []))
+        self.execute("UPDATE coverage SET agent = ?, outcome = ?, note = ?, evidence_ids = ?, source = ?,"
+                     " updated = ? WHERE seq = ?",
+                     (agent, outcome, (note or old["note"] or "")[:500], json.dumps(ids), source, time.time(),
+                      old["seq"]))
+        return "updated"
+
+    def coverage(self, run_id: str) -> list[dict]:
+        out = []
+        for r in self.rows("SELECT * FROM coverage WHERE run_id = ? ORDER BY surface, risk_area", (run_id,)):
+            r.pop("seq", None)
+            r["evidence_ids"] = json.loads(r["evidence_ids"] or "[]")
+            out.append(r)
+        return out
 
     def refuse_submission(self, run_id: str, reason: str, duplicate_of: str | None = None) -> None:
         self.execute("INSERT INTO refused_submissions (run_id, ts, reason, duplicate_of) VALUES (?, ?, ?, ?)",

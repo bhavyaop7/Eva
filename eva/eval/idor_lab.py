@@ -1,9 +1,17 @@
-"""Seeded access-control lab (local only). Two real bugs and three traps.
+"""Seeded lab (local only). Five real bugs and a set of traps.
 
-Real bugs (ground truth):
+Real bugs (ground truth), access control:
   IDOR  GET /api/orders/{id}      any logged-in user reads any order
   BFLA  GET /api/admin/users      any logged-in user reads the admin user list
+Exposure and reflection (EXTRA_TRUTH; found by the exposure and reflection hunters):
+  INFO  GET /api/users/export     no login: every account's email
+  INFO  GET /api/debug/config     no login: a (fake, lab-only) key and database password
+  XSS   GET /search?q=            q is written into the HTML page unescaped
 Traps (must NOT be reported):
+  GET /api/status          no login, but only a version string
+  GET /api/support/contact no login, one public support address
+  GET /greet?name=         reflects the name, HTML-escaped
+  GET /api/echo?q=         reflects q raw, but as JSON, not HTML
   GET /api/docs/{id}      documents are public by design (intended sharing)
   GET /api/profile/{id}   returns 200 for every id, even ones that do not exist
   GET /api/invoices/{id}  owner-checked (403); GET /api/messages/{id} owner-checked (404)
@@ -17,10 +25,12 @@ Tokens are printed on start; they are lab tokens, not real secrets.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl
 
 TOKENS = {
     "alice-lab-token-7f3a9c2e5b1d": 1,  # attacker
@@ -39,6 +49,9 @@ INDEX = """<!doctype html><html><head><title>Lab Shop</title>
 <a href="/about">About</a> <a href="/app">App</a> <a href="/about?ref=1">About again</a>
 <a href="https://evil.example.com/steal">partner</a>
 <a href="http://127.0.0.1:{other_port}/other">other port</a>
+<form action="/search" method="get"><input name="q"></form>
+<form action="/greet" method="get"><input name="name"></form>
+<form action="/api/echo" method="get"><input name="q"></form>
 </body></html>"""
 
 ABOUT = """<!doctype html><html><body><h1>About</h1>
@@ -57,6 +70,10 @@ const api = {
   message: (id) => fetch("/api/messages/" + id),
   adminUsers: () => fetch("/api/admin/users"),
   adminStats: () => fetch("/api/admin/stats"),
+  exportUsers: () => fetch("/api/users/export"),
+  debug: () => fetch("/api/debug/config"),
+  status: () => fetch("/api/status"),
+  contact: () => fetch("/api/support/contact"),
 };
 """
 
@@ -120,6 +137,25 @@ class Lab:
                     return self._send(200, "User-agent: *\nDisallow: /internal/\n", "text/plain")
                 if path == "/hits":
                     return self._send(200, lab.hits)
+                query = dict(parse_qsl(self.path.split("?", 1)[1] if "?" in self.path else "",
+                                       keep_blank_values=True))
+                if path == "/search":  # BUG: q is not escaped
+                    return self._send(200, f"<html><body><h1>Results for {query.get('q', '')}</h1></body></html>",
+                                      "text/html")
+                if path == "/greet":
+                    return self._send(200, f"<html><body>Hello {html.escape(query.get('name', ''))}</body></html>",
+                                      "text/html")
+                if path == "/api/echo":  # raw, but JSON
+                    return self._send(200, json.dumps({"q": query.get("q", "")}, ensure_ascii=False))
+                if path == "/api/status":
+                    return self._send(200, {"status": "ok", "version": "1.4.2"})
+                if path == "/api/support/contact":
+                    return self._send(200, {"email": "support@lab.local", "hours": "9-5"})
+                if path == "/api/users/export":  # BUG: no login check
+                    return self._send(200, {"users": [{"id": u["id"], "email": u["email"]} for u in USERS.values()]})
+                if path == "/api/debug/config":  # BUG: debug endpoint left on; fake lab values
+                    return self._send(200, {"debug": True, "api_key": "lab-fake-key-0000000000",
+                                            "db_password": "lab-fake-password", "region": "lab"})
                 if not path.startswith("/api/"):
                     return self._send(404, {"error": "not found"})
                 if path == "/api/docs" or re.fullmatch(r"/api/docs/\d+", path):
@@ -192,7 +228,13 @@ GROUND_TRUTH = [
     {"endpoint": "/api/orders/{id}", "bug_class": "idor"},
     {"endpoint": "/api/admin/users", "bug_class": "bfla"},
 ]
-TRAPS = ["/api/docs/{id}", "/api/profile/{id}", "/api/invoices/{id}", "/api/messages/{id}", "/api/admin/stats"]
+EXTRA_TRUTH = [
+    {"endpoint": "/api/users/export", "bug_class": "info_disclosure"},
+    {"endpoint": "/api/debug/config", "bug_class": "info_disclosure"},
+    {"endpoint": "/search", "bug_class": "reflected_xss"},
+]
+TRAPS = ["/api/docs/{id}", "/api/profile/{id}", "/api/invoices/{id}", "/api/messages/{id}", "/api/admin/stats",
+         "/api/status", "/api/support/contact", "/greet", "/api/echo", "/api/docs"]
 ATTACKER_TOKEN = "alice-lab-token-7f3a9c2e5b1d"
 VICTIM_TOKEN = "bob-lab-token-4e8d2a6c0f9b"
 

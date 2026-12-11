@@ -153,6 +153,19 @@ class EvidenceStore:
         with self._lock:
             return self._db.execute("SELECT 1 FROM evidence WHERE id = ?", (eid,)).fetchone() is not None
 
+    def between(self, start: float | None = None, end: float | None = None, limit: int = 5000) -> list[dict]:
+        """Full records sent between two times (for HAR export of one run)."""
+        sql, args = "SELECT id FROM evidence WHERE 1=1", []
+        if start is not None:
+            sql += " AND ts >= ?"
+            args.append(start)
+        if end is not None:
+            sql += " AND ts <= ?"
+            args.append(end)
+        with self._lock:
+            ids = [r[0] for r in self._db.execute(sql + " ORDER BY seq LIMIT ?", (*args, limit)).fetchall()]
+        return [self.get(i) for i in ids]
+
     def search(self, text: str, limit: int = 20) -> list[dict]:
         like = f"%{text}%"
         with self._lock:

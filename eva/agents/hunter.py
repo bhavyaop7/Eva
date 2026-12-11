@@ -1,23 +1,34 @@
-"""The access-control hunter's tools. Each tool checks its input in code; the
-model can only choose what to look at."""
+"""Hunter tools, shared by every hunter agent. Each tool checks its input in
+code; the model can only choose what to look at. Which bug classes a hunter
+may record or submit comes from its AgentSpec (agents/registry.py)."""
 
 from __future__ import annotations
 
 import json
 import os
 import re
+from urllib.parse import parse_qsl, urlsplit
 
 from ..core.events import EventBus
 from ..hunt.budget import BudgetExceeded, RunBudget
 from ..hunt.db import HuntDB
+from ..evidence.diff import diff_identity
 from ..recon.pipeline import template
+from . import registry
 from .loop import Tool
 
 PAGE = os.path.join(os.path.dirname(__file__), "pages", "hunter_access_control.md")
 BUG_CLASSES = ["idor", "bola", "bfla"]
+COVERAGE_OUTCOMES = ["no_issue_found", "ruled_out", "not_applicable", "needs_follow_up"]  # "reported": gates only
+HYP_COVERAGE = {"supported": "needs_follow_up", "disproved": "no_issue_found", "inconclusive": "needs_follow_up"}
 SAFE = {"GET", "HEAD", "OPTIONS"}
 BODY_CHARS = 3000
 RECON_KINDS = ["endpoints", "forms", "js_files", "out_of_scope", "summary", "accounts", "memory"]
+
+
+def endpoint_of(path: str) -> str:
+    """The endpoint template of a path or PoC path: query dropped, ids templated."""
+    return template(urlsplit(path).path or path)
 
 
 def page() -> str:
@@ -27,7 +38,8 @@ def page() -> str:
 
 class HunterTools:
     def __init__(self, *, egress, db: HuntDB, run_id: str, program_dir: str, base_url: str,
-                 budget: RunBudget, events: EventBus | None = None, memory_text: str = "") -> None:
+                 budget: RunBudget, events: EventBus | None = None, memory_text: str = "",
+                 spec: registry.AgentSpec | None = None, agent_id: str = "hunter") -> None:
         self.egress = egress
         self.db = db
         self.run_id = run_id
@@ -37,6 +49,9 @@ class HunterTools:
         self.events = events
         self.memory_text = memory_text
         self.cap = budget.limits.calls_per_hypothesis
+        self.spec = spec or registry.HUNTERS["access_control"]
+        self.bug_classes = list(self.spec.bug_classes)
+        self.agent_id = agent_id
 
     # ---- tools -----------------------------------------------------------
     def read_recon(self, inp: dict) -> dict:
@@ -64,11 +79,40 @@ class HunterTools:
         rows = self.egress.evidence_search(inp["text"]) if hasattr(self.egress, "evidence_search") else []
         return {"results": rows[:20]}
 
+    def load_skill(self, inp: dict) -> dict:
+        text = registry.skill(inp["name"])
+        if text is None:
+            return {"refused": True, "error": f"no skill {inp['name']!r}; have {registry.skill_names()}"}
+        return {"skill": inp["name"], "text": text}
+
+    def diff_identity(self, inp: dict) -> dict:
+        a, b = self.egress.evidence(inp["evidence_a"]), self.egress.evidence(inp["evidence_b"])
+        if not a or not b:
+            return {"refused": True, "error": "both evidence ids must exist; cite only ids the tools gave you"}
+        return diff_identity(a, b)
+
+    def record_coverage(self, inp: dict) -> dict:
+        missing = [e for e in inp.get("evidence_ids") or [] if not self.egress.evidence(e)]
+        if missing:
+            return {"refused": True, "error": f"evidence ids that do not exist: {missing}"}
+        if inp.get("outcome") not in COVERAGE_OUTCOMES:
+            return {"refused": True, "error": f"outcome must be one of {COVERAGE_OUTCOMES}; 'reported' is set by "
+                                              "the gates when a finding is promoted, never by a hunter"}
+        risk = inp["risk_area"]
+        if risk not in self.bug_classes:
+            return {"refused": True, "error": f"risk_area must be one of {self.bug_classes}"}
+        r = self.db.set_coverage(self.run_id, self.agent_id, endpoint_of(inp["surface"]), risk, inp["outcome"],
+                                 inp.get("note", ""), inp.get("evidence_ids") or [], source="hunter")
+        return {"coverage": r, "surface": endpoint_of(inp["surface"]), "risk_area": risk,
+                "note": "a 'reported' entry is set by the gates only and is never downgraded" if r == "kept" else ""}
+
     def record_hypothesis(self, inp: dict) -> dict:
+        if inp["bug_class"] not in self.bug_classes:
+            return {"refused": True, "error": f"this hunter records {self.bug_classes} only"}
         for k in ("hypothesis", "expected_signal", "disproof"):
             if len(inp[k].strip()) < 10:
                 return {"refused": True, "error": f"{k} is too short to be checked later"}
-        hid = self.db.add_hypothesis(self.run_id, template(inp["endpoint"]), inp["bug_class"], inp["hypothesis"],
+        hid = self.db.add_hypothesis(self.run_id, endpoint_of(inp["endpoint"]), inp["bug_class"], inp["hypothesis"],
                                      inp["expected_signal"], inp["disproof"])
         return {"hypothesis_id": hid, "call_budget": self.cap}
 
@@ -113,6 +157,8 @@ class HunterTools:
         if hyp is None or hyp["run_id"] != self.run_id:
             return {"refused": True, "error": "unknown hypothesis_id"}
         self.db.close_hypothesis(hyp["id"], inp["outcome"], inp.get("note", ""))
+        self.db.set_coverage(self.run_id, self.agent_id, hyp["endpoint"], hyp["bug_class"],
+                             HYP_COVERAGE[inp["outcome"]], f"{hyp['id']} {inp['outcome']}: {inp.get('note', '')}")
         return {"hypothesis_id": hyp["id"], "closed": inp["outcome"]}
 
     def submit_candidate(self, inp: dict) -> dict:
@@ -132,7 +178,14 @@ class HunterTools:
             problems.append("poc needs method (GET/HEAD/OPTIONS), path starting with / and session attacker")
         if len(inp.get("severity_reason", "").strip()) < 20:
             problems.append("severity_reason is missing or too short")
-        endpoint = template(inp["endpoint"])
+        if inp.get("bug_class") not in self.bug_classes:
+            problems.append(f"this hunter submits {self.bug_classes} only")
+        param = inp.get("parameter")
+        if inp.get("bug_class") == "reflected_xss":
+            names = [k for k, _ in parse_qsl(urlsplit(str(poc.get("path", ""))).query, keep_blank_values=True)]
+            if not param or param not in names:
+                problems.append("reflected_xss needs parameter, the name of a query parameter in the PoC path")
+        endpoint = endpoint_of(inp["endpoint"])
         if problems:
             reason = "; ".join(problems)
             self.db.refuse_submission(self.run_id, reason)
@@ -144,7 +197,8 @@ class HunterTools:
                     "duplicate_of": dup["id"]}
         cand = {"hypothesis_id": hyp["id"], "endpoint": endpoint, "bug_class": inp["bug_class"],
                 "title": inp["title"], "evidence_ids": ids,
-                "poc": {"method": poc["method"].upper(), "path": poc["path"], "session": poc["session"]},
+                "poc": {"method": poc["method"].upper(), "path": poc["path"], "session": poc["session"],
+                        **({"parameter": param} if param else {})},
                 "severity": inp["severity"], "severity_reason": inp["severity_reason"]}
         cid = self.db.add_candidate(self.run_id, cand)
         folder = os.path.join(self.program_dir, "unproven")
@@ -152,7 +206,8 @@ class HunterTools:
         with open(os.path.join(folder, cid + ".json"), "w", encoding="utf-8") as fh:
             json.dump({"id": cid, "run_id": self.run_id, "status": "unproven", **cand}, fh, indent=2)
         if self.events:
-            self.events.emit("candidate", candidate_id=cid, endpoint=endpoint, bug_class=inp["bug_class"])
+            self.events.emit("candidate", candidate_id=cid, endpoint=endpoint, bug_class=inp["bug_class"],
+                             agent=self.agent_id)
         return {"candidate_id": cid, "status": "unproven; the validator replays it next"}
 
     # ---- schemas -----------------------------------------------------------
@@ -165,9 +220,12 @@ class HunterTools:
             Tool("search_evidence", "Search saved requests and responses by text (redacted).",
                  {"type": "object", "properties": {"text": {"type": "string", "maxLength": 200}},
                   "required": ["text"], "additionalProperties": False}, self.search_evidence, "analysis"),
+            Tool("load_skill", "Load a short reference page on one bug class or on common false positives.",
+                 {"type": "object", "properties": {"name": {"type": "string", "enum": list(self.spec.skills)}},
+                  "required": ["name"], "additionalProperties": False}, self.load_skill, "analysis"),
             Tool("record_hypothesis", "Record a hypothesis before testing it.",
                  {"type": "object", "properties": {
-                     "endpoint": s, "bug_class": {"type": "string", "enum": BUG_CLASSES},
+                     "endpoint": s, "bug_class": {"type": "string", "enum": self.bug_classes},
                      "hypothesis": {"type": "string", "maxLength": 1000},
                      "expected_signal": {"type": "string", "maxLength": 1000},
                      "disproof": {"type": "string", "maxLength": 1000}},
@@ -182,6 +240,11 @@ class HunterTools:
                      "headers": {"type": "object"}},
                   "required": ["hypothesis_id", "method", "path", "session"], "additionalProperties": False},
                  self.http_request, "target"),
+            Tool("diff_identity", "Compare two evidence records: status, content type, body and changed JSON "
+                 "fields, and whether they were sent as the same session. Facts only, no verdict.",
+                 {"type": "object", "properties": {"evidence_a": s, "evidence_b": s},
+                  "required": ["evidence_a", "evidence_b"], "additionalProperties": False},
+                 self.diff_identity, "analysis"),
             Tool("close_hypothesis", "Close a hypothesis with its outcome. Record disproved ones too.",
                  {"type": "object", "properties": {
                      "hypothesis_id": s, "outcome": {"type": "string", "enum": ["supported", "disproved",
@@ -189,14 +252,25 @@ class HunterTools:
                      "note": {"type": "string", "maxLength": 500}},
                   "required": ["hypothesis_id", "outcome"], "additionalProperties": False},
                  self.close_hypothesis, "paperwork"),
+            Tool("record_coverage", "Note what you looked at (an endpoint and a risk area) and what came of it, "
+                 "including what was fine. Reported findings are recorded by the gates, not here.",
+                 {"type": "object", "properties": {
+                     "surface": {"type": "string", "maxLength": 300},
+                     "risk_area": {"type": "string", "enum": self.bug_classes},
+                     "outcome": {"type": "string", "enum": COVERAGE_OUTCOMES},
+                     "note": {"type": "string", "maxLength": 500},
+                     "evidence_ids": {"type": "array", "items": {"type": "string"}}},
+                  "required": ["surface", "risk_area", "outcome"], "additionalProperties": False},
+                 self.record_coverage, "paperwork"),
             Tool("submit_candidate", "Submit a candidate finding for validation. It is not reported anywhere.",
                  {"type": "object", "properties": {
                      "hypothesis_id": s, "title": {"type": "string", "maxLength": 200}, "endpoint": s,
-                     "bug_class": {"type": "string", "enum": BUG_CLASSES},
+                     "bug_class": {"type": "string", "enum": self.bug_classes},
                      "evidence_ids": {"type": "array", "items": {"type": "string"}},
                      "poc": {"type": "object"},
                      "severity": {"type": "string", "enum": ["critical", "high", "medium", "low"]},
-                     "severity_reason": {"type": "string", "maxLength": 1000}},
+                     "severity_reason": {"type": "string", "maxLength": 1000},
+                     "parameter": {"type": "string", "maxLength": 100}},
                   "required": ["hypothesis_id", "title", "endpoint", "bug_class", "evidence_ids", "poc", "severity",
                                "severity_reason"], "additionalProperties": False},
                  self.submit_candidate, "paperwork"),

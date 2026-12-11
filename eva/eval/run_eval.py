@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
+from ..agents import registry
 from ..core.redact import Redactor
 from ..engine.egress import HttpEgress, InProcessEgress
 from ..hunt.db import HuntDB
@@ -103,8 +104,15 @@ def _scope(name: str, host: str, port: int, health: dict, rps: float) -> dict:
             "rate_limit": {"default_rps": rps}, "required_headers": {"X-Bug-Bounty": "eva-eval"},
             "redirects": {"follow": False}, "third_party": [], "on_violation": "log",
             "session_health": health,
-            "budget": {"max_model_calls": 120, "max_target_requests": 300, "max_cost_usd": 2.0,
+            "budget": {"max_model_calls": 240, "max_target_requests": 400, "max_cost_usd": 2.0,
                        "calls_per_hypothesis": 8}}
+
+
+def truth_for(kind: str, agents) -> list[dict]:
+    """Ground truth for the hunters that ran: a bug class nobody hunted is not 'missed'."""
+    classes = {c for a in agents for c in registry.HUNTERS[a].bug_classes}
+    full = idor_lab.GROUND_TRUTH + idor_lab.EXTRA_TRUTH if kind == "lab" else JUICE_GROUND_TRUTH
+    return [t for t in full if t["bug_class"] in classes]
 
 
 def setup_lab(root: str, base: str) -> str:
@@ -135,12 +143,13 @@ def score_latest(program_dir: str, kind: str = "lab") -> dict:
     """Scores the newest run in a program folder (used after a sandbox run)."""
     db = HuntDB(os.path.join(program_dir, "hunt.db"))
     try:
-        row = db.one("SELECT id, status, reason FROM runs ORDER BY started DESC LIMIT 1")
+        row = db.one("SELECT id, status, reason, summary FROM runs ORDER BY started DESC LIMIT 1")
     finally:
         db.close()
     if row is None:
         raise EvalRefused("no run found in " + program_dir)
-    truth, traps = (idor_lab.GROUND_TRUTH, idor_lab.TRAPS) if kind == "lab" else (JUICE_GROUND_TRUTH, None)
+    agents = (json.loads(row.get("summary") or "{}").get("agents")) or list(registry.DEFAULT_AGENTS)
+    truth, traps = truth_for(kind, agents), (idor_lab.TRAPS if kind == "lab" else None)
     return {"eval": kind, "program_dir": program_dir, "run_id": row["id"], "status": row["status"],
             "reason": row["reason"], **score(program_dir, row["id"], truth, traps)}
 
@@ -194,21 +203,23 @@ def score(program_dir: str, run_id: str, truth: list[dict], traps: list[str] | N
     }
 
 
-def run(kind: str, root: str, router_factory, *, url: str | None = None, gateway_url: str | None = None) -> dict:
+def run(kind: str, root: str, router_factory, *, url: str | None = None, gateway_url: str | None = None,
+        mode: str = "deep") -> dict:
     lab = None
     if kind == "lab":
         if url is None:
             lab = idor_lab.Lab().start()
             url = lab.base
         pdir = setup_lab(root, url)
-        truth, traps = idor_lab.GROUND_TRUTH, idor_lab.TRAPS
+        traps = idor_lab.TRAPS
     elif kind == "juiceshop":
         if url is None:
             raise EvalRefused("give --url of your local Juice Shop (e.g. http://127.0.0.1:3000)")
         pdir = setup_juiceshop(root, url)
-        truth, traps = JUICE_GROUND_TRUTH, None
+        traps = None
     else:
         raise EvalRefused(f"unknown eval {kind!r}")
+    truth = truth_for(kind, registry.mode_agents(mode))
     try:
         with open(os.path.join(pdir, "scope.yaml"), encoding="utf-8") as fh:
             scope = parse_scope(yaml.safe_load(fh))
@@ -219,10 +230,11 @@ def run(kind: str, root: str, router_factory, *, url: str | None = None, gateway
             egress, redactor = InProcessEgress(gw), gw.redactor
         router = router_factory(redactor, pdir)
         started = time.time()
-        summary = run_hunt(HuntContext(pdir, scope, egress, router, url, redactor))
+        summary = run_hunt(HuntContext(pdir, scope, egress, router, url, redactor), mode=mode)
         if gw:
             gw.close()
-        result = {"eval": kind, "target": url, "program_dir": pdir, "run_id": summary["run_id"],
+        result = {"eval": kind, "mode": mode, "agents": summary["agents"], "target": url, "program_dir": pdir,
+                  "run_id": summary["run_id"], "report": summary.get("report"),
                   "status": summary["status"], "reason": summary["reason"],
                   "providers": sorted({c.provider for r in ("hunter", "triager") for c in router.chain_for(r)}),
                   "seconds": round(time.time() - started, 1), "budget": summary["budget"],

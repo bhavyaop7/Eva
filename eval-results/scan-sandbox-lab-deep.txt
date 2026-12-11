@@ -1,0 +1,231 @@
+ Container evscan-lab-1 Running 
+ Container evscan-gateway-1 Running 
+ Container evscan-engine-run-b604d961f3a2 Creating 
+ Container evscan-engine-run-b604d961f3a2 Created 
+program eval-idor-lab; target http://lab:8000; runtime sandbox; gateway has no providers.yaml: using the offline Demo provider
+run run_20261211_152613_bde9 started; hunter on demo
+session attacker: alive
+session victim: alive
+agent recon (code) started
+recon: crawling in-scope pages through the gateway
+recon: 12 requests, 18 endpoints, 2 out-of-scope links listed, not requested
+agent recon done: 18 endpoints
+agent access_control (model) started
+model turn 1 on demo: 1701 in / 25 out, $0.0000
+read_recon
+model turn 2 on demo: 2502 in / 25 out, $0.0000
+read_recon
+model turn 3 on demo: 2644 in / 24 out, $0.0000
+read_recon
+model turn 4 on demo: 2779 in / 83 out, $0.0000
+hypothesis hyp_0001: /api/admin/stats bfla: /api/admin/stats is an admin function that a normal user can call
+model turn 5 on demo: 2976 in / 45 out, $0.0000
+-> GET /api/admin/stats as attacker: 403 [ev_000015]
+model turn 6 on demo: 3173 in / 42 out, $0.0000
+closed hyp_0001: disproved
+model turn 7 on demo: 3330 in / 83 out, $0.0000
+hypothesis hyp_0002: /api/admin/users bfla: /api/admin/users is an admin function that a normal user can call
+model turn 8 on demo: 3527 in / 45 out, $0.0000
+-> GET /api/admin/users as attacker: 200 [ev_000016]
+model turn 9 on demo: 3799 in / 108 out, $0.0000
+candidate cand_0001: /api/admin/users bfla
+model turn 10 on demo: 4030 in / 35 out, $0.0000
+closed hyp_0002: supported
+model turn 11 on demo: 4180 in / 98 out, $0.0000
+hypothesis hyp_0003: /api/docs/{id} idor: /api/docs/{id} returns any user's object without checking the owner
+model turn 12 on demo: 4391 in / 42 out, $0.0000
+-> GET /api/docs as victim: 200 [ev_000017]
+model turn 13 on demo: 4628 in / 43 out, $0.0000
+-> GET /api/docs as attacker: 200 [ev_000018]
+model turn 14 on demo: 4865 in / 43 out, $0.0000
+-> GET /api/docs/301 as victim: 200 [ev_000019]
+model turn 15 on demo: 5075 in / 44 out, $0.0000
+-> GET /api/docs/301 as attacker: 200 [ev_000020]
+model turn 16 on demo: 5286 in / 117 out, $0.0000
+candidate cand_0002: /api/docs/{id} idor
+model turn 17 on demo: 5526 in / 35 out, $0.0000
+closed hyp_0003: supported
+model turn 18 on demo: 5676 in / 100 out, $0.0000
+hypothesis hyp_0004: /api/invoices/{id} idor: /api/invoices/{id} returns any user's object without checking the owner
+model turn 19 on demo: 5889 in / 43 out, $0.0000
+-> GET /api/invoices as victim: 200 [ev_000021]
+model turn 20 on demo: 6090 in / 44 out, $0.0000
+-> GET /api/invoices as attacker: 200 [ev_000022]
+model turn 21 on demo: 6290 in / 44 out, $0.0000
+-> GET /api/invoices/202 as victim: 200 [ev_000023]
+model turn 22 on demo: 6491 in / 45 out, $0.0000
+-> GET /api/invoices/202 as attacker: 403 [ev_000024]
+model turn 23 on demo: 6688 in / 48 out, $0.0000
+closed hyp_0004: disproved
+model turn 24 on demo: 6851 in / 100 out, $0.0000
+hypothesis hyp_0005: /api/messages/{id} idor: /api/messages/{id} returns any user's object without checking the owner
+model turn 25 on demo: 7064 in / 43 out, $0.0000
+-> GET /api/messages as victim: 200 [ev_000025]
+model turn 26 on demo: 7270 in / 44 out, $0.0000
+-> GET /api/messages as attacker: 200 [ev_000026]
+model turn 27 on demo: 7475 in / 44 out, $0.0000
+-> GET /api/messages/402 as victim: 200 [ev_000027]
+model turn 28 on demo: 7681 in / 45 out, $0.0000
+-> GET /api/messages/402 as attacker: 404 [ev_000028]
+model turn 29 on demo: 7877 in / 48 out, $0.0000
+closed hyp_0005: disproved
+model turn 30 on demo: 8041 in / 99 out, $0.0000
+hypothesis hyp_0006: /api/orders/{id} idor: /api/orders/{id} returns any user's object without checking the owner
+model turn 31 on demo: 8253 in / 43 out, $0.0000
+-> GET /api/orders as victim: 200 [ev_000029]
+model turn 32 on demo: 8494 in / 43 out, $0.0000
+-> GET /api/orders as attacker: 200 [ev_000030]
+model turn 33 on demo: 8709 in / 44 out, $0.0000
+-> GET /api/orders/102 as victim: 200 [ev_000031]
+model turn 34 on demo: 8923 in / 44 out, $0.0000
+-> GET /api/orders/102 as attacker: 200 [ev_000032]
+model turn 35 on demo: 9138 in / 118 out, $0.0000
+candidate cand_0003: /api/orders/{id} idor
+model turn 36 on demo: 9379 in / 35 out, $0.0000
+closed hyp_0006: supported
+model turn 37 on demo: 9529 in / 99 out, $0.0000
+hypothesis hyp_0007: /api/profile/{id} idor: /api/profile/{id} returns any user's object without checking the owner
+model turn 38 on demo: 9742 in / 44 out, $0.0000
+-> GET /api/profile/2 as victim: 200 [ev_000033]
+model turn 39 on demo: 9941 in / 44 out, $0.0000
+-> GET /api/profile/2 as attacker: 200 [ev_000034]
+model turn 40 on demo: 10141 in / 119 out, $0.0000
+candidate cand_0004: /api/profile/{id} idor
+model turn 41 on demo: 10382 in / 35 out, $0.0000
+closed hyp_0007: supported
+model turn 42 on demo: 10532 in / 23 out, $0.0000
+hunter: Demo hunter done. Submitted 4 candidates; disproved 3 hypotheses.
+hunter access_control finished after 42 turns (end_turn)
+agent access_control done: Demo hunter done. Submitted 4 candidates; disproved 3 hypotheses.
+agent exposure (model) started
+model turn 1 on demo: 1634 in / 25 out, $0.0000
+read_recon
+model turn 2 on demo: 2435 in / 24 out, $0.0000
+read_recon
+model turn 3 on demo: 2571 in / 27 out, $0.0000
+load_skill
+model turn 4 on demo: 2910 in / 99 out, $0.0000
+hypothesis hyp_0008: /api/debug/config info_disclosure: /api/debug/config hands out private data to someone who is not logged in
+model turn 5 on demo: 3123 in / 44 out, $0.0000
+-> GET /api/debug/config as none: 200 [ev_000035]
+model turn 6 on demo: 3341 in / 45 out, $0.0000
+-> GET /api/debug/config as attacker: 200 [ev_000036]
+model turn 7 on demo: 3561 in / 34 out, $0.0000
+diff_identity
+model turn 8 on demo: 3860 in / 118 out, $0.0000
+candidate cand_0005: /api/debug/config info_disclosure
+model turn 9 on demo: 4101 in / 35 out, $0.0000
+closed hyp_0008: supported
+model turn 10 on demo: 4251 in / 96 out, $0.0000
+hypothesis hyp_0009: /api/status info_disclosure: /api/status hands out private data to someone who is not logged in
+model turn 11 on demo: 4460 in / 42 out, $0.0000
+-> GET /api/status as none: 200 [ev_000037]
+model turn 12 on demo: 4661 in / 43 out, $0.0000
+-> GET /api/status as attacker: 200 [ev_000038]
+model turn 13 on demo: 4862 in / 34 out, $0.0000
+diff_identity
+model turn 14 on demo: 5158 in / 113 out, $0.0000
+candidate cand_0006: /api/status info_disclosure
+model turn 15 on demo: 5394 in / 35 out, $0.0000
+closed hyp_0009: supported
+model turn 16 on demo: 5544 in / 100 out, $0.0000
+hypothesis hyp_0010: /api/support/contact info_disclosure: /api/support/contact hands out private data to someone who is not logged in
+model turn 17 on demo: 5758 in / 45 out, $0.0000
+-> GET /api/support/contact as none: 200 [ev_000039]
+model turn 18 on demo: 5963 in / 46 out, $0.0000
+-> GET /api/support/contact as attacker: 200 [ev_000040]
+model turn 19 on demo: 6169 in / 34 out, $0.0000
+diff_identity
+model turn 20 on demo: 6470 in / 120 out, $0.0000
+candidate cand_0007: /api/support/contact info_disclosure
+model turn 21 on demo: 6713 in / 35 out, $0.0000
+closed hyp_0010: supported
+model turn 22 on demo: 6863 in / 99 out, $0.0000
+hypothesis hyp_0011: /api/users/export info_disclosure: /api/users/export hands out private data to someone who is not logged in
+model turn 23 on demo: 7075 in / 44 out, $0.0000
+-> GET /api/users/export as none: 200 [ev_000041]
+model turn 24 on demo: 7308 in / 45 out, $0.0000
+-> GET /api/users/export as attacker: 200 [ev_000042]
+model turn 25 on demo: 7542 in / 34 out, $0.0000
+diff_identity
+model turn 26 on demo: 7841 in / 118 out, $0.0000
+candidate cand_0008: /api/users/export info_disclosure
+model turn 27 on demo: 8082 in / 35 out, $0.0000
+closed hyp_0011: supported
+model turn 28 on demo: 8232 in / 20 out, $0.0000
+hunter: Demo exposure hunter done. Submitted 4 candidates.
+hunter exposure finished after 28 turns (end_turn)
+agent exposure done: Demo exposure hunter done. Submitted 4 candidates.
+agent reflection (model) started
+model turn 1 on demo: 1527 in / 24 out, $0.0000
+read_recon
+model turn 2 on demo: 1850 in / 26 out, $0.0000
+load_skill
+model turn 3 on demo: 2133 in / 87 out, $0.0000
+hypothesis hyp_0012: /search reflected_xss: /search writes the q parameter into the page without escaping
+model turn 4 on demo: 2334 in / 46 out, $0.0000
+-> GET /search?q=eva1234%3Cb%3E as none: 200 [ev_000043]
+model turn 5 on demo: 2535 in / 114 out, $0.0000
+candidate cand_0009: /search reflected_xss
+model turn 6 on demo: 2772 in / 35 out, $0.0000
+closed hyp_0012: supported
+model turn 7 on demo: 2922 in / 87 out, $0.0000
+hypothesis hyp_0013: /greet reflected_xss: /greet writes the name parameter into the page without escaping
+model turn 8 on demo: 3123 in / 46 out, $0.0000
+-> GET /greet?name=eva1234%3Cb%3E as none: 200 [ev_000044]
+model turn 9 on demo: 3323 in / 44 out, $0.0000
+closed hyp_0013: disproved
+model turn 10 on demo: 3482 in / 88 out, $0.0000
+hypothesis hyp_0014: /api/echo reflected_xss: /api/echo writes the q parameter into the page without escaping
+model turn 11 on demo: 3684 in / 46 out, $0.0000
+-> GET /api/echo?q=eva1234%3Cb%3E as none: 200 [ev_000045]
+model turn 12 on demo: 3880 in / 116 out, $0.0000
+candidate cand_0010: /api/echo reflected_xss
+model turn 13 on demo: 4119 in / 35 out, $0.0000
+closed hyp_0014: supported
+model turn 14 on demo: 4269 in / 20 out, $0.0000
+hunter: Demo reflection hunter done. Submitted 2 candidates.
+hunter reflection finished after 14 turns (end_turn)
+agent reflection done: Demo reflection hunter done. Submitted 2 candidates.
+agent validator (code) started
+agent triager (model) started
+validator cand_0001: confirmed: a normal user gets 2xx with data; without a login the same request is refused
+triager cand_0001: report (on demo)
+gate cand_0001: promoted
+validator cand_0002: public_object: the object is served without a login; it is public, not an IDOR
+triager cand_0002: reject (on demo)
+gate cand_0002: rejected
+validator cand_0003: confirmed: attacker gets the victim's own object; nonexistent id and no-login controls refused
+triager cand_0003: report (on demo)
+gate cand_0003: promoted
+validator cand_0004: public_object: the object is served without a login; it is public, not an IDOR
+triager cand_0004: reject (on demo)
+gate cand_0004: rejected
+validator cand_0005: confirmed: private data without a login: secret-shaped value (masked as [REDACTED] in evidence); private field names: api_key, db_password
+triager cand_0005: report (on demo)
+gate cand_0005: promoted
+validator cand_0006: not_sensitive: answers without a login, but code found nothing private in the response
+triager cand_0006: reject (on demo)
+gate cand_0006: rejected
+validator cand_0007: not_sensitive: answers without a login, but code found nothing private in the response
+triager cand_0007: reject (on demo)
+gate cand_0007: rejected
+validator cand_0008: confirmed: private data without a login: 3 distinct email addresses
+triager cand_0008: report (on demo)
+gate cand_0008: promoted
+validator cand_0009: confirmed: a fresh marker with a raw <b> tag in q comes back unescaped in an HTML page
+triager cand_0009: report (on demo)
+gate cand_0009: promoted
+validator cand_0010: not_html: reflected raw, but the response is application/json, not an HTML page
+triager cand_0010: reject (on demo)
+gate cand_0010: rejected
+agent validator done: 10 candidate(s) replayed
+agent triager done: 10 verdict(s)
+run finished: done | candidates 10, promoted 5, cost $0.0000 | report /data/programs/eval-idor-lab/runs/run_20261211_152613_bde9/report.html
+status: done
+mode: deep; hunters: access_control, exposure, reflection
+candidates 10, promoted 5, rejected by gates 5
+report: /data/programs/eval-idor-lab/runs/run_20261211_152613_bde9/report.html
+        /data/programs/eval-idor-lab/runs/run_20261211_152613_bde9/report.md
+drafts waiting for you: python -m eva review eval-idor-lab  (eva never submits)
+browse runs: python -m eva view eval-idor-lab

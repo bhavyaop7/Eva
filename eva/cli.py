@@ -9,13 +9,17 @@
     python -m eva gateway <program> [--host 127.0.0.1] [--port 8080]
     python -m eva recon <program> [--target URL] [--gateway URL | --local-lab]
     python -m eva hunt <program> [--target URL] [--gateway URL | --local-lab]
+    python -m eva scan [program] [--target URL] [--mode quick|standard|deep] [-n] [--instruction TEXT]
+                       [--gateway URL | --local-lab | --lab]
+    python -m eva report <program> [--run RUN_ID]     write report.md/.html again for a run
+    python -m eva view <program> [--port N]           read-only browser view of runs, on 127.0.0.1
     python -m eva review <program>        drafts waiting for you (nothing is ever submitted)
     python -m eva findings <program>
     python -m eva hypotheses <program>
     python -m eva measures <program> [--run RUN_ID]
     python -m eva memory <program>
-    python -m eva evidence <program> get <id> | search <text>
-    python -m eva eval lab [--url URL] | juiceshop --url URL
+    python -m eva evidence <program> get <id> | search <text> | diff <id> <id> | har [--run RUN_ID] [--out F]
+    python -m eva eval lab [--url URL] [--mode M] | juiceshop --url URL
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ import sys
 
 from .core.redact import Redactor
 from .evidence.store import EvidenceStore
+from .sessions.store import SessionStore
 from .scope.gateway import Gateway, make_server
 from .scope.model import ScopeError, load_scope
 from .workspace import init_program
@@ -75,8 +80,26 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("program")
     s.add_argument("label", choices=["attacker", "victim"])
     sub.add_parser("providers", help="show providers, roles, whether keys are set, spend today")
+    s = sub.add_parser("scan", help="one command: session check, recon, hunters, validator, triager, gates, report")
+    s.add_argument("program", nargs="?")
+    s.add_argument("--target", help="base URL; with no program, the one program whose scope allows it")
+    s.add_argument("--gateway", help="gateway URL (sandbox mode); default: $EVA_GATEWAY")
+    s.add_argument("--local-lab", action="store_true", help="run the gateway in this process (labs only)")
+    s.add_argument("--lab", action="store_true", help="start the seeded lab on this machine and scan it")
+    s.add_argument("--mode", choices=["quick", "standard", "deep"], help="which hunters, what share of the budget")
+    s.add_argument("--instruction", action="append", help="a note for the hunters (repeatable)")
+    s.add_argument("--instruction-file", action="append", help="a text file of notes for the hunters")
+    s.add_argument("-n", "--headless", action="store_true", help="no terminal UI: plain lines, exit code")
+    s = sub.add_parser("report", help="write a run's report.md and report.html again")
+    s.add_argument("program")
+    s.add_argument("--run", help="run id (default: the newest run)")
+    s = sub.add_parser("view", help="read-only browser view of runs, bound to 127.0.0.1")
+    s.add_argument("program")
+    s.add_argument("--port", type=int, default=0, help="default: a free port")
+    s.add_argument("--host", default="127.0.0.1", help="must be a loopback address")
     s = sub.add_parser("eval", help="Phase 7 eval against local labs only")
     s.add_argument("kind", choices=["lab", "juiceshop"])
+    s.add_argument("--mode", choices=["quick", "standard", "deep"], default="deep")
     s.add_argument("--url")
     s.add_argument("--out", help="folder for the eval programs (default: a new temp folder)")
     s.add_argument("--prepare-sandbox", action="store_true",
@@ -90,8 +113,10 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("evidence", help="read the evidence store")
     s.add_argument("program")
-    s.add_argument("action", choices=["get", "search"])
-    s.add_argument("value")
+    s.add_argument("action", choices=["get", "search", "diff", "har"])
+    s.add_argument("value", nargs="*")
+    s.add_argument("--run", help="har: only this run's time window (default: everything)")
+    s.add_argument("--out", help="har: write to this file (default: stdout)")
 
     args = p.parse_args(argv)
     if args.cmd is None:
@@ -139,20 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "evidence":
-        store = EvidenceStore(os.path.join(_program_dir(args), "evidence.db"), args.program, Redactor())
-        try:
-            if args.action == "get":
-                rec = store.get(args.value)
-                if rec is None:
-                    print("no such evidence", file=sys.stderr)
-                    return 1
-                print(json.dumps(rec, indent=2))
-            else:
-                for row in store.search(args.value):
-                    print(f"{row['id']}  {row['method']} {row['url']}  {row['status']}  {row['session'] or '-'}")
-        finally:
-            store.close()
-        return 0
+        return cmd_evidence(args)
     return 1
 
 
@@ -292,11 +304,156 @@ def cmd_eval(args) -> int:
     out = args.out or E.default_root()
     try:
         r = E.run(args.kind, out, E.demo_router_factory if not os.path.exists(
-            os.path.join(_root(args), "providers.yaml")) else _real_router_factory(args), url=args.url)
+            os.path.join(_root(args), "providers.yaml")) else _real_router_factory(args), url=args.url,
+            mode=args.mode)
     except E.EvalRefused as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(r, indent=2))
+    return 0
+
+
+def cmd_evidence(args) -> int:
+    need = {"get": 1, "search": None, "diff": 2, "har": 0}[args.action]
+    if (need is None and not args.value) or (need is not None and len(args.value) != need):
+        print(f"REFUSED: evidence {args.action} takes "
+              f"{'some text' if need is None else str(need) + ' argument(s)'}", file=sys.stderr)
+        return 2
+    store = EvidenceStore(os.path.join(_program_dir(args), "evidence.db"), args.program, Redactor())
+    try:
+        if args.action == "get":
+            rec = store.get(args.value[0])
+            if rec is None:
+                print("no such evidence", file=sys.stderr)
+                return 1
+            print(json.dumps(rec, indent=2))
+        elif args.action == "search":
+            for row in store.search(" ".join(args.value)):
+                print(f"{row['id']}  {row['method']} {row['url']}  {row['status']}  {row['session'] or '-'}")
+        elif args.action == "diff":
+            from .evidence.diff import diff_identity
+            a, b = store.get(args.value[0]), store.get(args.value[1])
+            if a is None or b is None:
+                print("no such evidence", file=sys.stderr)
+                return 1
+            print(json.dumps(diff_identity(a, b), indent=2))
+        else:
+            from .evidence.har import har
+            start = end = None
+            if args.run:
+                db = _db(args)
+                if db is None:
+                    return 1
+                r = db.one("SELECT started, ended FROM runs WHERE id = ?", (args.run,))
+                db.close()
+                if r is None:
+                    print("no such run", file=sys.stderr)
+                    return 1
+                start, end = r["started"], r["ended"]
+            text = json.dumps(har(store.between(start, end)), indent=2)
+            if args.out:
+                with open(args.out, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                print(f"wrote {args.out} (bodies and headers as stored: already redacted)")
+            else:
+                print(text)
+    finally:
+        store.close()
+    return 0
+
+
+def cmd_scan(args) -> int:
+    from . import scan as S
+    from .agents.registry import UnknownMode
+    from .app import AppError, build
+    lab = None
+    try:
+        try:
+            notes = S.read_instructions(args.instruction, args.instruction_file)
+        except OSError as exc:
+            print(f"REFUSED: {exc}", file=sys.stderr)
+            return S.EXIT_REFUSED
+        if args.lab:
+            if args.program or args.target or args.gateway:
+                print("REFUSED: --lab scans only the seeded lab; leave out program, --target and --gateway",
+                      file=sys.stderr)
+                return S.EXIT_REFUSED
+            from .eval import idor_lab
+            from .eval.run_eval import setup_lab
+            lab = idor_lab.Lab().start()
+            setup_lab(_root(args), lab.base)
+            program, target, local_lab = "eval-idor-lab", lab.base, True
+            print(f"seeded lab on {lab.base}; program eval-idor-lab (rewritten for this run)", flush=True)
+        else:
+            try:
+                program = S.resolve_program(_root(args), args.program, args.target)
+            except S.ScanRefused as exc:
+                print(f"REFUSED: {exc}", file=sys.stderr)
+                return S.EXIT_REFUSED
+            target, local_lab = args.target, args.local_lab
+        if not args.headless:
+            from .ui.app import run_tui
+            return run_tui(_root(args), program, target=target, gateway=args.gateway, local_lab=local_lab,
+                           autostart=True, scan_mode=args.mode)
+        try:
+            rt = build(_root(args), program, target=target, gateway_url=args.gateway, local_lab=local_lab)
+        except (AppError, ScopeError) as exc:
+            print(f"REFUSED: {exc}", file=sys.stderr)
+            return S.EXIT_REFUSED
+        print(f"program {program}; target {rt.target}; runtime {rt.mode}; {rt.providers_note}", flush=True)
+        try:
+            summary = S.headless(rt, mode=args.mode, notes=notes)
+        except UnknownMode as exc:
+            print(f"REFUSED: {exc}", file=sys.stderr)
+            return S.EXIT_REFUSED
+        finally:
+            rt.close()
+        print("\n".join(S.final_lines(summary, program)))
+        return S.exit_code(summary)
+    finally:
+        if lab:
+            lab.close()
+
+
+def cmd_report(args) -> int:
+    from .hunt import report
+    db = _db(args)
+    if db is None:
+        return 1
+    try:
+        run = args.run
+        if not run:
+            r = db.one("SELECT id FROM runs ORDER BY started DESC LIMIT 1")
+            run = r["id"] if r else None
+        if not run or db.one("SELECT id FROM runs WHERE id = ?", (run,)) is None:
+            print("no such run", file=sys.stderr)
+            return 1
+        red = Redactor()
+        # Same secrets a run's redactor knows: every session value and its parts.
+        SessionStore(os.path.join(_program_dir(args), "sessions"), red)
+        out = report.write(_program_dir(args), run, db, red)
+    finally:
+        db.close()
+    print(f"{out['markdown']}\n{out['html']}")
+    return 0
+
+
+def cmd_view(args) -> int:
+    from .ui.view import Viewer, ViewerRefused
+    try:
+        v = Viewer(_root(args), args.program, host=args.host, port=args.port)
+    except (ViewerRefused, OSError) as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
+    print("read-only viewer on this machine only. Open this link (it holds a one-time token):", flush=True)
+    print(v.url, flush=True)
+    print("ctrl+c to stop", flush=True)
+    try:
+        v.server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        v.server.server_close()
     return 0
 
 
@@ -342,7 +499,8 @@ def cmd_session(args) -> int:
 
 _COMMANDS = {"session": cmd_session, "recon": cmd_recon, "hunt": cmd_hunt, "review": cmd_review, "findings": cmd_findings,
              "hypotheses": cmd_hypotheses, "measures": cmd_measures, "memory": cmd_memory,
-             "providers": cmd_providers, "eval": cmd_eval, "tui": cmd_tui}
+             "providers": cmd_providers, "eval": cmd_eval, "tui": cmd_tui, "scan": cmd_scan,
+             "report": cmd_report, "view": cmd_view}
 
 
 if __name__ == "__main__":

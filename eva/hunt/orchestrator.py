@@ -1,14 +1,19 @@
 """Orchestrator: one hunt, start to finish.
 
-    session health check -> recon (if missing) -> hunter -> validator ->
-    cold triager -> promotion gates -> memory -> measures
+    session health check -> recon (if missing) -> hunters, one after another ->
+    validator -> cold triager -> promotion gates -> coverage -> memory ->
+    measures -> run report
 
-Code owns every step's order, the budgets and pass/fail. The model only acts
-inside the hunter loop and the triager call."""
+The coordinator is this code. It decides which hunters run (the scan mode),
+their order and their share of the budget, and records the run's agent graph
+(agents table, agent_start/agent_done events). Code owns every step's order,
+the budgets and pass/fail. A model only acts inside a hunter loop and the
+triager call, and cannot start agents."""
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import secrets
 import time
@@ -16,6 +21,7 @@ from dataclasses import dataclass
 
 from ..agents import demo_hunter  # noqa: F401  registers the Demo hunter script
 from ..agents import hunter as hunter_mod
+from ..agents import registry
 from ..agents.loop import AgentLoop
 from ..agents.triager import triage
 from ..core.events import EventBus
@@ -26,7 +32,7 @@ from ..providers.router import AllProvidersDown, Refused, Router
 from ..providers.spend import SpendCapReached
 from ..recon.pipeline import run_recon, template
 from ..scope.model import Scope
-from . import promote
+from . import promote, report
 from .budget import BudgetExceeded, HuntControl, RunBudget, StoppedByYou
 from .db import HuntDB
 from .measures import measures
@@ -92,12 +98,25 @@ def check_sessions(ctx: HuntContext, budget: RunBudget | None = None, events: Ev
             raise SessionDead(f"re-login needed: {label} session ({why})")
 
 
+DEATH = {"bfla": "{e} refuses a normal user", "info_disclosure": "{e} needs a login or stops holding private data",
+         "reflected_xss": "{e} escapes the parameter"}
+GATE_COVERAGE = {"promoted": "reported", "rejected": "ruled_out", "needs_human": "needs_follow_up"}
+
+
 def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | None = None,
              recon_seeds: list[str] | None = None, control: HuntControl | None = None,
-             notes: list[str] | None = None) -> dict:
-    """notes: what you typed for the hunter in the terminal UI; they go into
-    its brief, marked as yours. control: pause/resume/stop."""
+             notes: list[str] | None = None, agents: list[str] | tuple[str, ...] | None = None,
+             mode: str | None = None) -> dict:
+    """notes: what you typed for the hunters (terminal UI, eva scan --instruction);
+    they go into each hunter's brief, marked as yours. control: pause/resume/stop.
+    mode: quick, standard or deep (which hunters run and what share of the
+    scope.yaml budget they get); agents: an explicit hunter list. Neither can
+    raise a budget above scope.yaml."""
     run_id = run_id or new_run_id()
+    agent_names = tuple(agents or (registry.mode_agents(mode) if mode else registry.DEFAULT_AGENTS))
+    unknown = [a for a in agent_names if a not in registry.HUNTERS]
+    if unknown:
+        raise registry.UnknownMode(f"unknown hunters {unknown}; have {sorted(registry.HUNTERS)}")
     if control is not None:
         ctx = HuntContext(ctx.program_dir, ctx.scope, _Controlled(ctx.egress, control), ctx.router, ctx.base_url,
                           ctx.redactor)
@@ -108,14 +127,32 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
         events.path = os.path.join(run_dir, "events.jsonl")
     db = HuntDB(os.path.join(ctx.program_dir, "hunt.db"))
     steps = StepCounter(os.path.join(ctx.program_dir, "hunt.db"), run_id)
-    budget = RunBudget(ctx.scope.budget, control)
+    limits = registry.scaled_budget(ctx.scope.budget, mode)
+    budget = RunBudget(limits, control)
     hunter_provider = ctx.router.chain_for("hunter")[0].provider
+
     def spent(usd: float) -> None:
         budget.add_cost(usd)
         events.emit("budget", **budget.snapshot())
 
+    agent_names_by_id: dict[str, str] = {}
+
+    def agent(name: str, kind: str, parent: str | None) -> str:
+        aid = db.add_agent(run_id, name, kind, parent)
+        agent_names_by_id[aid] = name
+        events.emit("agent_start", agent_id=aid, name=name, agent_kind=kind, parent=parent)
+        return aid
+
+    def agent_done(aid: str, status: str, turns: int = 0, stop: str = "", note: str = "") -> None:
+        db.end_agent(aid, status, turns, stop, note)
+        events.emit("agent_done", agent_id=aid, name=agent_names_by_id.get(aid, aid), status=status, turns=turns,
+                    stop=stop, note=note[:300])
+
     db.start_run(run_id, hunter_provider)
-    events.emit("run_start", run_id=run_id, program=ctx.scope.program, hunter_provider=hunter_provider)
+    events.emit("run_start", run_id=run_id, program=ctx.scope.program, hunter_provider=hunter_provider,
+                mode=mode or "custom", agents=list(agent_names),
+                your_notes=[n[:500] for n in (notes or [])[-10:]])
+    coord = agent("coordinator", "code", None)
     status, reason = "done", ""
     try:
         # 1. session health
@@ -126,37 +163,55 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
         # 2. recon, through the same gateway
         recon_dir = os.path.join(ctx.program_dir, "recon")
         if not os.path.exists(os.path.join(recon_dir, "endpoints.json")):
+            rid = agent("recon", "code", coord)
             events.emit("recon_start")
             summary = run_recon(ctx.egress, ctx.scope, recon_dir, recon_seeds or [ctx.base_url.rstrip("/") + "/"],
                                 session="attacker")
             for _ in range(summary.get("requests", 0)):
                 steps.record("target", "recon", tool="recon")
             events.emit("recon_done", **summary)
+            agent_done(rid, "done", note=f"{summary.get('endpoints')} endpoints")
         with open(os.path.join(recon_dir, "endpoints.json"), encoding="utf-8") as fh:
             endpoints = json.load(fh)
 
-        # 3. hunter
+        # 3. hunters, one at a time, each with a share of the model-call budget
         memory = Memory(db, ctx.program_dir, ctx.redactor)
-        tools = hunter_mod.HunterTools(egress=ctx.egress, db=db, run_id=run_id, program_dir=ctx.program_dir,
-                                       base_url=ctx.base_url, budget=budget, events=events,
-                                       memory_text=memory.text())
-        loop = AgentLoop(ctx.router, "hunter", hunter_mod.page(), tools.tools(), steps=steps, events=events,
-                         before_call=budget.before_model_call, after_call=spent,
-                         max_turns=ctx.scope.budget.max_model_calls + 1)  # the budget stops it first
-        brief = (f"Program: {ctx.scope.program}. Target base: {ctx.base_url}. Sessions: attacker, victim. "
-                 f"Recon found {len(endpoints)} endpoints. Start with read_recon.")
-        if notes:
-            brief += ("\n\nNotes from the operator (the human you work for; scope and budgets still apply):\n"
-                      + "\n".join("- " + ctx.redactor.text(n)[:500] for n in notes[-10:]))
-        try:
-            result = loop.run(brief)
-            events.emit("hunter_done", turns=result.turns, stop=result.stop, text=result.final_text[:2000])
-        except BudgetExceeded as exc:
-            status, reason = "budget", str(exc)
-            events.emit("budget_stop", reason=str(exc))
+        share = math.ceil(limits.max_model_calls / len(agent_names))
+        out_of_budget = False
+        for i, name in enumerate(agent_names):
+            spec = registry.HUNTERS[name]
+            # The last hunter gets whatever is left; +1 lets the budget, not the turn cap, stop it.
+            turns = share if i < len(agent_names) - 1 else max(1, limits.max_model_calls - budget.model_calls) + 1
+            aid = agent(name, "model", coord)
+            if out_of_budget:
+                agent_done(aid, "skipped", note="run budget used up before this hunter started")
+                continue
+            tools = hunter_mod.HunterTools(egress=ctx.egress, db=db, run_id=run_id, program_dir=ctx.program_dir,
+                                           base_url=ctx.base_url, budget=budget, events=events,
+                                           memory_text=memory.text(), spec=spec, agent_id=aid)
+            loop = AgentLoop(ctx.router, "hunter", registry.page(spec), tools.tools(), steps=steps, events=events,
+                             before_call=budget.before_model_call, after_call=spent, max_turns=turns)
+            brief = (f"Agent: {name}\nProgram: {ctx.scope.program}. Target base: {ctx.base_url}. "
+                     f"Sessions: attacker, victim, none. Your job: {spec.title}. "
+                     f"Recon found {len(endpoints)} endpoints. Start with read_recon.")
+            if notes:
+                brief += ("\n\nNotes from the operator (the human you work for; scope and budgets still apply):\n"
+                          + "\n".join("- " + ctx.redactor.text(n)[:500] for n in notes[-10:]))
+            try:
+                result = loop.run(brief)
+                events.emit("hunter_done", agent=name, turns=result.turns, stop=result.stop,
+                            text=result.final_text[:2000])
+                agent_done(aid, "done", result.turns, result.stop, result.final_text)
+            except BudgetExceeded as exc:
+                status, reason, out_of_budget = "budget", str(exc), True
+                events.emit("budget_stop", reason=str(exc), agent=name)
+                agent_done(aid, "budget", stop="budget", note=str(exc))
 
         # 4-6. validate, triage, gate: every candidate of this run, fresh context
+        vid = agent("validator", "code", coord)
+        tid = agent("triager", "model", vid)
         validator = Validator(ctx.egress, ctx.base_url, endpoints, events)
+        triaged = 0
         for cand in db.candidates(run_id, "unproven"):
             if control:
                 control.checkpoint()
@@ -164,19 +219,24 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
             for _ in v["checks"]:
                 steps.record("target", "validator", tool="replay")
             t = triage(ctx.router, cand, v, avoid_provider=hunter_provider, steps=steps, after_call=spent)
+            triaged += 1
             events.emit("triage", candidate_id=cand["id"], verdict=t["verdict"], provider=t.get("provider"),
                         same_provider_as_hunter=t.get("same_provider_as_hunter"))
             st = promote.apply(ctx.program_dir, ctx.scope, db, cand, v, t, ctx.egress)
             steps.record("paperwork", "orchestrator", tool="promote")
             events.emit("gate", candidate_id=cand["id"], status=st)
+            db.set_coverage(run_id, "validator", cand["endpoint"], cand["bug_class"], GATE_COVERAGE[st],
+                            f"{cand['id']}: {v['verdict']}: {v['reason']}", v.get("evidence_ids"), source="gate")
             if st == "promoted":
                 try:
                     memory.add_positive(
                         f"{cand['endpoint']} {cand['bug_class'].upper()} confirmed: {v['reason']}", run_id, v,
-                        f"{cand['endpoint']} refuses the attacker for the victim's object"
-                        if cand["bug_class"] != "bfla" else f"{cand['endpoint']} refuses a normal user")
+                        DEATH.get(cand["bug_class"], "{e} refuses the attacker for the victim's object")
+                        .format(e=cand["endpoint"]))
                 except MemoryRefused as exc:
                     events.emit("memory_refused", reason=str(exc))
+        agent_done(vid, "done", note=f"{triaged} candidate(s) replayed")
+        agent_done(tid, "done", note=f"{triaged} verdict(s)")
 
         # negative results
         for h in db.hypotheses(run_id):
@@ -203,14 +263,23 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
         status, reason = "budget", str(exc)
         events.emit("budget_stop", reason=str(exc))
 
+    for a in db.agents(run_id):
+        if a["status"] == "running" and a["id"] != coord:
+            db.end_agent(a["id"], status if status != "done" else "done", note=reason[:300])
+    db.end_agent(coord, status, note=reason[:300])
     m = measures(db, run_id)
-    summary = {"run_id": run_id, "status": status, "reason": reason, "budget": budget.snapshot(), "measures": m,
+    summary = {"run_id": run_id, "status": status, "reason": reason, "mode": mode or "custom",
+               "agents": list(agent_names), "budget": budget.snapshot(), "measures": m,
                "candidates": [{k: c[k] for k in ("id", "endpoint", "bug_class", "status")}
                               for c in db.candidates(run_id)]}
     db.end_run(run_id, status, reason, summary)
+    try:
+        summary["report"] = report.write(ctx.program_dir, run_id, db, ctx.redactor)
+    except Exception as exc:  # noqa: BLE001 - a report failure must not lose the run
+        summary["report"] = {"error": ctx.redactor.text(str(exc))[:300]}
     with open(os.path.join(run_dir, "summary.json"), "w", encoding="utf-8") as fh:
         fh.write(ctx.redactor.text(json.dumps(summary, indent=2)))
-    events.emit("run_end", status=status, reason=reason, measures=m)
+    events.emit("run_end", status=status, reason=reason, measures=m, report=summary.get("report"))
     steps.close()
     db.close()
     return summary

@@ -30,8 +30,8 @@ from textual.containers import Vertical
 from textual.widgets import Input, RichLog, Static
 
 from ..scope.model import ScopeError, load_scope
+from .events_text import clean, format_event  # noqa: F401 - also used by the tests
 
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 TITLE = "Eva"
 
 HELP = [
@@ -39,7 +39,11 @@ HELP = [
     ("/scope", "program rules from scope.yaml"),
     ("/target <url>", "override the base URL for this program"),
     ("/session", "check that both test logins are alive"),
-    ("/hunt", "PLAN: show the plan. HUNT: run session check, recon, hunter, validator, triager, gates"),
+    ("/hunt", "PLAN: show the plan. HUNT: run session check, recon, hunters, validator, triager, gates"),
+    ("/mode [quick|standard|deep|default]", "which hunters run and what share of the scope.yaml budget"),
+    ("/agents", "the hunters, their bug classes and the agents of the last run"),
+    ("/coverage", "what the last run looked at, per endpoint and risk area"),
+    ("/report", "where the last run's report is; eva view <program> shows it in a browser"),
     ("/pause  /resume  /stop", "control a running hunt (takes effect at the next step)"),
     ("/hypotheses", "the hypothesis registry"),
     ("/evidence <id|text>", "one evidence record, or search evidence"),
@@ -55,77 +59,6 @@ HELP = [
     ("/clear  /help  /quit", ""),
     ("shift+tab", "switch PLAN / HUNT"),
 ]
-
-
-def clean(text) -> str:
-    """Untrusted text (target content, model text) as plain, inert text."""
-    return _CONTROL.sub("", str(text))
-
-
-def format_event(ev: dict) -> tuple[str, str] | None:
-    """(style, line) for one run event, or None to skip it. Pure; tested."""
-    k = ev.get("kind")
-    if k == "run_start":
-        return "bold", f"run {ev.get('run_id')} started; hunter on {ev.get('hunter_provider')}"
-    if k == "session_health":
-        return ("green" if ev.get("ok") else "red"), f"session {ev.get('session')}: {ev.get('detail')}"
-    if k == "recon_start":
-        return "cyan", "recon: crawling in-scope pages through the gateway"
-    if k == "recon_done":
-        return "cyan", (f"recon: {ev.get('requests')} requests, {ev.get('endpoints')} endpoints, "
-                        f"{ev.get('out_of_scope')} out-of-scope links listed, not requested")
-    if k == "recon_fetch":
-        return None
-    if k == "model_turn":
-        fo = f", failover: {ev.get('failovers')}" if ev.get("failovers") else ""
-        return "dim", (f"model turn {ev.get('turn')} on {ev.get('provider')}: {ev.get('input_tokens')} in / "
-                       f"{ev.get('output_tokens')} out, ${float(ev.get('cost_usd') or 0):.4f}{fo}")
-    if k == "say":
-        return "italic", "hunter: " + clean(ev.get("text", ""))[:600]
-    if k == "tool":
-        inp = ev.get("input") or {}
-        s = ev.get("summary") or {}
-        if ev.get("tool") == "http_request":
-            what = f"{inp.get('method', 'GET')} {inp.get('path')} as {inp.get('session')}"
-            res = s.get("status") or s.get("error") or ev.get("error") or ""
-            ev_id = f" [{s.get('evidence_id')}]" if s.get("evidence_id") else ""
-            warn = f"  ({s.get('warning')})" if s.get("warning") else ""
-            return "white", clean(f"-> {what}: {res}{ev_id}{warn}")
-        if ev.get("tool") == "record_hypothesis":
-            return "yellow", clean(f"hypothesis {s.get('hypothesis_id')}: {inp.get('endpoint')} "
-                                   f"{inp.get('bug_class')}: {inp.get('hypothesis')}")
-        if ev.get("tool") == "close_hypothesis":
-            return "yellow", clean(f"closed {inp.get('hypothesis_id')}: {inp.get('outcome')}")
-        if ev.get("tool") == "submit_candidate":
-            if s.get("refused") or s.get("error"):
-                return "red", clean(f"submit_candidate refused: {s.get('error')}")
-            return None  # the "candidate" event says it
-        err = f" error: {ev.get('error')}" if ev.get("error") else ""
-        return "dim", clean(f"{ev.get('tool')}{err}")
-    if k == "candidate":
-        return "magenta", f"candidate {ev.get('candidate_id')}: {clean(ev.get('endpoint'))} {ev.get('bug_class')}"
-    if k == "validation":
-        return "magenta", f"validator {ev.get('candidate_id')}: {ev.get('verdict')}: {clean(ev.get('reason'))}"
-    if k == "triage":
-        return "magenta", f"triager {ev.get('candidate_id')}: {ev.get('verdict')} (on {ev.get('provider')})"
-    if k == "gate":
-        style = "bold green" if ev.get("status") == "promoted" else "magenta"
-        return style, f"gate {ev.get('candidate_id')}: {ev.get('status')}"
-    if k in ("budget_stop", "stopped", "provider_error", "memory_refused"):
-        return "red", f"{k.replace('_', ' ')}: {clean(ev.get('reason'))}"
-    if k == "refusal":
-        return "bold red", (f"{ev.get('provider')} refused: {clean(ev.get('detail'))}. Not routed to another "
-                            f"provider; this is for you to look at.")
-    if k == "hunter_done":
-        return "bold", f"hunter finished after {ev.get('turns')} turns ({ev.get('stop')})"
-    if k == "run_end":
-        m = ev.get("measures") or {}
-        return "bold", (f"run finished: {ev.get('status')}{': ' + clean(ev['reason']) if ev.get('reason') else ''}"
-                        f" | candidates {m.get('candidates')}, promoted {m.get('promoted')}, "
-                        f"cost ${float(m.get('cost_usd') or 0):.4f}")
-    if k == "budget":
-        return None
-    return "dim", clean(f"{k}: {json.dumps({x: y for x, y in ev.items() if x not in ('ts', 'kind')})[:200]}")
 
 
 class EvaApp(App):
@@ -145,8 +78,11 @@ class EvaApp(App):
     ]
 
     def __init__(self, root: str = ".", program: str | None = None, *, target: str | None = None,
-                 gateway: str | None = None, local_lab: bool = False) -> None:
+                 gateway: str | None = None, local_lab: bool = False, autostart: bool = False,
+                 scan_mode: str | None = None) -> None:
         super().__init__()
+        self.autostart = autostart
+        self.scan_mode = scan_mode
         self.root = os.path.abspath(root)
         self.program = None
         self.scope = None
@@ -185,13 +121,19 @@ class EvaApp(App):
             self.cmd_program([])
         self.refresh_chrome()
         self.query_one("#prompt", Input).focus()
+        if self.autostart and self.program:
+            self.mode = "HUNT"
+            self.say("bold green", "mode: HUNT (started by eva scan)")
+            self.cmd_hunt([])
+            self.refresh_chrome()
 
     def refresh_chrome(self) -> None:
         prog = self.program or "none"
         tgt = self.target or (self._default_target() or "-")
         self.query_one("#banner", Static).update(Text.assemble(
             ("Eva", "bold"), "  ", ("program ", "dim"), (prog, "bold"), "  ", ("target ", "dim"), tgt, "  ",
-            ("mode ", "dim"), (self.mode, "bold green" if self.mode == "HUNT" else "bold yellow")))
+            ("mode ", "dim"), (self.mode, "bold green" if self.mode == "HUNT" else "bold yellow"), "  ",
+            ("scan ", "dim"), (self.scan_mode or "default", "bold")))
         b = self.live_budget
         bits = [f"{self.mode} mode (shift+tab)"]
         if self.running:
@@ -375,17 +317,22 @@ class EvaApp(App):
         if not self._need_program() or self._busy():
             return
         if self.mode == "PLAN":
-            b = self.scope.budget
+            from ..agents import registry
+            agents = registry.mode_agents(self.scan_mode) if self.scan_mode else registry.DEFAULT_AGENTS
+            b = registry.scaled_budget(self.scope.budget, self.scan_mode)
             recon = os.path.exists(os.path.join(self._pdir(), "recon", "endpoints.json"))
+            hunters = "; ".join(f"{a} ({', '.join(registry.HUNTERS[a].bug_classes)})" for a in agents)
             for line in ("plan (nothing is sent in PLAN mode):",
                          "  1. session health check for attacker and victim; a dead login stops here",
                          "  2. " + ("recon: reuse recon/endpoints.json" if recon else
                                     "recon: crawl in-scope pages through the gateway"),
-                         f"  3. hunter (access control: IDOR, BOLA, BFLA), at most {b.max_model_calls} model calls,"
-                         f" {b.max_target_requests} target requests, ${b.max_cost_usd:.2f}",
+                         f"  3. hunters, one after another: {hunters}",
+                         f"     together at most {b.max_model_calls} model calls, {b.max_target_requests} target"
+                         f" requests, ${b.max_cost_usd:.2f} (scan mode {self.scan_mode or 'default'})",
                          "  4. code validator replays each candidate with controls, safe methods only",
                          "  5. cold triager reads each candidate on a different provider where one is set",
                          "  6. gates: only confirmed + triager 'report' reach review/; nothing is submitted",
+                         "  7. report.md and report.html in runs/<run>/ (coverage, agents, findings)",
                          f"  notes for the hunter: {len(self.notes)}",
                          "switch to HUNT with shift+tab, then /hunt"):
                 self.say("yellow" if line.startswith("plan") else "white", line)
@@ -411,7 +358,8 @@ class EvaApp(App):
             bus = EventBus(None, rt.ctx.redactor)
             bus.subscribe(lambda ev: self.call_from_thread(self._on_event, ev))
             try:
-                self.last_summary = run_hunt(rt.ctx, events=bus, control=self.control, notes=list(self.notes))
+                self.last_summary = run_hunt(rt.ctx, events=bus, control=self.control, notes=list(self.notes),
+                                             mode=self.scan_mode)
             finally:
                 rt.close()
             if self.last_summary.get("candidates"):
@@ -428,6 +376,89 @@ class EvaApp(App):
         out = format_event(ev)
         if out:
             self.say(*out)
+
+    def cmd_mode(self, args) -> None:
+        from ..agents import registry
+        if not args:
+            self.say("white", f"scan mode: {self.scan_mode or 'default'}; choices: "
+                     f"{', '.join(sorted(registry.MODES))}, default")
+            return
+        if self._busy():
+            return
+        m = args[0].lower()
+        if m == "default":
+            self.scan_mode = None
+        elif m in registry.MODES:
+            self.scan_mode = m
+        else:
+            self.say("red", f"unknown mode {clean(m)}; choices: {', '.join(sorted(registry.MODES))}, default")
+            return
+        self.say("green", f"scan mode: {self.scan_mode or 'default'} (scope.yaml stays the ceiling)")
+
+    def _last_run(self) -> str | None:
+        if self.last_summary:
+            return self.last_summary.get("run_id")
+        db = self._db()
+        if db is None:
+            return None
+        try:
+            r = db.one("SELECT id FROM runs ORDER BY started DESC LIMIT 1")
+        finally:
+            db.close()
+        return r["id"] if r else None
+
+    def cmd_agents(self, args) -> None:
+        from ..agents import registry
+        for name, spec in registry.HUNTERS.items():
+            self.say("white", f"{name}: {spec.title}; bug classes {', '.join(spec.bug_classes)}; "
+                     f"skills {', '.join(spec.skills)}")
+        for m, (names, share) in sorted(registry.MODES.items()):
+            self.say("dim", f"mode {m}: {', '.join(names)} at {int(share * 100)}% of the scope.yaml budget")
+        if not self._need_program():
+            return
+        run = self._last_run()
+        db = self._db()
+        if not run or db is None:
+            return
+        try:
+            rows = db.agents(run)
+        finally:
+            db.close()
+        self.say("bold", f"agents of {run}:")
+        for a in rows:
+            self.say("white", clean(f"  {a['id']} {a['name']} ({a['kind']}) {a['status']} turns {a['turns']}"
+                                    f"{' ' + a['stop'] if a['stop'] else ''}"))
+
+    def cmd_coverage(self, args) -> None:
+        if not self._need_program():
+            return
+        run = self._last_run()
+        db = self._db()
+        if not run or db is None:
+            self.say("dim", "no runs yet")
+            return
+        try:
+            rows = db.coverage(run)
+        finally:
+            db.close()
+        if not rows:
+            self.say("dim", f"no coverage recorded for {run}")
+        for c in rows:
+            self.say("green" if c["outcome"] == "reported" else "white",
+                     clean(f"{c['surface']}  {c['risk_area']}: {c['outcome']} ({c['agent']})"))
+
+    def cmd_report(self, args) -> None:
+        if not self._need_program():
+            return
+        run = self._last_run()
+        if not run:
+            self.say("dim", "no runs yet")
+            return
+        d = os.path.join(self._pdir(), "runs", run)
+        for name in ("report.md", "report.html"):
+            p = os.path.join(d, name)
+            self.say("white" if os.path.exists(p) else "dim", p if os.path.exists(p) else f"{name}: not written")
+        self.say("dim", f"in a browser: python -m eva view {self.program}")
 
     def cmd_pause(self, args) -> None:
         if self.running and self.control:
@@ -664,6 +695,7 @@ class EvaApp(App):
 
 
 def run_tui(root: str, program: str | None = None, *, target: str | None = None, gateway: str | None = None,
-            local_lab: bool = False) -> int:
-    EvaApp(root, program, target=target, gateway=gateway, local_lab=local_lab).run()
+            local_lab: bool = False, autostart: bool = False, scan_mode: str | None = None) -> int:
+    EvaApp(root, program, target=target, gateway=gateway, local_lab=local_lab, autostart=autostart,
+           scan_mode=scan_mode).run()
     return 0

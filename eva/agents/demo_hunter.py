@@ -1,14 +1,19 @@
-"""Scripted hunter for the offline Demo provider.
+"""Scripted hunters for the offline Demo provider, one script per agent.
 
-It is deliberately naive: it submits anything where the attacker gets the same
-200 response as the victim, so the validator's controls (public object,
-nonexistent id, shared object) have something to catch. It is not a model,
-and results produced with it say nothing about how a model would do.
+They are deliberately naive: the access-control script submits anything where
+the attacker gets the same 200 response as the victim, the exposure script
+submits any endpoint that answers without a login, and the reflection script
+submits any raw reflection whatever the content type. That gives the
+validator's controls (public object, nonexistent id, shared object, nothing
+private, not HTML) something to catch. They are not a model, and results
+produced with them say nothing about how a model would do.
 """
 
 from __future__ import annotations
 
 import json
+import re
+from urllib.parse import urlsplit
 
 from ..providers import demo
 
@@ -118,4 +123,95 @@ def _hunt(system, messages):
                       f"disproved {len(disproved)} hypotheses.")]
 
 
-demo.register("hunter", demo.scripted(_hunt))
+EXPOSURE_WORDS = re.compile(r"export|debug|config|status|contact|backup|dump", re.I)
+
+
+def _exposure(system, messages):
+    call = demo.tool_use
+    eps = _one((yield [call("read_recon", {"kind": "endpoints"})])).get("endpoints", [])
+    yield [call("read_recon", {"kind": "memory"})]
+    yield [call("load_skill", {"name": "info_disclosure"})]
+    submitted = 0
+    for e in eps:
+        t = e["endpoint"]
+        if "{" in t or not EXPOSURE_WORDS.search(t):
+            continue
+        hid = _one((yield [call("record_hypothesis", {
+            "endpoint": t, "bug_class": "info_disclosure",
+            "hypothesis": f"{t} hands out private data to someone who is not logged in",
+            "expected_signal": "200 without a login with emails, keys or passwords in the body",
+            "disproof": "401, 403 or 404 without a login, or only public data"})]))["hypothesis_id"]
+        r = _one((yield [call("http_request", {"hypothesis_id": hid, "method": "GET", "path": t,
+                                               "session": "none"})]))
+        if r.get("status") == 200 and (r.get("body") or "").strip() not in ("", "{}", "[]"):
+            a = _one((yield [call("http_request", {"hypothesis_id": hid, "method": "GET", "path": t,
+                                                   "session": "attacker"})]))
+            if a.get("evidence_id"):
+                yield [call("diff_identity", {"evidence_a": r["evidence_id"], "evidence_b": a["evidence_id"]})]
+            s = _one((yield [call("submit_candidate", {
+                "hypothesis_id": hid, "title": f"Information disclosure: {t} answers without a login",
+                "endpoint": t, "bug_class": "info_disclosure", "evidence_ids": [r["evidence_id"]],
+                "poc": {"method": "GET", "path": t, "session": "none"}, "severity": "medium",
+                "severity_reason": "anyone on the internet can read this response without an account"})]))
+            submitted += bool(s.get("candidate_id"))
+            yield [call("close_hypothesis", {"hypothesis_id": hid, "outcome": "supported"})]
+        else:
+            yield [call("close_hypothesis", {"hypothesis_id": hid, "outcome": "disproved",
+                                             "note": f"no login: {r.get('status')}"})]
+    return [demo.text(f"Demo exposure hunter done. Submitted {submitted} candidates.")]
+
+
+MARKER = "eva1234"
+
+
+def _reflection(system, messages):
+    call = demo.tool_use
+    forms = _one((yield [call("read_recon", {"kind": "forms"})])).get("forms", [])
+    yield [call("load_skill", {"name": "reflected_xss"})]
+    submitted, seen = 0, set()
+    for f in forms:
+        if f.get("method") != "GET":
+            continue
+        path = urlsplit(f.get("action") or "").path or "/"
+        for field in f.get("inputs") or []:
+            key = (path, field["name"])
+            if key in seen:
+                continue
+            seen.add(key)
+            hid = _one((yield [call("record_hypothesis", {
+                "endpoint": path, "bug_class": "reflected_xss",
+                "hypothesis": f"{path} writes the {field['name']} parameter into the page without escaping",
+                "expected_signal": "the marker comes back with a raw <b> tag",
+                "disproof": "the marker is escaped as &lt;b&gt; or not reflected"})]))["hypothesis_id"]
+            probe = f"{path}?{field['name']}={MARKER}%3Cb%3E"
+            r = _one((yield [call("http_request", {"hypothesis_id": hid, "method": "GET", "path": probe,
+                                                   "session": "none"})]))
+            if MARKER + "<b>" in (r.get("body") or ""):
+                s = _one((yield [call("submit_candidate", {
+                    "hypothesis_id": hid, "title": f"Reflected input: {field['name']} on {path} is not escaped",
+                    "endpoint": path, "bug_class": "reflected_xss", "evidence_ids": [r["evidence_id"]],
+                    "poc": {"method": "GET", "path": probe, "session": "none"}, "parameter": field["name"],
+                    "severity": "medium",
+                    "severity_reason": "a link can put markup into this page for whoever opens it"})]))
+                submitted += bool(s.get("candidate_id"))
+                yield [call("close_hypothesis", {"hypothesis_id": hid, "outcome": "supported"})]
+            else:
+                yield [call("close_hypothesis", {"hypothesis_id": hid, "outcome": "disproved",
+                                                 "note": "escaped or not reflected"})]
+    return [demo.text(f"Demo reflection hunter done. Submitted {submitted} candidates.")]
+
+
+SCRIPTS = {"access_control": _hunt, "exposure": _exposure, "reflection": _reflection}
+AGENT_LINE = re.compile(r"^Agent: ([a-z_]+)", re.M)
+
+
+def _dispatch(system, messages):
+    """Picks the script by the 'Agent: <name>' line the orchestrator puts in
+    the brief (code-written, never target content)."""
+    first = messages[0]["content"] if messages and isinstance(messages[0].get("content"), str) else ""
+    m = AGENT_LINE.search(first)
+    script = SCRIPTS.get(m.group(1) if m else "access_control", _hunt)
+    return (yield from script(system, messages))
+
+
+demo.register("hunter", demo.scripted(_dispatch))

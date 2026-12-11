@@ -43,6 +43,10 @@ _JSON_KV_SCALAR = re.compile(
     r'("(?:[^"\\]{0,64}?(?:' + _KEYWORDS + r')[^"\\]{0,64}?)"\s*:\s*)(-?\d[\d.eE+-]*)',
     re.IGNORECASE,
 )
+# Model usage counters are numbers, not credentials; their names only contain
+# the word "token". Exact names only, and only for numeric values.
+_USAGE_COUNTERS = re.compile(
+    r'^"(?:input|output|total|max|cache_creation_input|cache_read_input)_tokens"\s*:\s*$', re.IGNORECASE)
 # token=value in query strings and form bodies
 _FORM_KV = re.compile(
     r"((?:^|[?&;\s])[\w.\-\[\]]*?(?:" + _KEYWORDS + r")[\w.\-\[\]]*=)([^&;\s\"']+)",
@@ -106,7 +110,8 @@ class Redactor:
             out = pat.sub(MASK, out)
         out = _BEARER.sub(lambda m: m.group(1) + " " + MASK, out)
         out = _JSON_KV.sub(lambda m: m.group(1) + '"' + MASK + '"', out)
-        out = _JSON_KV_SCALAR.sub(lambda m: m.group(1) + '"' + MASK + '"', out)
+        out = _JSON_KV_SCALAR.sub(
+            lambda m: m.group(0) if _USAGE_COUNTERS.match(m.group(1)) else m.group(1) + '"' + MASK + '"', out)
         out = _FORM_KV.sub(lambda m: m.group(1) + MASK, out)
         return out
 
