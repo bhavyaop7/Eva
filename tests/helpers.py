@@ -6,8 +6,12 @@ import json
 import os
 import sys
 import tempfile
+import warnings
 
 import yaml
+
+# sqlite handles left to the garbage collector in tests are not a finding
+warnings.simplefilter("ignore", ResourceWarning)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -66,3 +70,38 @@ def read_all_bytes(folder: str) -> bytes:
             with open(os.path.join(base, f), "rb") as fh:
                 out += fh.read()
     return out
+
+
+def lab_program(lab, **over) -> tuple[str, dict]:
+    """A program folder for the seeded IDOR lab, with its lab tokens saved as the
+    attacker and victim sessions (what you would do after logging in)."""
+    from labs.idor_lab import ATTACKER_TOKEN, VICTIM_TOKEN
+    scope = base_scope(hosts=[f"127.0.0.1:{lab.port}"], paths={"allow": ["/*"], "deny": ["/internal/*"]},
+                       methods={"allowed": ["GET", "HEAD", "OPTIONS"]},
+                       session_health={"path": "/api/me", "expect_status": 200, "must_contain": "email"},
+                       budget={"max_model_calls": 80, "max_target_requests": 200, "max_cost_usd": 1.0,
+                               "calls_per_hypothesis": 8})
+    scope.update(over)
+    d = make_program(scope, sessions=False)
+    for label, tok in (("attacker", ATTACKER_TOKEN), ("victim", VICTIM_TOKEN)):
+        with open(os.path.join(d, "sessions", label + ".json"), "w", encoding="utf-8") as fh:
+            json.dump({"headers": {"Authorization": "Bearer " + tok}}, fh)
+    return d, scope
+
+
+def demo_router(redactor=None, ledger_dir=None):
+    from hackbot.providers.config import DEMO_ONLY, parse_providers
+    from hackbot.providers.router import Router
+    from hackbot.providers.spend import SpendLedger
+    ledger = SpendLedger(os.path.join(ledger_dir or tempfile.mkdtemp(), "spend.db"))
+    OPEN_LEDGERS.append(ledger)
+    return Router(parse_providers(DEMO_ONLY), {}, ledger, redactor)
+
+
+OPEN_LEDGERS = []
+
+
+def close_ledgers():
+    """Close every ledger demo_router opened (tests call this in tearDown)."""
+    while OPEN_LEDGERS:
+        OPEN_LEDGERS.pop().close()

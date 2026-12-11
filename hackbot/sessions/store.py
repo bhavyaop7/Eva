@@ -4,7 +4,9 @@ programs/<program>/sessions/<label>.json. Only the gateway reads them.
 Format:
     {"headers": {"Authorization": "Bearer ...", "Cookie": "sid=..."}}
 
-The harness never logs in and never writes these files.
+The harness never logs in. You write these files, by hand or with
+`python -m hackbot session <program> <label>`, which reads the values from
+you with hidden input and never prints them.
 """
 
 from __future__ import annotations

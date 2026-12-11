@@ -1,0 +1,40 @@
+# providers.yaml: copy to providers.yaml and edit. Keys go in .env, never here.
+# Every provider must speak the Anthropic Messages API shape.
+# Prices are USD per million tokens; copy them from each provider's price page.
+# daily_cap_usd is enforced in code per provider per UTC day.
+
+providers:
+  claude:
+    base_url: https://api.anthropic.com
+    key_env: ANTHROPIC_API_KEY
+    price_in_per_mtok: 4.00     # claude-opus-5-5 list price; check before use
+    price_out_per_mtok: 20.00
+    daily_cap_usd: 5
+  deepseek:
+    base_url: https://api.deepseek.com/anthropic
+    key_env: DEEPSEEK_API_KEY
+    price_in_per_mtok:          # fill in from DeepSeek's price page
+    price_out_per_mtok:
+    daily_cap_usd: 2
+  glm:
+    base_url: https://api.z.ai/api/anthropic
+    key_env: ZAI_API_KEY
+    price_in_per_mtok:          # fill in from Z.ai's price page
+    price_out_per_mtok:
+    daily_cap_usd: 2
+  demo:
+    kind: demo                  # offline, no key, scripted; for trying the harness
+
+# Each role lists providers in order. The next one is used ONLY on an outage
+# (HTTP 5xx or timeout). A refusal is never routed to another provider.
+roles:
+  planner:   [{provider: demo}]   # reserved: the orchestrator is code; no model plans today
+# Model names for DeepSeek and GLM below are examples: check each provider's
+# current model list and put the exact name here.
+  hunter:    [{provider: claude, model: claude-opus-5-5}, {provider: deepseek, model: deepseek-chat}]
+  validator: [{provider: demo}]   # the validator is code; this role is not called by a model today
+  triager:   [{provider: glm, model: glm-4.6}, {provider: claude, model: claude-opus-5-5}]
+
+# The cold triager reader uses the first provider in its list that differs
+# from the hunter's, where one is configured.
+triager_differs_from_hunter: true

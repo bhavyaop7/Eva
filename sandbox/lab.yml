@@ -1,0 +1,11 @@
+# Adds the seeded IDOR lab as a container on the sandbox's egress network, so
+# the whole Phase 7 eval runs the way a real hunt does: engine container ->
+# gateway container -> target. Used by scripts\eval.ps1 and
+# tests/test_phase7_sandbox.py. Local lab only.
+services:
+  lab:
+    image: hackbot:dev
+    entrypoint: ["python", "-m", "hackbot.eval.idor_lab", "--host", "0.0.0.0", "--port", "8000"]
+    networks: [egress]
+  gateway:
+    depends_on: [lab]

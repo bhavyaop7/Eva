@@ -1,4 +1,4 @@
-# setup.ps1 - create a virtual environment and install hackbot (PyYAML only in Phase 1).
+# setup.ps1 - create a virtual environment and install hackbot (PyYAML and Textual).
 # Run from the repo root:  powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot

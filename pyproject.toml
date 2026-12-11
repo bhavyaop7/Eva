@@ -3,9 +3,10 @@ name = "hackbot"
 version = "0.1.0"
 description = "Bug bounty harness: deterministic engine, scope gateway, evidence store"
 requires-python = ">=3.12"
-# Approved dependencies only. Textual arrives in Phase 2.
+# Approved dependencies only (you approved PyYAML and Textual).
 dependencies = [
     "PyYAML>=6.0,<7",
+    "textual>=0.80,<9",
 ]
 
 [project.scripts]

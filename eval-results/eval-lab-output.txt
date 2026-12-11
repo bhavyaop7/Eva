@@ -1,0 +1,57 @@
+{
+  "eval": "lab",
+  "target": "http://127.0.0.1:42741",
+  "program_dir": "/tmp/evfinal-lab/programs/eval-idor-lab",
+  "run_id": "run_20261211_094838_5109",
+  "status": "done",
+  "reason": "",
+  "providers": [
+    "demo"
+  ],
+  "seconds": 2.6,
+  "budget": {
+    "model_calls": 42,
+    "max_model_calls": 120,
+    "target_requests": 22,
+    "max_target_requests": 300,
+    "cost_usd": 0.0,
+    "max_cost_usd": 2.0
+  },
+  "true_positives": [
+    [
+      "/api/admin/users",
+      "bfla"
+    ],
+    [
+      "/api/orders/{id}",
+      "idor"
+    ]
+  ],
+  "false_positives": [],
+  "missed": [],
+  "promoted_not_in_ground_truth_unlabelled": [],
+  "candidates": 4,
+  "rejected_by_validator_or_triager": [
+    {
+      "endpoint": "/api/docs/{id}",
+      "bug_class": "idor",
+      "verdict": "public_object",
+      "reason": "the object is served without a login; it is public, not an IDOR"
+    },
+    {
+      "endpoint": "/api/profile/{id}",
+      "bug_class": "idor",
+      "verdict": "public_object",
+      "reason": "the object is served without a login; it is public, not an IDOR"
+    }
+  ],
+  "steps": {
+    "analysis": 49,
+    "paperwork": 22,
+    "target": 51
+  },
+  "total_steps": 122,
+  "input_tokens": 241561,
+  "output_tokens": 2605,
+  "cost_usd": 0
+}

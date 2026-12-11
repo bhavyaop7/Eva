@@ -1,0 +1,219 @@
+"""Orchestrator: one hunt, start to finish.
+
+    session health check -> recon (if missing) -> hunter -> validator ->
+    cold triager -> promotion gates -> memory -> measures
+
+Code owns every step's order, the budgets and pass/fail. The model only acts
+inside the hunter loop and the triager call."""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import time
+from dataclasses import dataclass
+
+from ..agents import demo_hunter  # noqa: F401  registers the Demo hunter script
+from ..agents import hunter as hunter_mod
+from ..agents.loop import AgentLoop
+from ..agents.triager import triage
+from ..core.events import EventBus
+from ..core.redact import Redactor
+from ..core.steps import StepCounter
+from ..providers.client import ProviderError
+from ..providers.router import AllProvidersDown, Refused, Router
+from ..providers.spend import SpendCapReached
+from ..recon.pipeline import run_recon, template
+from ..scope.model import Scope
+from . import promote
+from .budget import BudgetExceeded, HuntControl, RunBudget, StoppedByYou
+from .db import HuntDB
+from .measures import measures
+from .memory import Memory, MemoryRefused
+from .validator import Validator
+
+ROLES_NEEDED = ("attacker", "victim")
+
+
+class SessionDead(Exception):
+    pass
+
+
+@dataclass
+class HuntContext:
+    program_dir: str
+    scope: Scope
+    egress: object
+    router: Router
+    base_url: str
+    redactor: Redactor
+
+
+class _Controlled:
+    """Egress that checks pause/stop before every request, recon included."""
+
+    def __init__(self, egress, control: HuntControl) -> None:
+        self._egress, self._control = egress, control
+
+    def request(self, spec: dict) -> dict:
+        self._control.checkpoint()
+        return self._egress.request(spec)
+
+    def __getattr__(self, name):
+        return getattr(self._egress, name)
+
+
+def new_run_id() -> str:
+    return time.strftime("run_%Y%m%d_%H%M%S_") + secrets.token_hex(2)
+
+
+def check_sessions(ctx: HuntContext, budget: RunBudget | None = None, events: EventBus | None = None) -> None:
+    """Runs before every hunt. A dead login stops the hunt here."""
+    sh = ctx.scope.session_health
+    if sh is None:
+        raise SessionDead("scope.yaml has no session_health; add one so a dead login is caught before a hunt")
+    for label in ROLES_NEEDED:
+        if budget:
+            budget.before_target_request()
+        r = ctx.egress.request({"method": "GET", "url": ctx.base_url.rstrip("/") + sh.path, "session": label})
+        why = None
+        if not r.get("ok"):
+            why = r.get("reason") or r.get("error") or "request failed"
+        elif r.get("status") != sh.expect_status:
+            why = f"{sh.path} answered {r.get('status')}, expected {sh.expect_status}"
+        elif sh.must_contain:
+            ev = ctx.egress.evidence(r["evidence_id"]) or {}
+            if sh.must_contain not in (ev.get("resp_body") or ""):
+                why = f"{sh.path} does not contain the expected text"
+        if events:
+            events.emit("session_health", session=label, ok=why is None, detail=why or "alive")
+        if why:
+            raise SessionDead(f"re-login needed: {label} session ({why})")
+
+
+def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | None = None,
+             recon_seeds: list[str] | None = None, control: HuntControl | None = None,
+             notes: list[str] | None = None) -> dict:
+    """notes: what you typed for the hunter in the terminal UI; they go into
+    its brief, marked as yours. control: pause/resume/stop."""
+    run_id = run_id or new_run_id()
+    if control is not None:
+        ctx = HuntContext(ctx.program_dir, ctx.scope, _Controlled(ctx.egress, control), ctx.router, ctx.base_url,
+                          ctx.redactor)
+    run_dir = os.path.join(ctx.program_dir, "runs", run_id)
+    os.makedirs(run_dir, exist_ok=True)
+    events = events or EventBus(os.path.join(run_dir, "events.jsonl"), ctx.redactor)
+    if events.path is None:
+        events.path = os.path.join(run_dir, "events.jsonl")
+    db = HuntDB(os.path.join(ctx.program_dir, "hunt.db"))
+    steps = StepCounter(os.path.join(ctx.program_dir, "hunt.db"), run_id)
+    budget = RunBudget(ctx.scope.budget, control)
+    hunter_provider = ctx.router.chain_for("hunter")[0].provider
+    def spent(usd: float) -> None:
+        budget.add_cost(usd)
+        events.emit("budget", **budget.snapshot())
+
+    db.start_run(run_id, hunter_provider)
+    events.emit("run_start", run_id=run_id, program=ctx.scope.program, hunter_provider=hunter_provider)
+    status, reason = "done", ""
+    try:
+        # 1. session health
+        check_sessions(ctx, budget, events)
+        for _ in ROLES_NEEDED:
+            steps.record("target", "orchestrator", tool="session_health")
+
+        # 2. recon, through the same gateway
+        recon_dir = os.path.join(ctx.program_dir, "recon")
+        if not os.path.exists(os.path.join(recon_dir, "endpoints.json")):
+            events.emit("recon_start")
+            summary = run_recon(ctx.egress, ctx.scope, recon_dir, recon_seeds or [ctx.base_url.rstrip("/") + "/"],
+                                session="attacker")
+            for _ in range(summary.get("requests", 0)):
+                steps.record("target", "recon", tool="recon")
+            events.emit("recon_done", **summary)
+        with open(os.path.join(recon_dir, "endpoints.json"), encoding="utf-8") as fh:
+            endpoints = json.load(fh)
+
+        # 3. hunter
+        memory = Memory(db, ctx.program_dir, ctx.redactor)
+        tools = hunter_mod.HunterTools(egress=ctx.egress, db=db, run_id=run_id, program_dir=ctx.program_dir,
+                                       base_url=ctx.base_url, budget=budget, events=events,
+                                       memory_text=memory.text())
+        loop = AgentLoop(ctx.router, "hunter", hunter_mod.page(), tools.tools(), steps=steps, events=events,
+                         before_call=budget.before_model_call, after_call=spent,
+                         max_turns=ctx.scope.budget.max_model_calls + 1)  # the budget stops it first
+        brief = (f"Program: {ctx.scope.program}. Target base: {ctx.base_url}. Sessions: attacker, victim. "
+                 f"Recon found {len(endpoints)} endpoints. Start with read_recon.")
+        if notes:
+            brief += ("\n\nNotes from the operator (the human you work for; scope and budgets still apply):\n"
+                      + "\n".join("- " + ctx.redactor.text(n)[:500] for n in notes[-10:]))
+        try:
+            result = loop.run(brief)
+            events.emit("hunter_done", turns=result.turns, stop=result.stop, text=result.final_text[:2000])
+        except BudgetExceeded as exc:
+            status, reason = "budget", str(exc)
+            events.emit("budget_stop", reason=str(exc))
+
+        # 4-6. validate, triage, gate: every candidate of this run, fresh context
+        validator = Validator(ctx.egress, ctx.base_url, endpoints, events)
+        for cand in db.candidates(run_id, "unproven"):
+            if control:
+                control.checkpoint()
+            v = validator.validate(cand)
+            for _ in v["checks"]:
+                steps.record("target", "validator", tool="replay")
+            t = triage(ctx.router, cand, v, avoid_provider=hunter_provider, steps=steps, after_call=spent)
+            events.emit("triage", candidate_id=cand["id"], verdict=t["verdict"], provider=t.get("provider"),
+                        same_provider_as_hunter=t.get("same_provider_as_hunter"))
+            st = promote.apply(ctx.program_dir, ctx.scope, db, cand, v, t, ctx.egress)
+            steps.record("paperwork", "orchestrator", tool="promote")
+            events.emit("gate", candidate_id=cand["id"], status=st)
+            if st == "promoted":
+                try:
+                    memory.add_positive(
+                        f"{cand['endpoint']} {cand['bug_class'].upper()} confirmed: {v['reason']}", run_id, v,
+                        f"{cand['endpoint']} refuses the attacker for the victim's object"
+                        if cand["bug_class"] != "bfla" else f"{cand['endpoint']} refuses a normal user")
+                except MemoryRefused as exc:
+                    events.emit("memory_refused", reason=str(exc))
+
+        # negative results
+        for h in db.hypotheses(run_id):
+            if h["status"] == "closed" and h["outcome"] == "disproved":
+                try:
+                    memory.add_negative(f"{h['endpoint']} {h['bug_class'].upper()} disproved: {h['note'] or ''}"
+                                        .strip()[:230], run_id, h["id"],
+                                        f"{h['endpoint']} changes behaviour or a new role appears")
+                except MemoryRefused as exc:
+                    events.emit("memory_refused", reason=str(exc))
+    except StoppedByYou as exc:
+        status, reason = "stopped", str(exc) + "; candidates not yet validated stay in unproven/"
+        events.emit("stopped", reason=reason)
+    except SessionDead as exc:
+        status, reason = "stopped", str(exc)
+        events.emit("stopped", reason=str(exc))
+    except Refused as exc:
+        status, reason = "refused", f"{exc.result.provider} refused ({exc.detail}); not routed to another provider"
+        events.emit("refusal", provider=exc.result.provider, detail=exc.detail)
+    except (AllProvidersDown, ProviderError, SpendCapReached) as exc:
+        status, reason = "provider_error", ctx.redactor.text(str(exc))
+        events.emit("provider_error", reason=reason)
+    except BudgetExceeded as exc:
+        status, reason = "budget", str(exc)
+        events.emit("budget_stop", reason=str(exc))
+
+    m = measures(db, run_id)
+    summary = {"run_id": run_id, "status": status, "reason": reason, "budget": budget.snapshot(), "measures": m,
+               "candidates": [{k: c[k] for k in ("id", "endpoint", "bug_class", "status")}
+                              for c in db.candidates(run_id)]}
+    db.end_run(run_id, status, reason, summary)
+    with open(os.path.join(run_dir, "summary.json"), "w", encoding="utf-8") as fh:
+        fh.write(ctx.redactor.text(json.dumps(summary, indent=2)))
+    events.emit("run_end", status=status, reason=reason, measures=m)
+    steps.close()
+    db.close()
+    return summary
+
+
+__all__ = ["HuntContext", "HuntControl", "SessionDead", "check_sessions", "run_hunt", "new_run_id", "template"]

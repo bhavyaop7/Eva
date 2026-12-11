@@ -1,0 +1,203 @@
+"""The access-control hunter's tools. Each tool checks its input in code; the
+model can only choose what to look at."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+
+from ..core.events import EventBus
+from ..hunt.budget import BudgetExceeded, RunBudget
+from ..hunt.db import HuntDB
+from ..recon.pipeline import template
+from .loop import Tool
+
+PAGE = os.path.join(os.path.dirname(__file__), "pages", "hunter_access_control.md")
+BUG_CLASSES = ["idor", "bola", "bfla"]
+SAFE = {"GET", "HEAD", "OPTIONS"}
+BODY_CHARS = 3000
+RECON_KINDS = ["endpoints", "forms", "js_files", "out_of_scope", "summary", "accounts", "memory"]
+
+
+def page() -> str:
+    with open(PAGE, encoding="utf-8") as fh:
+        return fh.read()
+
+
+class HunterTools:
+    def __init__(self, *, egress, db: HuntDB, run_id: str, program_dir: str, base_url: str,
+                 budget: RunBudget, events: EventBus | None = None, memory_text: str = "") -> None:
+        self.egress = egress
+        self.db = db
+        self.run_id = run_id
+        self.program_dir = program_dir
+        self.base_url = base_url.rstrip("/")
+        self.budget = budget
+        self.events = events
+        self.memory_text = memory_text
+        self.cap = budget.limits.calls_per_hypothesis
+
+    # ---- tools -----------------------------------------------------------
+    def read_recon(self, inp: dict) -> dict:
+        kind = inp["kind"]
+        if kind == "memory":
+            return {"memory": self.memory_text or "(no memory for this program yet)"}
+        if kind == "accounts":
+            path = os.path.join(self.program_dir, "accounts.yaml")
+            if not os.path.exists(path):
+                return {"accounts": {}, "note": "no accounts.yaml; find victim objects by listing as victim"}
+            import yaml
+            with open(path, encoding="utf-8") as fh:
+                return {"accounts": yaml.safe_load(fh) or {}}
+        path = os.path.join(self.program_dir, "recon", f"{kind}.json")
+        if not os.path.exists(path):
+            return {"error": f"no recon {kind}; recon has not run"}
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if kind == "endpoints":
+            data = [{k: e.get(k) for k in ("endpoint", "methods", "examples", "status_seen", "has_object_id",
+                                           "collection")} for e in data]
+        return {kind: data}
+
+    def search_evidence(self, inp: dict) -> dict:
+        rows = self.egress.evidence_search(inp["text"]) if hasattr(self.egress, "evidence_search") else []
+        return {"results": rows[:20]}
+
+    def record_hypothesis(self, inp: dict) -> dict:
+        for k in ("hypothesis", "expected_signal", "disproof"):
+            if len(inp[k].strip()) < 10:
+                return {"refused": True, "error": f"{k} is too short to be checked later"}
+        hid = self.db.add_hypothesis(self.run_id, template(inp["endpoint"]), inp["bug_class"], inp["hypothesis"],
+                                     inp["expected_signal"], inp["disproof"])
+        return {"hypothesis_id": hid, "call_budget": self.cap}
+
+    def http_request(self, inp: dict) -> dict:
+        hyp = self.db.hypothesis(inp["hypothesis_id"])
+        if hyp is None or hyp["run_id"] != self.run_id:
+            return {"refused": True, "error": "unknown hypothesis_id; record a hypothesis first"}
+        if hyp["status"] != "open":
+            return {"refused": True, "error": f"{hyp['id']} is closed"}
+        method = inp["method"].upper()
+        if method not in SAFE:
+            return {"refused": True, "error": f"{method} needs the human's approval; the hunter cannot send it"}
+        path = inp["path"]
+        if not path.startswith("/") or path.startswith("//") or re.search(r"[\s\r\n]", path):
+            return {"refused": True, "error": "path must be a plain path starting with a single /"}
+        if hyp["calls"] >= self.cap:
+            return {"refused": True, "error": f"{hyp['id']} has used its {self.cap} calls; close it"}
+        try:
+            self.budget.before_target_request()
+        except BudgetExceeded as exc:
+            return {"refused": True, "error": str(exc)}
+        calls = self.db.bump_calls(hyp["id"])
+        session = inp.get("session", "attacker")
+        spec = {"method": method, "url": self.base_url + path,
+                "session": None if session == "none" else session,
+                "headers": inp.get("headers") or {}}
+        r = self.egress.request(spec)
+        out = {k: r.get(k) for k in ("ok", "evidence_id", "status", "redirect", "body_note", "refused", "reason",
+                                     "error") if r.get(k) is not None}
+        if r.get("ok"):
+            body = r.get("body") or ""
+            out["body"] = body[:BODY_CHARS]
+            out["body_truncated"] = bool(r.get("body_truncated")) or len(body) > BODY_CHARS
+            out["content_type"] = next((v for k, v in r.get("headers", []) if k.lower() == "content-type"), "")
+        out["calls_used"] = f"{calls} of {self.cap}"
+        if calls >= 0.8 * self.cap:
+            out["warning"] = f"{hyp['id']} has used {calls} of {self.cap} calls; conclude it soon"
+        return out
+
+    def close_hypothesis(self, inp: dict) -> dict:
+        hyp = self.db.hypothesis(inp["hypothesis_id"])
+        if hyp is None or hyp["run_id"] != self.run_id:
+            return {"refused": True, "error": "unknown hypothesis_id"}
+        self.db.close_hypothesis(hyp["id"], inp["outcome"], inp.get("note", ""))
+        return {"hypothesis_id": hyp["id"], "closed": inp["outcome"]}
+
+    def submit_candidate(self, inp: dict) -> dict:
+        problems = []
+        hyp = self.db.hypothesis(inp["hypothesis_id"])
+        if hyp is None or hyp["run_id"] != self.run_id:
+            problems.append("unknown hypothesis_id")
+        ids = inp.get("evidence_ids") or []
+        if not ids:
+            problems.append("no evidence ids")
+        missing = [e for e in ids if not self.egress.evidence(e)]
+        if missing:
+            problems.append(f"evidence ids that do not exist: {missing}")
+        poc = inp.get("poc") or {}
+        if not isinstance(poc.get("path"), str) or not poc.get("path", "").startswith("/") \
+                or str(poc.get("method", "")).upper() not in SAFE or poc.get("session") not in ("attacker", "none"):
+            problems.append("poc needs method (GET/HEAD/OPTIONS), path starting with / and session attacker")
+        if len(inp.get("severity_reason", "").strip()) < 20:
+            problems.append("severity_reason is missing or too short")
+        endpoint = template(inp["endpoint"])
+        if problems:
+            reason = "; ".join(problems)
+            self.db.refuse_submission(self.run_id, reason)
+            return {"refused": True, "error": "candidate refused: " + reason}
+        dup = self.db.find_duplicate(endpoint, inp["bug_class"])
+        if dup:
+            self.db.refuse_submission(self.run_id, "duplicate", dup["id"])
+            return {"refused": True, "error": f"duplicate of {dup['id']} ({endpoint}, {inp['bug_class']})",
+                    "duplicate_of": dup["id"]}
+        cand = {"hypothesis_id": hyp["id"], "endpoint": endpoint, "bug_class": inp["bug_class"],
+                "title": inp["title"], "evidence_ids": ids,
+                "poc": {"method": poc["method"].upper(), "path": poc["path"], "session": poc["session"]},
+                "severity": inp["severity"], "severity_reason": inp["severity_reason"]}
+        cid = self.db.add_candidate(self.run_id, cand)
+        folder = os.path.join(self.program_dir, "unproven")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, cid + ".json"), "w", encoding="utf-8") as fh:
+            json.dump({"id": cid, "run_id": self.run_id, "status": "unproven", **cand}, fh, indent=2)
+        if self.events:
+            self.events.emit("candidate", candidate_id=cid, endpoint=endpoint, bug_class=inp["bug_class"])
+        return {"candidate_id": cid, "status": "unproven; the validator replays it next"}
+
+    # ---- schemas -----------------------------------------------------------
+    def tools(self) -> list[Tool]:
+        s = {"type": "string"}
+        return [
+            Tool("read_recon", "Read the recon output, the account notes (accounts) or program memory.",
+                 {"type": "object", "properties": {"kind": {"type": "string", "enum": RECON_KINDS}},
+                  "required": ["kind"], "additionalProperties": False}, self.read_recon, "analysis"),
+            Tool("search_evidence", "Search saved requests and responses by text (redacted).",
+                 {"type": "object", "properties": {"text": {"type": "string", "maxLength": 200}},
+                  "required": ["text"], "additionalProperties": False}, self.search_evidence, "analysis"),
+            Tool("record_hypothesis", "Record a hypothesis before testing it.",
+                 {"type": "object", "properties": {
+                     "endpoint": s, "bug_class": {"type": "string", "enum": BUG_CLASSES},
+                     "hypothesis": {"type": "string", "maxLength": 1000},
+                     "expected_signal": {"type": "string", "maxLength": 1000},
+                     "disproof": {"type": "string", "maxLength": 1000}},
+                  "required": ["endpoint", "bug_class", "hypothesis", "expected_signal", "disproof"],
+                  "additionalProperties": False}, self.record_hypothesis, "paperwork"),
+            Tool("http_request", "Send one request to the target through the scope gateway, as a named session.",
+                 {"type": "object", "properties": {
+                     "hypothesis_id": s, "method": {"type": "string", "enum": ["GET", "HEAD", "OPTIONS", "POST",
+                                                                               "PUT", "PATCH", "DELETE"]},
+                     "path": {"type": "string", "maxLength": 2000},
+                     "session": {"type": "string", "enum": ["attacker", "victim", "none"]},
+                     "headers": {"type": "object"}},
+                  "required": ["hypothesis_id", "method", "path", "session"], "additionalProperties": False},
+                 self.http_request, "target"),
+            Tool("close_hypothesis", "Close a hypothesis with its outcome. Record disproved ones too.",
+                 {"type": "object", "properties": {
+                     "hypothesis_id": s, "outcome": {"type": "string", "enum": ["supported", "disproved",
+                                                                                "inconclusive"]},
+                     "note": {"type": "string", "maxLength": 500}},
+                  "required": ["hypothesis_id", "outcome"], "additionalProperties": False},
+                 self.close_hypothesis, "paperwork"),
+            Tool("submit_candidate", "Submit a candidate finding for validation. It is not reported anywhere.",
+                 {"type": "object", "properties": {
+                     "hypothesis_id": s, "title": {"type": "string", "maxLength": 200}, "endpoint": s,
+                     "bug_class": {"type": "string", "enum": BUG_CLASSES},
+                     "evidence_ids": {"type": "array", "items": {"type": "string"}},
+                     "poc": {"type": "object"},
+                     "severity": {"type": "string", "enum": ["critical", "high", "medium", "low"]},
+                     "severity_reason": {"type": "string", "maxLength": 1000}},
+                  "required": ["hypothesis_id", "title", "endpoint", "bug_class", "evidence_ids", "poc", "severity",
+                               "severity_reason"], "additionalProperties": False},
+                 self.submit_candidate, "paperwork"),
+        ]

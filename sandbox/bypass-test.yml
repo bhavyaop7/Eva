@@ -14,4 +14,7 @@ services:
     networks: [egress]
   engine:
     entrypoint: ["python", "/tests/sandbox_probe.py"]
+    command: []
+    tty: false
+    stdin_open: false
     volumes: ["../tests:/tests:ro"]

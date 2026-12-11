@@ -57,6 +57,20 @@ third_party: []
   #   policy: deny
 
 on_violation: halt
+
+# A page only a logged-in user sees. Checked for every session before each
+# hunt; a failure stops the hunt with "re-login needed".
+# session_health:
+#   path: /api/me
+#   expect_status: 200
+#   must_contain: "email"
+
+# Per-run limits, enforced in code.
+budget:
+  max_model_calls: 60
+  max_target_requests: 200
+  max_cost_usd: 2.0
+  calls_per_hypothesis: 12
 """
 
 GITIGNORE = """\
@@ -71,8 +85,29 @@ programs/*/recon/
 programs/*/unproven/
 programs/*/findings/
 programs/*/review/
+programs/*/hunt.db
+programs/*/hunt.db-*
+programs/*/memory.md
+programs/*/.gateway/
+programs/*/export/
+programs/*/accounts.yaml
+programs/*/eval.json
+programs/*/spend.db
+programs/*/events.jsonl
+spend.db
+providers.yaml
 __pycache__/
 *.pyc
+"""
+
+
+ACCOUNTS_TEMPLATE = """\
+# accounts.yaml: notes about YOUR two test accounts, for the hunter.
+# No tokens here (those go in sessions/). Object ids the victim account owns
+# let the hunter test access control without guessing ids.
+# victim:
+#   objects:
+#     "/api/orders/{id}": [1234]
 """
 
 
@@ -87,6 +122,10 @@ def init_program(root: str, name: str) -> str:
     if not os.path.exists(scope):
         with open(scope, "w", encoding="utf-8") as fh:
             fh.write(SCOPE_TEMPLATE.format(name=name))
+    acc = os.path.join(path, "accounts.yaml")
+    if not os.path.exists(acc):
+        with open(acc, "w", encoding="utf-8") as fh:
+            fh.write(ACCOUNTS_TEMPLATE)
     mem = os.path.join(path, "memory.md")
     if not os.path.exists(mem):
         with open(mem, "w", encoding="utf-8") as fh:

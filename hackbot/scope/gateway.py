@@ -8,7 +8,9 @@ response as evidence, and returns a trimmed, redacted response with its
 evidence ID.
 
 It is not an open proxy: CONNECT and absolute-form proxy requests are refused.
-(The provider tunnel for model APIs arrives in Phase 2.)
+The provider tunnel (POST /v1/provider/<name>/v1/messages) forwards model calls
+to providers named in providers.yaml, injects the key and keeps its own spend
+ledger (gateway-spend.db) as a backstop to the engine's cap check.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from ..evidence.store import EvidenceStore
 from ..sessions.store import SessionError, SessionStore
 from .gate import ALLOW, decide, resolve_checked
 from .model import Scope
+from . import tunnel
 from .ratelimit import RateLimiter
 
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
@@ -66,10 +69,16 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 
 class Gateway:
     def __init__(self, scope: Scope, program_dir: str, redactor: Redactor | None = None,
-                 clock=time.monotonic, sleep=time.sleep) -> None:
+                 clock=time.monotonic, sleep=time.sleep, providers=None, providers_raw: dict | None = None,
+                 keys: dict[str, str] | None = None) -> None:
         self.scope = scope
+        self.providers = providers  # ProvidersConfig for the provider tunnel, or None
+        self.providers_raw = providers_raw  # the same, as plain data for the engine (no secrets in it)
+        self.keys = keys or {}  # provider keys from .env; injected by the tunnel, never sent to the engine
         self.program_dir = program_dir
         self.redactor = redactor or Redactor()
+        for v in (keys or {}).values():
+            self.redactor.add_secret(v)
         self.sessions = SessionStore(os.path.join(program_dir, "sessions"), self.redactor)
         self.evidence = EvidenceStore(os.path.join(program_dir, "evidence.db"), scope.program, self.redactor)
         self.log = get_logger(f"gateway.{scope.program}", self.redactor,
@@ -77,6 +86,12 @@ class Gateway:
         self.limiter = RateLimiter(scope.rps_for, clock=clock, sleep=sleep)
         self.halted: str | None = None
         self._lock = threading.Lock()
+        self.spend = None
+        if providers is not None:
+            from ..providers.spend import SpendLedger
+            private = os.path.join(program_dir, ".gateway")  # masked in the engine container
+            os.makedirs(private, exist_ok=True)
+            self.spend = SpendLedger(os.path.join(private, "gateway-spend.db"))
 
     # ---- the one way out -------------------------------------------------
     def request(self, spec: dict) -> dict:
@@ -208,6 +223,8 @@ class Gateway:
 
     def close(self) -> None:
         self.evidence.close()
+        if self.spend is not None:
+            self.spend.close()
         for h in list(self.log.handlers):
             h.close()
             self.log.removeHandler(h)
@@ -238,7 +255,7 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> Threadin
             return True
 
         def do_CONNECT(self):
-            gw.evidence.log_refusal("CONNECT", self.path, "deny", "CONNECT refused (provider tunnel is Phase 2)")
+            gw.evidence.log_refusal("CONNECT", self.path, "deny", "CONNECT refused; providers go through /v1/provider/<name>/")
             self._json(403, {"ok": False, "refused": "deny", "reason": "CONNECT is not allowed"})
 
         def do_GET(self):
@@ -246,6 +263,12 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> Threadin
                 return
             if self.path == "/v1/health":
                 return self._json(200, {"ok": True, "program": gw.scope.program, "halted": gw.halted})
+            if self.path == "/v1/providers":
+                return self._json(200, {"providers": gw.providers_raw})
+            if self.path.startswith("/v1/evidence?search="):
+                from urllib.parse import unquote
+                q = unquote(self.path.split("=", 1)[1])[:200]
+                return self._json(200, {"results": gw.evidence.search(q)})
             if self.path.startswith("/v1/evidence/"):
                 rec = gw.evidence.get(self.path.rsplit("/", 1)[1])
                 return self._json(200 if rec else 404, rec or {"ok": False, "reason": "no such evidence"})
@@ -253,6 +276,20 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> Threadin
 
         def do_POST(self):
             if self._not_a_proxy():
+                return
+            if self.path.startswith("/v1/provider/"):
+                rest = self.path[len("/v1/provider/"):]
+                name, _, sub = rest.partition("/")
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if 0 < length <= tunnel.MAX_BODY else b""
+                status, data, note = tunnel.forward(gw.providers, name, "/" + sub, self.headers, body, gw.keys,
+                                                     gw.spend)
+                gw.log.info("provider tunnel %s: %s", name, note)
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
                 return
             if self.path != "/v1/request":
                 return self._json(404, {"ok": False, "reason": "not found"})

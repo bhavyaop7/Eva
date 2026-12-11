@@ -1,16 +1,20 @@
 # hackbot sandbox
 #
 #   engine   -> network "internal" only. No route to the internet, no DNS for
-#               outside names. Gets no sessions/ and no evidence.db.
+#               outside names. Runs the agents (hunter, validator, triager).
+#               Sees the program folder, but sessions/ and .gateway/ are
+#               replaced by empty in-memory folders, so it never sees a token.
+#               Holds no provider key: model calls go through the gateway.
 #   gateway  -> networks "internal" and "egress". The only container that can
-#               reach a target. Holds sessions/ and evidence.db for one program.
+#               reach a target or a model provider. Holds sessions/, the
+#               evidence store, providers.yaml and the keys from .env.
 #
-# Usage (from the repo root):
-#   $env:HACKBOT_PROGRAM = "juice-shop"      (PowerShell)
+# Usage (from the repo root, PowerShell):
+#   $env:HACKBOT_PROGRAM = "juice-shop"
 #   docker compose -f sandbox/docker-compose.yml up -d gateway
-#
-# Phase 1: the engine service only proves the network layout. The agent engine
-# itself arrives in Phase 2, with the provider tunnel for model APIs.
+#   docker compose -f sandbox/docker-compose.yml run --rm engine hunt juice-shop
+#   docker compose -f sandbox/docker-compose.yml run --rm engine tui juice-shop
+# scripts\hunt.ps1 does the same.
 
 name: hackbot
 
@@ -20,19 +24,29 @@ services:
       context: ..
       dockerfile: sandbox/Dockerfile
     image: hackbot:dev
-    command: ["gateway", "${HACKBOT_PROGRAM:?set HACKBOT_PROGRAM}", "--host", "0.0.0.0", "--port", "8080"]
+    command: ["gateway", "${HACKBOT_PROGRAM:?set HACKBOT_PROGRAM}", "--host", "0.0.0.0", "--port", "8080",
+              "--config", "/config"]
     volumes:
       - "${HACKBOT_PROGRAMS_DIR:-../programs}/${HACKBOT_PROGRAM}:/data/programs/${HACKBOT_PROGRAM}"
+      # providers.yaml and .env (keys) are read here and nowhere else
+      - "${HACKBOT_CONFIG_DIR:-..}:/config:ro"
     networks: [internal, egress]
 
   engine:
     image: hackbot:dev
     depends_on: [gateway]
-    entrypoint: ["python", "-c", "print('engine placeholder: the agent engine arrives in Phase 2')"]
+    command: ["hunt", "${HACKBOT_PROGRAM:?set HACKBOT_PROGRAM}"]
     environment:
       HACKBOT_GATEWAY: "http://gateway:8080"
+    volumes:
+      - "${HACKBOT_PROGRAMS_DIR:-../programs}/${HACKBOT_PROGRAM}:/data/programs/${HACKBOT_PROGRAM}"
+    tmpfs:
+      - "/tmp"
+      - "/data/programs/${HACKBOT_PROGRAM}/sessions"
+      - "/data/programs/${HACKBOT_PROGRAM}/.gateway"
     read_only: true
-    tmpfs: ["/tmp"]
+    stdin_open: true
+    tty: true
     networks: [internal]
 
 networks:

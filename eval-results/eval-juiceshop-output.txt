@@ -1,0 +1,40 @@
+{
+  "eval": "juiceshop",
+  "target": "http://127.0.0.1:3000",
+  "program_dir": "/tmp/evfinal-js/programs/eval-juice-shop",
+  "run_id": "run_20261211_094841_0bf6",
+  "status": "done",
+  "reason": "",
+  "providers": [
+    "demo"
+  ],
+  "seconds": 4.3,
+  "budget": {
+    "model_calls": 32,
+    "max_model_calls": 120,
+    "target_requests": 15,
+    "max_target_requests": 300,
+    "cost_usd": 0.0,
+    "max_cost_usd": 2.0
+  },
+  "true_positives": [
+    [
+      "/rest/basket/{id}",
+      "idor"
+    ]
+  ],
+  "false_positives": [],
+  "missed": [],
+  "promoted_not_in_ground_truth_unlabelled": [],
+  "candidates": 1,
+  "rejected_by_validator_or_triager": [],
+  "steps": {
+    "analysis": 36,
+    "paperwork": 16,
+    "target": 43
+  },
+  "total_steps": 95,
+  "input_tokens": 318357,
+  "output_tokens": 1890,
+  "cost_usd": 0
+}

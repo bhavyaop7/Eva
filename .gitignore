@@ -11,3 +11,14 @@ programs/*/findings/
 programs/*/review/
 __pycache__/
 *.pyc
+programs/*/hunt.db
+programs/*/hunt.db-*
+programs/*/memory.md
+programs/*/.gateway/
+programs/*/export/
+programs/*/accounts.yaml
+programs/*/eval.json
+programs/*/spend.db
+programs/*/events.jsonl
+spend.db
+providers.yaml

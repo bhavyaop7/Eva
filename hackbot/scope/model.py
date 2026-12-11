@@ -36,6 +36,8 @@ _TOP_KEYS = {
     "third_party",
     "on_violation",
     "notes",
+    "session_health",
+    "budget",
 }
 
 
@@ -112,6 +114,24 @@ class ThirdPartyRule:
 
 
 @dataclass
+class SessionHealth:
+    """A page that only a logged-in user sees, checked for every session
+    before a hunt. A dead login stops the hunt with "re-login needed"."""
+    path: str
+    expect_status: int = 200
+    must_contain: str = ""
+
+
+@dataclass
+class Budget:
+    """Per-run limits, enforced in code."""
+    max_model_calls: int = 60
+    max_target_requests: int = 200
+    max_cost_usd: float = 2.0
+    calls_per_hypothesis: int = 12
+
+
+@dataclass
 class Scope:
     program: str
     report_channel: str
@@ -128,6 +148,8 @@ class Scope:
     third_party: list[ThirdPartyRule]
     on_violation: str  # "halt" or "log"
     notes: str = ""
+    session_health: "SessionHealth | None" = None
+    budget: "Budget" = None  # type: ignore[assignment]
 
     def rps_for(self, hostport: str) -> float:
         return self.per_host_rps.get(hostport, self.default_rps)
@@ -240,6 +262,25 @@ def parse_scope(data: dict) -> Scope:
     if on_violation not in ("halt", "log"):
         raise ScopeError("on_violation must be 'halt' or 'log'")
 
+    sh = data.get("session_health")
+    health = None
+    if sh is not None:
+        if not isinstance(sh, dict) or set(sh) - {"path", "expect_status", "must_contain"} or "path" not in sh:
+            raise ScopeError("session_health takes 'path', optional 'expect_status' and 'must_contain'")
+        if not str(sh["path"]).startswith("/"):
+            raise ScopeError("session_health.path must start with /")
+        health = SessionHealth(str(sh["path"]), int(sh.get("expect_status", 200)), str(sh.get("must_contain", "")))
+
+    bd = data.get("budget") or {}
+    if not isinstance(bd, dict) or set(bd) - {"max_model_calls", "max_target_requests", "max_cost_usd",
+                                              "calls_per_hypothesis"}:
+        raise ScopeError("budget takes max_model_calls, max_target_requests, max_cost_usd, calls_per_hypothesis")
+    budget = Budget(int(bd.get("max_model_calls", 60)), int(bd.get("max_target_requests", 200)),
+                    float(bd.get("max_cost_usd", 2.0)), int(bd.get("calls_per_hypothesis", 12)))
+    if min(budget.max_model_calls, budget.max_target_requests, budget.calls_per_hypothesis) < 1 \
+            or budget.max_cost_usd < 0:
+        raise ScopeError("budget values must be positive")
+
     return Scope(
         program=str(data["program"]),
         report_channel=str(data["report_channel"]),
@@ -256,6 +297,8 @@ def parse_scope(data: dict) -> Scope:
         third_party=third,
         on_violation=on_violation,
         notes=str(data.get("notes", "")),
+        session_health=health,
+        budget=budget,
     )
 
 

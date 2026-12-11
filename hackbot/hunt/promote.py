@@ -1,0 +1,86 @@
+"""Promotion gates. A candidate starts in unproven/. It moves to findings/
+and gets a draft in review/ only when the validator confirmed it with a
+working control AND the cold triager says report. Nothing here submits
+anything anywhere: review/ holds drafts for you to read and send yourself."""
+
+from __future__ import annotations
+
+import json
+import os
+
+DEFAULT_TEMPLATE = os.path.join(os.path.dirname(__file__), "..", "review", "default_template.md")
+
+
+class _Safe(dict):
+    def __missing__(self, key):
+        return "{" + key + "}"
+
+
+def gate(validation: dict, triage: dict) -> tuple[str, str]:
+    if validation.get("verdict") != "confirmed":
+        return "rejected", f"validator: {validation.get('verdict')}: {validation.get('reason')}"
+    if not validation.get("control_ok"):
+        return "rejected", "validator confirmed but no control worked"
+    if triage.get("verdict") == "report":
+        return "promoted", "validator confirmed with controls; triager says report"
+    if triage.get("verdict") == "needs_human":
+        return "needs_human", f"triager could not decide: {triage.get('reason')}"
+    return "rejected", f"triager: {triage.get('reason')}"
+
+
+def _evidence_lines(egress, ids: list[str]) -> str:
+    out = []
+    for eid in ids:
+        ev = egress.evidence(eid) or {}
+        if ev:
+            out.append(f"- {eid}: {ev.get('method')} {ev.get('url')} as {ev.get('session') or 'no login'}"
+                       f" -> {ev.get('status')}")
+    return "\n".join(out) or "- (none)"
+
+
+def draft(program_dir: str, scope, cand: dict, validation: dict, triage: dict, egress) -> str:
+    tpl_path = os.path.join(program_dir, "report_template.md")
+    if not os.path.exists(tpl_path):
+        tpl_path = DEFAULT_TEMPLATE
+    with open(tpl_path, encoding="utf-8") as fh:
+        tpl = fh.read()
+    poc = cand["poc"]
+    steps = (f"1. Log in as the attacker account (account A).\n"
+             f"2. Send `{poc['method']} {poc['path']}` with account A's session.\n"
+             f"3. The response holds data that belongs to another account (account B)."
+             if cand["bug_class"] != "bfla" else
+             f"1. Log in as a normal user.\n2. Send `{poc['method']} {poc['path']}`.\n"
+             f"3. The admin-only function answers with data.")
+    checks = "\n".join(f"- {c['name']}: {c['session']} {c['path']} -> {c['status']} ({c.get('evidence_id')})"
+                       for c in validation.get("checks", []))
+    fields = _Safe(
+        title=cand["title"], program=scope.program, report_channel=scope.report_channel,
+        severity=triage.get("severity") or cand["severity"], severity_reason=cand["severity_reason"],
+        bug_class=cand["bug_class"].upper(), endpoint=cand["endpoint"],
+        summary=f"{cand['title']}. {validation.get('reason', '')}",
+        steps=steps, evidence=_evidence_lines(egress, cand["evidence_ids"] + validation.get("evidence_ids", [])),
+        validation=f"Validator verdict: {validation['verdict']} (controls worked: {validation['control_ok']}).\n"
+                   f"{checks}\nTriager ({triage.get('provider')}): {triage.get('reason')}",
+        impact="(write the business impact in your own words before you submit)",
+        candidate_id=cand["id"], run_id=cand["run_id"])
+    return tpl.format_map(fields)
+
+
+def apply(program_dir: str, scope, db, cand: dict, validation: dict, triage: dict, egress) -> str:
+    status, why = gate(validation, triage)
+    db.set_candidate(cand["id"], status=status, validation=validation, triage=triage)
+    record = {**cand, "status": status, "gate_reason": why, "validation": validation, "triage": triage}
+    unproven = os.path.join(program_dir, "unproven", cand["id"] + ".json")
+    if status == "promoted":
+        os.makedirs(os.path.join(program_dir, "findings"), exist_ok=True)
+        os.makedirs(os.path.join(program_dir, "review"), exist_ok=True)
+        with open(os.path.join(program_dir, "findings", cand["id"] + ".json"), "w", encoding="utf-8") as fh:
+            json.dump(record, fh, indent=2)
+        with open(os.path.join(program_dir, "review", cand["id"] + ".md"), "w", encoding="utf-8") as fh:
+            fh.write(draft(program_dir, scope, cand, validation, triage, egress))
+        if os.path.exists(unproven):
+            os.remove(unproven)
+    else:
+        with open(unproven, "w", encoding="utf-8") as fh:
+            json.dump(record, fh, indent=2)
+    return status
