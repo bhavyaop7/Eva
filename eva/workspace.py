@@ -71,6 +71,50 @@ budget:
   max_target_requests: 200
   max_cost_usd: 2.0
   calls_per_hypothesis: 12
+
+# Assets the program lists as out of scope. Checked before anything else:
+# an out-of-scope match is refused even if a wildcard in hosts covers it.
+out_of_scope: []
+  # - "status.example.com"
+  # - host: "app.example.com"
+  #   paths: ["/billing/*"]
+
+# The program's required user agent, if it asks for one. Sent on every request.
+# user_agent: "Mozilla/5.0 (compatible; yourhandle-bugbounty)"
+
+# The program's rules in your own words. Shown to every agent; the
+# deterministic limits above are what the code enforces.
+rules: []
+  # - "No automated scanners above 1 request per second"
+  # - "Do not contact support or other users"
+
+# Test accounts. Off unless the program allows you to create accounts.
+# Eva never makes more than max_accounts, logs each one in the evidence
+# store, and keeps its password and tokens in sessions/ only.
+test_accounts:
+  create_allowed: false
+  max_accounts: 2
+  # signup_path: /signup
+  # login_path: /login
+  email:
+    mode: none
+    # HackerOne/Bugcrowd style alias, read from your own inbox over IMAP:
+    # mode: platform_alias
+    # alias: "yourhandle+{{tag}}@wearehackerone.com"
+    # imap_host: imap.gmail.com
+    # imap_user_env: EVA_IMAP_USER          (names of variables in .env)
+    # imap_password_env: EVA_IMAP_PASSWORD
+    # Or a mail.tm-style temp-mail API, only if the program allows it:
+    # mode: temp_mail
+    # temp_mail_api: "https://api.mail.tm"
+
+# POST, PUT, PATCH and DELETE wait for you (eva approve <program>).
+# auto_approve lets a listed POST/PUT/PATCH path through a set number of
+# times. DELETE is never auto-approved.
+approval:
+  timeout_seconds: 600
+  auto_approve: []
+    # - {{method: POST, path: /graphql, max_uses: 20}}
 """
 
 GITIGNORE = """\
@@ -94,6 +138,7 @@ programs/*/accounts.yaml
 programs/*/eval.json
 programs/*/spend.db
 programs/*/events.jsonl
+/kb/
 spend.db
 providers.yaml
 __pycache__/

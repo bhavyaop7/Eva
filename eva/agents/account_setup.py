@@ -5,7 +5,7 @@ are missing. One agent, one job, one page (pages/account_setup.md).
 Everything secret stays in the gateway: the agent sees the test address, a
 password placeholder, mail with links and codes replaced by placeholders, and
 cookies as placeholders. The gateway puts the real values back only on
-in-scope requests. Sign-up and login are POSTs, so they wait for your
+in-scope requests; sign-up and login are POSTs, so they wait for your
 approval (or an auto_approve rule you wrote in scope.yaml).
 """
 

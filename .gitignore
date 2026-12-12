@@ -20,5 +20,6 @@ programs/*/accounts.yaml
 programs/*/eval.json
 programs/*/spend.db
 programs/*/events.jsonl
+/kb/
 spend.db
 providers.yaml

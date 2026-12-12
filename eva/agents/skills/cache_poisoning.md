@@ -1,0 +1,8 @@
+# Skill: Web cache poisoning and deception
+
+- Poisoning: an unkeyed header or parameter (X-Forwarded-Host, X-Original-
+  URL) changes a cached response that others get. Deception: a private page
+  cached because of a static-looking path (/account/x.css).
+- Always use a cache buster parameter so only your own requests see the
+  poisoned entry. Never poison a shared, real cache key.
+- KB: kb_search bug_class=cache_poisoning.

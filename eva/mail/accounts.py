@@ -53,6 +53,10 @@ class AccountBook:
                     redactor.add_secret(c[k])
 
     # ---- helpers ---------------------------------------------------------
+
+    def close(self) -> None:
+        self._db.close()
+
     def _save(self) -> None:
         os.makedirs(os.path.dirname(self.creds_path), exist_ok=True)
         tmp = self.creds_path + ".tmp"

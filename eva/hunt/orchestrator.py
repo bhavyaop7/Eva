@@ -44,6 +44,13 @@ from .validator import Validator
 ROLES_NEEDED = ("attacker", "victim")
 
 
+def browser_enabled() -> bool:
+    """The browser is on when the engine was built with it (EVA_BROWSER=1).
+    Without Chromium, the browser tools answer that it is not installed."""
+    return os.environ.get("EVA_BROWSER") == "1"
+
+
+
 class SessionDead(Exception):
     pass
 
@@ -156,6 +163,11 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
                 your_notes=[n[:500] for n in (notes or [])[-10:]])
     coord = agent("coordinator", "code", None)
     status, reason = "done", ""
+    browser = None
+    if browser_enabled():
+        from ..browser.tool import GatewayBrowser
+        browser = GatewayBrowser(egress=ctx.egress, scope=ctx.scope, base_url=ctx.base_url, budget=budget,
+                                 events=events, agent_id="browser")
     try:
         # 0. test accounts, only when the program allows Eva to make them and a session is missing
         if ctx.scope.test_accounts.create_allowed and hasattr(ctx.egress, "session_labels"):
@@ -165,7 +177,10 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
                 sid = agent("account_setup", "model", coord)
                 tools = account_setup.AccountSetupTools(egress=ctx.egress, scope=ctx.scope, base_url=ctx.base_url,
                                                         budget=budget, events=events, agent_id=sid, needed=missing)
-                loop = AgentLoop(ctx.router, "hunter", account_setup.page(), tools.tools(), steps=steps,
+                tool_list = tools.tools()
+                if browser is not None:
+                    tool_list += browser.tools(can_save_session=True, labels=missing)
+                loop = AgentLoop(ctx.router, "hunter", account_setup.page(), tool_list, steps=steps,
                                  events=events, before_call=budget.before_model_call, after_call=spent,
                                  max_turns=40)
                 res = loop.run(account_setup.brief(ctx.scope, ctx.base_url, missing))
@@ -205,7 +220,8 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
             tools = hunter_mod.HunterTools(egress=ctx.egress, db=db, run_id=run_id, program_dir=ctx.program_dir,
                                            base_url=ctx.base_url, budget=budget, events=events,
                                            memory_text=memory.text(), spec=spec, agent_id=aid)
-            loop = AgentLoop(ctx.router, "hunter", registry.page(spec), tools.tools(), steps=steps, events=events,
+            hunter_tools = tools.tools() + (browser.tools() if browser is not None else [])
+            loop = AgentLoop(ctx.router, "hunter", registry.page(spec), hunter_tools, steps=steps, events=events,
                              before_call=budget.before_model_call, after_call=spent, max_turns=turns)
             brief = (f"Agent: {name}\nProgram: {ctx.scope.program}. Target base: {ctx.base_url}. "
                      f"Sessions: attacker, victim, none. Your job: {spec.title}. "
@@ -279,6 +295,8 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
         status, reason = "budget", str(exc)
         events.emit("budget_stop", reason=str(exc))
 
+    if browser is not None:
+        browser.close()
     for a in db.agents(run_id):
         if a["status"] == "running" and a["id"] != coord:
             db.end_agent(a["id"], status if status != "done" else "done", note=reason[:300])

@@ -338,3 +338,110 @@ input box's hint). No stub files.
   which is a new dependency for you to approve. Stored and DOM XSS are out of reach without it.
 - **No proxy tool** for your own Burp traffic; HAR export goes the other way only.
 - The viewer has been tested with an HTTP client, not opened in a real browser here.
+
+## Phase 9: real programs, approvals, browser, test accounts, skills, knowledge base
+
+Asked for: run against real bug bounty programs (labs only as the test suite) while keeping the
+earlier rules; a browser; temp mail for auth testing; more skills; a knowledge base of disclosed
+reports, payloads and bypass techniques.
+
+### What was built
+
+| piece | where | what keeps it safe |
+|---|---|---|
+| program config | eva/scope/model.py, gate.py | `out_of_scope` (checked first, beats wildcards), `rules`, `user_agent`, `test_accounts`, `approval`; DELETE is always added to need_approval |
+| approval step | eva/scope/approvals.py, gateway, `eva approve`, `scripts\approve.ps1` | POST/PUT/PATCH/DELETE wait for a typed yes; each yes is bound to the exact request (method, URL, session, headers, body) and good once; `auto_approve` covers POST/PUT/PATCH paths with a use limit, never DELETE; checked last, after scope and address checks |
+| go step | eva/scope/golive.py, `eva prepare`, `eva go`, `scripts\golive.ps1` | needs a passing lab eval and the typed program name; tied to the scope.yaml sha256; without it the gateway refuses every public address |
+| secret vault | eva/scope/vault.py | agents and the browser see `EVASECRET_...` and `__eva_link/EVALINK_...` placeholders; real values go back only on in-scope, non-third-party hosts, for the host that issued them |
+| test accounts | eva/mail/*, eva/agents/account_setup.py | off unless `create_allowed: true`; hard cap `max_accounts`; each account logged in the evidence store (`eva accounts`); passwords and mailbox logins in `sessions/` only |
+| mail | eva/mail/client.py, digest.py | platform alias over IMAP (env-named login from `.env`) or a mail.tm-style https API; mail is digested: in-scope links and codes become placeholders, other links are dropped, the text is untrusted |
+| browser | eva/browser/tool.py, sandbox/Dockerfile | Playwright Chromium in the engine; every request routed to the gateway; proxy set to a black hole, service workers, WebSockets, downloads and media blocked |
+| skills | eva/agents/skills (27 new, 32 total) | read-only pages; any hunter can load any page, but records and submits only its own bug classes |
+| knowledge base | eva/kb, `eva kb`, `kb_search`, `scripts\kb.ps1` | pinned commits, licence file checked, sources without a licence opt-in and facts only; marked reference-only and untrusted; never written to memory or evidence |
+| run-screen lines | eva/ui/events_text.py | approval waits, answers, accounts made, sessions saved |
+| docs | README "Set up a real program on Windows", examples/program-scope.example.yaml | |
+
+Bug found and fixed while doing this: Phase 9 part 1 had put `--host`, `--port` and `--config`
+on `eva accounts` instead of `eva gateway`, which would have broken the sandbox gateway. A test
+now checks `eva gateway` takes them.
+
+### Knowledge base: what is in it
+
+Built here from the pinned sources on 2026-12-12 (the index itself is not committed):
+
+| source | commit | licence | entries |
+|---|---|---|---|
+| swisskyrepo/PayloadsAllTheThings | e404f83fa710 | MIT | 998 |
+| OWASP/CheatSheetSeries | fd05f032bd1a | CC BY-SA 4.0 | 2,367 |
+| reddelexc/hackerone-reports | 1e1dcf5db227 | none: opt-in, title/type/link facts only | 15,316 |
+
+All three: 18,681 entries, 14.7 MB. Most common tags: xss 2,903, auth_session 2,651,
+info_disclosure 2,130, bfla 1,422, business_logic 1,272, command_injection 893, csrf 633,
+sqli 591, idor 472, ssrf 471, open_redirect 412, path_traversal 404, waf_bypass 329. The tags come
+from keyword rules (eva/kb/taxonomy.py), so some are loose. SecLists was left out for size.
+
+### Audit against the prompt pack
+
+Followed: provider-agnostic loop on the Messages API shape with plain client tools; sandbox egress
+with a bypass test; session-health check before every hunt; evidence redacted on write;
+submit_candidate refuses missing evidence, PoC or severity reason and checks duplicates; code
+validator with negative controls; refuses to start without automation and AI testing allowed;
+target content wrapped as untrusted; failover on outage only, refusals surfaced; keys in .env
+only, masked, spend caps in code; PowerShell ASCII and parser-checked.
+
+Gaps found and closed in this phase: prompt 4's "prepare, then wait for my explicit go" had no
+step in code (now `eva prepare` and `eva go`); there was no way to approve a state-changing request
+(now the approval step); scope.yaml had no out-of-scope list or user agent (added).
+
+Changed by your new request: the master brief said you log in yourself with two accounts you own.
+Account creation is now possible, but off unless the program allows it, capped, logged, and its
+tokens stay in the gateway.
+
+Still true and worth knowing: hunters submit only IDOR/BOLA/BFLA, info disclosure and reflected
+XSS. The new skill pages and the knowledge base help them look, but there are no new hunters or
+code validators for SSRF, SQLi and the rest yet. The demo provider means there is still no eval
+with a real model.
+
+### Results
+
+Clean copy of the tree, fresh image `eva:dev` built with `--no-cache` and `EVA_BROWSER=0` (the
+Chromium download is blocked in this build environment), Docker sandbox tests included, leaked
+handles turned into errors:
+
+```
+EVA_SKIP_BUILD=1 python -W error::ResourceWarning -m unittest -v      (from tests/)
+Ran 190 tests in 179.709s
+
+OK (skipped=1)
+```
+
+The one skip is the real-Chromium browser test: "Chromium is not installed here (download
+blocked); run on your machine". PowerShell parser check (mcr.microsoft.com/powershell):
+`all 11 script files ok`. Raw: `test-output-phases1-9-linux.txt`. Lines from it:
+
+```
+first try: {'refused': 'approval', 'pending_approval': 'apr_...', 'reason': 'method POST needs your approval. ...'}
+after approval: 201 ev_000001
+reused: approval apr_... is used
+without go: no go for this program yet: review `python -m eva prepare <program>`, then run `python -m eva go <program>` on your machine
+after editing scope.yaml: scope.yaml changed since your go; review it and run `python -m eva go <program>` again
+third account: {'ok': False, 'refused': 'refuse', 'reason': 'account cap reached: 2 of 2 for this program'}
+accounts: [('eva...@mail.lab.test', 'logged in', 'attacker'), ('eva...@mail.lab.test', 'logged in', 'victim')]
+real secrets found outside sessions/: []
+out of scope: 403 Refused by Eva's scope gateway: host evil.example.com:443 is not in scope
+GET    https://status.example-corp.test/ -> deny: ... is out of scope (out_of_scope: status.example-corp.test)
+licence changed: payloadsallthethings: licence file no longer reads as MIT
+default import: {'payloadsallthethings': 5, 'owasp-cheatsheets': 1} skipped: {'hackerone-reports': 'no licence; add --include-unlicensed to import facts only'}
+```
+
+### Not verified
+
+- The browser with real Chromium. The route handling was tested with fake Route and Request
+  objects against the real gateway; the test that runs a real page is skipped here. Run
+  `scripts\test.ps1` after `scripts\setup.ps1` builds the image with the browser.
+- A real temp-mail provider (mail.tm) and a real IMAP inbox. Both were tested only against the
+  local fakes in eva/eval/auth_lab.py.
+- Any real program, and Windows itself. Nothing in this phase sent a request to a public host.
+- `eva kb import` cloning over the network: the index above was built with `--from` on checkouts
+  already made at the pinned commits; the git clone path ran only against a local test repo.
+- Real model providers: still no run with a real key.

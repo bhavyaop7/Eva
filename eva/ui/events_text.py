@@ -93,4 +93,14 @@ def format_event(ev: dict) -> tuple[str, str] | None:
                         + (f" | report {(ev.get('report') or {}).get('html')}" if ev.get("report") else ""))
     if k == "budget":
         return None
+    if k == "approval_needed":
+        return "bold yellow", clean(f"waiting for your approval {ev.get('approval_id')}: {ev.get('method')} "
+                                    f"{ev.get('url')} (run: eva approve <program>)")
+    if k == "approval_answer":
+        st = ev.get("status")
+        return ("green" if st == "approved" else "red"), clean(f"approval {ev.get('approval_id')}: {st}")
+    if k == "account_created":
+        return "cyan", clean(f"test account made for {ev.get('label')}: {ev.get('email')} ({ev.get('account_id')})")
+    if k == "session_saved":
+        return "cyan", clean(f"session saved for {ev.get('label')} (tokens kept in sessions/, not shown)")
     return "dim", clean(f"{k}: {json.dumps({x: y for x, y in ev.items() if x not in ('ts', 'kind')})[:200]}")

@@ -115,7 +115,10 @@ class Gateway:
         caller_headers = spec.get("headers") or {}
         vault_mode = bool(spec.get("vault"))
         full_body = bool(spec.get("full_body"))
-        body = self._body(spec)
+        try:
+            body = self._body(spec)
+        except ValueError:
+            return self._refuse(method, url, "refuse", "body_b64 is not valid base64")
         approval_note = ""
 
         with self._lock:
@@ -373,7 +376,7 @@ class Gateway:
 
     def _body(self, spec: dict) -> bytes | None:
         if spec.get("body_b64") is not None:
-            return base64.b64decode(spec["body_b64"])
+            return base64.b64decode(spec["body_b64"], validate=True)
         if spec.get("body") is not None:
             return str(spec["body"]).encode("utf-8")
         return None
@@ -384,6 +387,9 @@ class Gateway:
         return {"ok": False, "refused": verdict, "reason": self.redactor.text(reason), "gate_log_id": gid}
 
     def close(self) -> None:
+        if self._accounts is not None:
+            self._accounts.close()
+            self._accounts = None
         self.evidence.close()
         if self.spend is not None:
             self.spend.close()

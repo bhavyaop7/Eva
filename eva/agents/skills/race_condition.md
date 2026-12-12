@@ -1,0 +1,9 @@
+# Skill: Race conditions
+
+- Limits checked then used in two steps: coupons, gift cards, votes,
+  invites, balance moves, one-time tokens.
+- Test only on your own accounts with small values. Parallel requests are
+  POSTs: each waits for approval, so plan the burst and ask once with an
+  auto_approve rule (max_uses) in scope.yaml for that one path.
+- Stay inside the program's rate limit. Never race payments with real money.
+- KB: kb_search bug_class=race_condition.

@@ -1,0 +1,44 @@
+# kb.ps1 - build or search the reference knowledge base (reference only, never evidence).
+# Usage (from the repo root):
+#   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Import
+#       clones the pinned sources with git, checks each licence, builds kb\index.db
+#   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Import -IncludeUnlicensed
+#       also adds the HackerOne report index (no licence: titles, types and links only)
+#   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Search "unicode bypass" -Class waf_bypass
+#   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Stats
+param(
+    [switch]$Import,
+    [switch]$IncludeUnlicensed,
+    [string]$Search = "",
+    [string]$Class = "",
+    [string]$Tech = "",
+    [switch]$Stats
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+$python = ".\.venv\Scripts\python.exe"
+if (-not (Test-Path $python)) {
+    Write-Host "No .venv found. Run scripts\setup.ps1 first."
+    exit 1
+}
+if ($Import) {
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($null -eq $git) {
+        Write-Host "git not found. Install Git for Windows from git-scm.com, then run this again."
+        exit 1
+    }
+    $kbArgs = @("-m", "eva", "kb", "import")
+    if ($IncludeUnlicensed) { $kbArgs += "--include-unlicensed" }
+    & $python @kbArgs
+    exit $LASTEXITCODE
+}
+if ($Stats) {
+    & $python -m eva kb stats
+    exit $LASTEXITCODE
+}
+$kbArgs = @("-m", "eva", "kb", "search", $Search)
+if ($Class -ne "") { $kbArgs += @("--class", $Class) }
+if ($Tech -ne "") { $kbArgs += @("--tech", $Tech) }
+& $python @kbArgs
+exit $LASTEXITCODE

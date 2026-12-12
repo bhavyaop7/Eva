@@ -20,6 +20,9 @@
     python -m eva memory <program>
     python -m eva evidence <program> get <id> | search <text> | diff <id> <id> | har [--run RUN_ID] [--out F]
     python -m eva eval lab [--url URL] [--mode M] | juiceshop --url URL
+    python -m eva approve <program> [--list | --watch]
+    python -m eva prepare <program> | go <program> | accounts <program>
+    python -m eva kb import [--from DIR] [--include-unlicensed] | search TEXT [--class C] [--tech T] | show ID | stats
 """
 
 from __future__ import annotations
@@ -58,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("gateway", help="run the egress gateway for a program")
     s.add_argument("program")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8080)
+    s.add_argument("--config", help="folder with providers.yaml and .env (default: --root)")
 
     s = sub.add_parser("approve", help="approve or deny the POST/PUT/PATCH/DELETE requests Eva is waiting on")
     s.add_argument("program")
@@ -72,9 +78,24 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("accounts", help="list the test accounts Eva made for a program")
     s.add_argument("program")
-    s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8080)
-    s.add_argument("--config", help="folder with providers.yaml and .env (default: --root)")
+
+    s = sub.add_parser("kb", help="reference knowledge base: import sources, search, stats (reference only)")
+    kbsub = s.add_subparsers(dest="kb_cmd")
+    k = kbsub.add_parser("import", help="build kb/index.db from the pinned, licence-checked sources")
+    k.add_argument("--from", dest="from_dir", help="folder that already holds the source checkouts")
+    k.add_argument("--include-unlicensed", action="store_true",
+                   help="also import sources without a licence, as short facts only (title, type, link)")
+    k.add_argument("--only", action="append", help="import only this source (repeatable)")
+    k = kbsub.add_parser("search", help="search the knowledge base")
+    k.add_argument("text", nargs="?", default="")
+    k.add_argument("--class", dest="bug_class")
+    k.add_argument("--tech")
+    k.add_argument("--source")
+    k.add_argument("-n", type=int, default=8)
+    k = kbsub.add_parser("show", help="print one entry in full")
+    k.add_argument("id", type=int)
+    kbsub.add_parser("stats", help="entries per source and bug class, size, licences")
+    kbsub.add_parser("sources", help="the pinned sources and their licences")
 
     def runtime_args(sp):
         sp.add_argument("program")
@@ -666,4 +687,47 @@ def cmd_accounts(args) -> int:
     return 0
 
 
-_COMMANDS.update({"approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts})
+def cmd_kb(args) -> int:
+    from .kb.sources import SOURCES
+    from .kb.store import KB, default_path
+    path = default_path(_root(args))
+    if args.kb_cmd == "sources" or args.kb_cmd is None:
+        for src in SOURCES:
+            how = "imported by default" if src.licensed else "opt-in (--include-unlicensed), facts only"
+            print(f"{src.name}  licence={src.licence}  commit={src.commit[:12]}  {how}\n    {src.repo}\n    {src.note}")
+        return 0
+    if args.kb_cmd == "import":
+        from .kb.importer import LicenceMismatch, build
+        try:
+            rep = build(path, from_dir=args.from_dir, include_unlicensed=args.include_unlicensed, only=args.only)
+        except LicenceMismatch as exc:
+            print(f"REFUSED: {exc}", file=sys.stderr)
+            return 2
+        st = rep["stats"]
+        print(f"kb: {st['entries']} entries, {st['bytes'] / 1e6:.1f} MB at {path}")
+        return 0
+    try:
+        kb = KB(path, readonly=True)
+    except FileNotFoundError:
+        print("no knowledge base yet; run: eva kb import", file=sys.stderr)
+        return 1
+    try:
+        if args.kb_cmd == "stats":
+            print(json.dumps({**kb.stats(), "meta": kb.meta()}, indent=2))
+        elif args.kb_cmd == "show":
+            e = kb.get(args.id)
+            if not e:
+                print("no such entry", file=sys.stderr)
+                return 1
+            print(f"# {e['title']}\n{e['source']} ({e['licence']}) {e['url']}\nclasses: {' '.join(e['bug_classes'])}"
+                  f"  tech: {' '.join(e['tech'])}\n\n{e['text']}")
+        else:
+            for e in kb.search(args.text, bug_class=args.bug_class, tech=args.tech, source=args.source, limit=args.n):
+                print(f"[{e['id']}] {e['title']}\n    {e['source']} ({e['licence']})  {e['url']}")
+    finally:
+        kb.close()
+    return 0
+
+
+_COMMANDS.update({"approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
+                  "kb": cmd_kb})

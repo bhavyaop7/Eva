@@ -5,9 +5,13 @@
 #               Sees the program folder, but sessions/ and .gateway/ are
 #               replaced by empty in-memory folders, so it never sees a token.
 #               Holds no provider key: model calls go through the gateway.
+#               Runs the browser (Chromium) too: every request a page makes is
+#               handed to the gateway, and there is no other way out.
 #   gateway  -> networks "internal" and "egress". The only container that can
-#               reach a target or a model provider. Holds sessions/, the
-#               evidence store, providers.yaml and the keys from .env.
+#               reach a target, a model provider or the test-mail service.
+#               Holds sessions/, the secret vault, test-account mailboxes,
+#               approvals, your go, the evidence store, providers.yaml and the
+#               keys from .env.
 #
 # Usage (from the repo root, PowerShell):
 #   $env:EVA_PROGRAM = "juice-shop"
@@ -23,6 +27,8 @@ services:
     build:
       context: ..
       dockerfile: sandbox/Dockerfile
+      args:
+        EVA_BROWSER: "${EVA_BROWSER:-1}"
     image: eva:dev
     command: ["gateway", "${EVA_PROGRAM:?set EVA_PROGRAM}", "--host", "0.0.0.0", "--port", "8080",
               "--config", "/config"]
@@ -40,6 +46,8 @@ services:
       EVA_GATEWAY: "http://gateway:8080"
     volumes:
       - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
+      # reference knowledge base (eva kb import), read-only
+      - "${EVA_KB_DIR:-../kb}:/data/kb:ro"
     tmpfs:
       - "/tmp"
       - "/data/programs/${EVA_PROGRAM}/sessions"

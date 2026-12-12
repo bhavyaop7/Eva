@@ -1,0 +1,87 @@
+# Example scope.yaml for a real bug bounty program.
+# "Example Corp" and its hosts are made up. Copy this into
+# programs/<name>/scope.yaml and replace every value with what the program's
+# own policy page says. If the policy does not allow automated or AI-assisted
+# testing, leave those two lines false: Eva refuses to start.
+
+program: example-corp
+automation_allowed: true        # the policy allows automated testing
+ai_testing_allowed: true        # the policy allows AI-assisted testing
+report_channel: "HackerOne: hackerone.com/example-corp"
+rewards: {critical: 5000, high: 2000, medium: 500, low: 100}
+
+allow_private_addresses: false  # always false for a live program
+
+hosts:
+  - "app.example-corp.test"
+  - host: "api.example-corp.test"
+    paths: {allow: ["/v2/*"], deny: ["/v2/internal/*"]}
+  - "*.sandbox.example-corp.test"
+
+paths:
+  allow: ["/*"]
+  deny: ["/logout", "/account/delete*"]
+
+out_of_scope:
+  - "status.example-corp.test"
+  - "blog.example-corp.test"
+  - host: "app.example-corp.test"
+    paths: ["/billing/*", "/support/*"]
+
+methods:
+  allowed: [GET, HEAD, OPTIONS, POST, PUT, PATCH]
+  need_approval: [POST, PUT, PATCH, DELETE]   # DELETE is always added anyway
+
+rate_limit:
+  default_rps: 1
+  per_host:
+    api.example-corp.test: 0.5
+
+user_agent: "Mozilla/5.0 (compatible; yourhandle-hackerone)"
+required_headers:
+  X-HackerOne-Research: "yourhandle"
+
+redirects:
+  follow: false
+
+third_party:
+  - host: "*.auth0.com"
+    policy: read        # SSO login pages: GET/HEAD only
+  - host: "*.s3.amazonaws.com"
+    policy: deny
+
+rules:
+  - "Only test with accounts you created; never access other users' data"
+  - "No denial of service, no spam, no social engineering"
+  - "Max 1 request per second across all tools"
+  - "Create at most 2 accounts, using your @wearehackerone.com alias"
+
+on_violation: halt
+
+session_health:
+  path: /api/v2/me
+  expect_status: 200
+  must_contain: "email"
+
+test_accounts:
+  create_allowed: true          # only because the rules above allow sign-up
+  max_accounts: 2
+  signup_path: /signup
+  login_path: /login
+  email:
+    mode: platform_alias
+    alias: "yourhandle+{tag}@wearehackerone.com"
+    imap_host: imap.gmail.com
+    imap_user_env: EVA_IMAP_USER
+    imap_password_env: EVA_IMAP_PASSWORD
+
+approval:
+  timeout_seconds: 600
+  auto_approve:
+    - {method: POST, path: /api/v2/graphql, max_uses: 20}
+
+budget:
+  max_model_calls: 60
+  max_target_requests: 300
+  max_cost_usd: 3.0
+  calls_per_hypothesis: 12

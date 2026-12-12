@@ -22,10 +22,16 @@ if (-not (Test-Path ".venv")) {
 & .\.venv\Scripts\python.exe -m pip install -e .
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
+$git = Get-Command git -ErrorAction SilentlyContinue
+if ($null -eq $git) {
+    Write-Host "git not found. Install Git for Windows from git-scm.com to build the knowledge base (scripts\kb.ps1)."
+}
+
 $docker = Get-Command docker -ErrorAction SilentlyContinue
 if ($null -eq $docker) {
     Write-Host "Docker not found. The sandbox bypass test will be skipped until Docker Desktop is installed."
 } else {
     & docker info --format "Docker server {{.ServerVersion}}"
+    Write-Host "The engine image includes Chromium for the browser tool; the first build downloads several hundred MB."
 }
 Write-Host "Setup done. Next: scripts\test.ps1"

@@ -4,8 +4,10 @@ A bug bounty harness for programs that have confirmed you may test them, and for
 Deterministic code owns scope, evidence, budgets and pass/fail. Model agents only decide where to
 look and what a result means. A human (you) reviews and submits everything; Eva never submits.
 
-Status: **Phases 1 to 8 built.** Phase 8 added the one-command scan, three hunters, coverage,
-a run report, a read-only browser viewer, an identity diff and HAR export. What runs with no API key today is the whole pipeline on the
+Status: **Phases 1 to 9 built.** Phase 9 made real programs first class (out-of-scope lists,
+program rules, user agent, an approval step for POST/PUT/PATCH/DELETE, a go step tied to your
+scope.yaml), added a real browser that goes through the scope gateway, test accounts with
+temp-mail or platform-alias email, 27 more skill pages and a reference knowledge base. What runs with no API key today is the whole pipeline on the
 offline Demo provider (scripted agents). Real providers (Claude, DeepSeek, GLM) are wired in but
 have not been called with a real key yet. See `VERIFICATION.md` for exactly what is tested and what
 is not, especially on Windows.
@@ -111,36 +113,102 @@ Up and down arrows recall earlier input.
 | `/agents` `/coverage` `/report` | the hunters, what the last run looked at, where its report is |
 | `/providers` `/memory` `/notes` `/export` `/target` | |
 
-## A real program
+## Set up a real program on Windows
+
+Labs are only the test suite. A real program goes like this, from the repo folder in PowerShell.
+
+1. **Read the program's policy** and check it allows automated and AI-assisted testing. If it
+   does not, stop here: Eva refuses to start without both.
+2. **Make the program folder and fill in scope.yaml.** `examples\program-scope.example.yaml` is a
+   full, commented example (made-up hosts).
 
 ```powershell
 .\.venv\Scripts\python.exe -m eva init my-program
-notepad programs\my-program\scope.yaml        # copy the program's rules; set session_health
-notepad programs\my-program\accounts.yaml     # object ids your victim account owns (no tokens)
+notepad programs\my-program\scope.yaml
 .\.venv\Scripts\python.exe -m eva check-scope my-program
+```
+
+   What goes in scope.yaml, all enforced in code by the gateway:
+   - `hosts` and `paths` (in scope), `out_of_scope` (checked first: it beats any wildcard),
+     `third_party` (SSO, CDN, storage: `deny` or `read`).
+   - `methods`, `rate_limit` (per host), `user_agent` and `required_headers` the program asks for.
+   - `rules`: the program's rules in your words, shown to every agent.
+   - `test_accounts`: `create_allowed: false` unless the program allows sign-ups. With it on,
+     Eva makes at most `max_accounts`, logs each in the evidence store (`eva accounts my-program`)
+     and keeps passwords and tokens in `sessions\` only. Email is either your platform alias
+     (`yourhandle+{tag}@wearehackerone.com` or the Bugcrowd one, read from your inbox over IMAP
+     with the login in `.env`) or a mail.tm-style temp-mail API, whichever the rules allow.
+   - `approval`: how long a request waits for you, and `auto_approve` rules for a POST/PUT/PATCH
+     path with a use limit. DELETE is never auto-approved.
+   - `session_health`: a page only a logged-in user sees; checked before every hunt.
+3. **Log in your two test accounts** (attacker and victim), or let Eva make them if the program
+   allows it. Manual login: copy the session header from your browser's dev tools.
+
+```powershell
 .\.venv\Scripts\python.exe -m eva session my-program attacker   # hidden input
 .\.venv\Scripts\python.exe -m eva session my-program victim
+```
+
+4. **Pass the lab eval once** (`scripts\eval.ps1`). The go step refuses until it has passed.
+5. **Prepare and give your go.** This prints what the run will touch and sends nothing, then asks
+   you to type the program name. The go is tied to this exact scope.yaml; edit the file and you
+   must give it again. Without a go the gateway refuses every public address.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\golive.ps1 -Program my-program
+```
+
+6. **Run the scan in the sandbox, and keep a second window for approvals.** Every POST, PUT,
+   PATCH and DELETE (sign-ups, logins, form posts, GraphQL) waits until you type yes for that
+   exact request; a changed body needs a new yes, and each yes is good once.
+
+```powershell
 powershell -ExecutionPolicy Bypass -File scripts\scan.ps1 -Program my-program -Mode standard
+powershell -ExecutionPolicy Bypass -File scripts\approve.ps1 -Program my-program   # second window
 .\.venv\Scripts\python.exe -m eva review my-program
 .\.venv\Scripts\python.exe -m eva view my-program
 ```
 
-- `scope.yaml` refuses to load until `automation_allowed: true` and `ai_testing_allowed: true`,
-  which you set only when the program's rules allow it. It also carries hosts, paths, methods,
-  per-host rate limits, required headers, redirect and third-party policy, report channel, rewards,
-  the session health check and the run budget.
-- Sessions: you log in yourself with two test accounts you own. `eva session` reads the headers
-  with hidden input. They live only in `sessions\` (gitignored), only the gateway reads them, and
-  their values are masked in evidence, logs, events and memory. A dead login stops the hunt with
-  "re-login needed" before any model call.
+7. **Optional: build the knowledge base** (needs Git for Windows). It is reference only, never
+   evidence. See "Knowledge base" below.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Import
+```
+
+Other rules that still hold:
+- Sessions and test-account secrets live only in `sessions\` (gitignored), only the gateway reads
+  them, and their values are masked in evidence, logs, events and memory. Agents and the browser
+  see placeholders (`EVASECRET_...`); the gateway puts the real value back only on in-scope hosts.
 - Keys: copy `.env.example` to `.env` and `providers.example.yaml` to `providers.yaml`, then fill
   them in yourself. Never paste a key into a chat. In the sandbox only the gateway reads them.
 - Failover happens only on an outage (5xx or timeout), only to a provider you listed for that role.
   A refusal is logged and shown to you, never routed to another provider.
-- Unsafe methods (POST, PUT, PATCH, DELETE) are never sent by the hunter or the validator; a
-  candidate whose proof needs one is marked `needs_approval` for you.
-- Report drafts follow `programs\<name>\report_template.md` if you add one (your format), else the
-  default template. Each draft leaves the impact for you to write.
+- Report drafts follow `programs\<name>\report_template.md` if you add one, else the default
+  template. Each draft leaves the impact for you to write. Eva never submits.
+
+## Browser
+
+The engine image includes Playwright's Chromium (build with `EVA_BROWSER=0` to leave it out).
+Every request the page makes, scripts and XHR included, is handed to the scope gateway, which
+applies the same scope, rate limit, approval and evidence rules as `http_request`. Service workers,
+WebSockets, downloads, images, fonts and media are blocked. The account-setup agent uses it for
+sign-up and login; hunters use it to read logged-in pages.
+
+## Knowledge base
+
+`eva kb import` clones three sources at pinned commits, checks each licence file, and builds
+`kb\index.db` (SQLite full-text search). `kb_search` lets hunters look things up by text, bug
+class and tech; results are marked reference only and untrusted, and never go into memory or
+evidence.
+
+| Source | Licence | Default | What |
+|---|---|---|---|
+| PayloadsAllTheThings | MIT | yes | payloads and filter/WAF bypasses, ~1,000 sections |
+| OWASP Cheat Sheet Series | CC BY-SA 4.0 | yes | ~2,400 guidance sections, attribution kept |
+| reddelexc/hackerone-reports | none | no (`--include-unlicensed`) | 15,316 disclosed H1 report titles, types and links only |
+
+The index is built on your machine and is not committed (`kb/` is gitignored).
 
 ## Command line
 
@@ -153,6 +221,9 @@ python -m eva report <program> [--run RUN_ID]
 python -m eva view <program>
 python -m eva review | findings | hypotheses | measures | memory <program>
 python -m eva evidence <program> get <id> | search <text> | diff <id> <id> | har [--run RUN_ID] [--out F]
+python -m eva approve <program> [--list | --watch]
+python -m eva prepare | go | accounts <program>
+python -m eva kb import [--include-unlicensed] | search TEXT [--class C] [--tech T] | show ID | stats | sources
 python -m eva providers
 python -m eva eval lab [--mode M] | juiceshop --url http://127.0.0.1:3000
 ```
@@ -170,7 +241,8 @@ dev tools; bodies and headers are the stored, already-masked copies.
 
 ```
 eva/core       redaction, redacting logger, step counter, event bus
-eva/scope      scope.yaml model, scope gate, rate limiter, egress gateway, provider tunnel
+eva/scope      scope.yaml model, scope gate, rate limiter, egress gateway, provider tunnel,
+               approvals, go step, secret vault
 eva/evidence   evidence.db (SQLite), IDs ev_000001..., identity diff, HAR export
 eva/sessions   session headers by label
 eva/providers  providers.yaml, .env, Messages API client, router, spend caps, Demo provider
@@ -180,10 +252,14 @@ eva/agents     agent loop, hunters (access control, exposure, reflection) and tr
 eva/hunt       orchestrator, hypothesis registry, coverage, validator, gates, memory, budgets,
                measures, run report
 eva/review     default report template
-eva/eval       seeded IDOR lab and the Phase 7 eval
+eva/eval       seeded IDOR lab, auth lab (sign-up and mail) and the Phase 7 eval
+eva/browser    Playwright browser whose every request goes through the gateway
+eva/mail       temp-mail and IMAP alias mailboxes, mail digest, test-account book
+eva/kb         reference knowledge base: pinned sources, licence checks, importer, search
 eva/ui         Textual terminal UI, read-only browser viewer
 eva/scan.py    eva scan: program lookup, headless run, exit codes
 sandbox/           Dockerfile, compose (gateway + engine), lab.yml for the sandbox eval
+examples/          program-scope.example.yaml
 scripts/           Windows PowerShell scripts (ASCII only, parser-checked)
 tests/             unittest suites
 ```
