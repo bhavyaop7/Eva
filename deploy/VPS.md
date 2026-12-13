@@ -1,27 +1,47 @@
 # Eva on a Linux VPS
 
-Eva runs one long-lived service per program: a gateway container (the only way out) and an
-engine container running `eva serve`, which scans on a schedule with the same gates as a scan you
-start by hand. Docker restarts either container after a crash or an out-of-memory kill, systemd
-brings the program back after a reboot, logs are capped, and both containers have health checks.
+Eva runs one long-lived service per program. By default the scan engine is Strix
+(`EVA_ENGINE=strix`), with Eva's gates around it; `EVA_ENGINE=eva` runs Eva's own hunters instead.
+
+With the Strix engine, each program has three containers:
+
+- **gateway**: the only container that can reach the internet (the target, your model providers,
+  the test-mail service). Every request is checked against `scope.yaml`, state-changing requests
+  wait for your approval, and each request is logged as evidence. It holds your keys, logins and go.
+- **strix**: runs `eva serve --engine strix`, a Strix scan every `EVA_EVERY`. Model calls go
+  through the gateway, so it never holds a key. Its findings go through Eva's validators; the ones
+  Eva confirms are drafted in `programs/<program>/review/`.
+- **Strix's sandbox** (Kali tools, Caido, Chromium), started by the strix container for each scan,
+  on an internal network whose only way out is the gateway's proxy.
+
+Docker restarts the gateway or the runner after a crash or an out-of-memory kill, systemd brings
+the program back after a reboot, logs are capped (10 MB x 5 per container, 50 MB x 3 for the
+sandbox), every container has memory, CPU and process limits, and a sandbox left by a crash is
+removed before the next start and when the service stops.
+
+The strix container mounts the Docker socket so it can start the sandbox. Anything that controls
+that container controls Docker on the VPS, so keep the VPS for Eva alone.
 
 ## What the VPS needs
 
-- Ubuntu 24.04 or 22.04, or Debian 12, 64-bit. 2 vCPU and 4 GB RAM is enough for one program
-  with the browser; add 2 GB of swap on a smaller box. About 10 GB of disk.
+- Ubuntu 24.04 or 22.04, or Debian 12, 64-bit.
+- Strix engine: 4 vCPU, 8 GB RAM and 40 GB disk for one program (the sandbox image alone is
+  several GB). Eva engine only: 2 vCPU, 4 GB RAM, 10 GB disk.
 - Docker Engine with the compose plugin. On Ubuntu 24.04: `sudo apt-get install -y docker.io docker-compose-v2`.
-- No inbound port. Eva only makes outbound connections (the target, your model providers, the
-  test-mail service). Keep SSH as your only open port.
+- No inbound port. Eva only makes outbound connections. Keep SSH as your only open port.
 
 ## Set up (once)
 
 ```
 git clone https://github.com/bhavyaop7/Eva.git /opt/eva     # your private repo
 cd /opt/eva
-sudo deploy/eva-vps.sh install       # checks Docker, makes .env and providers.yaml, builds the image
+sudo deploy/eva-vps.sh install       # checks Docker, makes .env and providers.yaml,
+                                     # builds the images, pulls Strix's sandbox image
 nano .env                            # your keys; the file is chmod 600 and never committed
 nano providers.yaml                  # roles and daily spend caps (enforced in code)
 ```
+
+Strix uses the model of the `hunter` role in `providers.yaml`.
 
 ## Add a program
 
@@ -36,8 +56,17 @@ deploy/eva-vps.sh start acme
 ```
 
 `deploy/eva-vps.sh status acme` shows the containers, their health and the service state;
-`deploy/eva-vps.sh logs acme` follows the engine log. Settings (time between scans, mode, runs per
-day, memory) are in `deploy/vps.env`, or `deploy/acme.env` for one program.
+`deploy/eva-vps.sh logs acme` follows the scan log. Settings are in `deploy/vps.env`, or
+`deploy/acme.env` for one program:
+
+- `EVA_ENGINE` strix or eva; `EVA_STRIX_ARGS` (for example `--scan-mode deep`)
+- `EVA_EVERY` time between scans, `EVA_MAX_RUNS_PER_DAY`, `EVA_RECHECK`
+- `EVA_STRIX_MEM`, `EVA_SANDBOX_MEM`, `EVA_SANDBOX_CPUS` limits
+- `EVA_TOOLS_SUBNET`: a second program on the same VPS needs a different subnet, for example
+  `EVA_TOOLS_SUBNET=172.31.249.0/24` in `deploy/<second-program>.env`.
+
+Each scan's spend is capped by `budget.max_cost_usd` in `scope.yaml` (passed to Strix as
+`--max-budget`) and by the daily caps in `providers.yaml`, enforced by the gateway.
 
 ## When Eva waits for you
 
@@ -49,7 +78,10 @@ every 30 minutes (`EVA_RECHECK`) when:
 - a provider refused: you see it in the log and in `service/state.json`; it is not routed elsewhere;
 - a spend cap was reached: it waits for the next UTC day.
 
-Findings that pass the validator wait in `programs/<program>/review/` for you; nothing is submitted.
+Strix's own requests that change state (POST, PUT, DELETE and the like) are refused by the gateway
+unless you approved them, and Strix is told so in its brief. Findings wait for you in
+`programs/<program>/review/` (confirmed by Eva) and `programs/<program>/unproven/` (Strix said so,
+Eva could not confirm). Nothing is submitted.
 
 ## Updating
 
