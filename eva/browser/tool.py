@@ -7,7 +7,7 @@ How it is held in:
     (/v1/request) instead of by Chromium. The gateway applies scope.yaml, the
     out-of-scope list, rate limits, budgets, approvals for POST/PUT/PATCH/DELETE
     and the go step, records evidence, and answers. A refused request gets a
-    short "refused by Eva's gateway" page; nothing reaches the host.
+    short "refused by EVA's gateway" page; nothing reaches the host.
   * Chromium is started with its proxy set to 127.0.0.1:9 (nothing listens
     there), so a request that somehow skipped the route would fail, not leave.
   * Service workers are blocked (they can make requests the route cannot see),
@@ -139,7 +139,7 @@ class GatewayBrowser:
         route.fulfill(status=int(r.get("status") or 502), headers=out_headers, body=data)
 
     def _refused(self, route, url: str, reason: str) -> None:
-        msg = f"Refused by Eva's scope gateway: {reason}"
+        msg = f"Refused by EVA's scope gateway: {reason}"
         route.fulfill(status=403, headers={"Content-Type": "text/plain; charset=utf-8", "X-Eva-Refused": "1"},
                       body=msg.encode("utf-8"))
 

@@ -16,5 +16,5 @@
   turns a trusted link into phishing on a login flow.
 - Not a finding: a redirect only to the site's own hosts, a "you are
   leaving" page, or a redirect only after an extra click.
-- Deeper guides: kb_search bug_class=open_redirect source=strix-skills;
+- Deeper guides: kb_search bug_class=open_redirect source=core-skills;
   your operator's own pack: source=user_skills (chains with OAuth).

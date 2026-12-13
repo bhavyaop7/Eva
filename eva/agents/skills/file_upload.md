@@ -9,5 +9,5 @@
   files. A harmless marker file is enough. Delete what you uploaded if the
   site lets you (that is a DELETE: it waits for approval).
 - KB: kb_search bug_class=file_upload.
-- Deeper guides: kb_search bug_class=file_upload source=strix-skills; your
+- Deeper guides: kb_search bug_class=file_upload source=core-skills; your
   operator's own pack: kb_search bug_class=file_upload source=user_skills.

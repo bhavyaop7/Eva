@@ -6,5 +6,5 @@
   one to a host the program allows. Out-of-band checks need such a host.
 - Never read local files beyond a harmless one, never aim at internal hosts.
 - KB: kb_search bug_class=xxe.
-- Deeper guides: kb_search bug_class=xxe source=strix-skills; your
+- Deeper guides: kb_search bug_class=xxe source=core-skills; your
   operator's own pack: kb_search bug_class=xxe source=user_skills.

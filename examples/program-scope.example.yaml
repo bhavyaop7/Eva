@@ -2,11 +2,11 @@
 # "Example Corp" and its hosts are made up. Copy this into
 # programs/<name>/scope.yaml and replace every value with what the program's
 # own policy page says. If the policy does not allow automated or AI-assisted
-# testing, leave those two lines false: Eva refuses to start.
+# testing, leave those two lines false: EVA refuses to start.
 
 program: example-corp
 automation_allowed: true        # the policy allows automated testing
-# Bug classes the program says it does not accept (Eva skips them). Names: open_redirect, cors,
+# Bug classes the program says it does not accept (EVA skips them). Names: open_redirect, cors,
 # ssti, sqli, reflected_xss, idor, bola, bfla, info_disclosure.
 excluded_bug_classes: [open_redirect]
 ai_testing_allowed: true        # the policy allows AI-assisted testing

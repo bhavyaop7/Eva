@@ -6,5 +6,5 @@
   extra field in an update to your own object and read it back.
 - Updates are PUT or PATCH: each waits for approval. Use your own accounts.
 - KB: kb_search bug_class=mass_assignment.
-- Deeper guides: kb_search bug_class=mass_assignment source=strix-skills; your
+- Deeper guides: kb_search bug_class=mass_assignment source=core-skills; your
   operator's own pack: kb_search bug_class=mass_assignment source=user_skills.

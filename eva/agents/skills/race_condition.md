@@ -7,5 +7,5 @@
   auto_approve rule (max_uses) in scope.yaml for that one path.
 - Stay inside the program's rate limit. Never race payments with real money.
 - KB: kb_search bug_class=race_condition.
-- Deeper guides: kb_search bug_class=race_condition source=strix-skills; your
+- Deeper guides: kb_search bug_class=race_condition source=core-skills; your
   operator's own pack: kb_search bug_class=race_condition source=user_skills.

@@ -226,9 +226,12 @@ def _add_skill_page(kb: KB, *, source: str, licence: str, url_of, group: str, na
     return n
 
 
+UPSTREAM_PACKAGE = "strix"  # the package folder's name inside the upstream repository
+
+
 def import_mdskills(kb: KB, src: Source, path: str) -> int:
-    """Strix's skill pages: strix/skills/<group>/<name>.md, each split at its headings."""
-    root = os.path.join(path, "strix", "skills")
+    """the core skill pages: eva_core/skills/<group>/<name>.md, each split at its headings."""
+    root = os.path.join(path, UPSTREAM_PACKAGE, "skills")
     n = 0
     for group in sorted(os.listdir(root)):
         gdir = os.path.join(root, group)
@@ -237,12 +240,12 @@ def import_mdskills(kb: KB, src: Source, path: str) -> int:
         for f in sorted(os.listdir(gdir)):
             if not f.endswith(".md"):
                 continue
-            rel = os.path.join("strix", "skills", group, f)
+            rel = os.path.join(UPSTREAM_PACKAGE, "skills", group, f)
             with open(os.path.join(gdir, f), encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
             n += _add_skill_page(kb, source=src.name, licence=src.licence,
                                  url_of=lambda head, rel=rel: _github_url(src, rel, head), group=group,
-                                 name=f[:-3], text=text, footer="\n\n(Strix skill page, Apache-2.0)")
+                                 name=f[:-3], text=text, footer="\n\n(core skill page, Apache-2.0)")
     return n
 
 

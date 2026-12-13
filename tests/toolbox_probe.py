@@ -1,5 +1,5 @@
-"""Runs INSIDE a stand-in for Strix's sandbox container, on the "tools" network of
-deploy/docker-compose.strix.yml, during test_phase11_strix_docker.
+"""Runs INSIDE a stand-in for EVA's sandbox container, on the "tools" network of
+deploy/docker-compose.agents.yml, during test_phase11_agents_docker.
 
 Tries every way out, then the one allowed way (the gateway's forward proxy). One JSON
 line per check; exit 0 only if every check matched what is expected.

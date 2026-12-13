@@ -10,8 +10,8 @@
   you own (your second test account), never real users.
 - Use alert-free proofs where possible (a DOM change you can see in the
   browser tool) and never send anything that steals cookies or calls out.
-- Eva's reflection hunter submits reflected markers on GET only today; the
+- EVA's reflection hunter submits reflected markers on GET only today; the
   rest is reference for you and the browser tool.
 - KB: kb_search bug_class=xss, and bug_class=waf_bypass with text xss.
-- Deeper guides: kb_search bug_class=xss source=strix-skills; your
+- Deeper guides: kb_search bug_class=xss source=core-skills; your
   operator's own pack: kb_search bug_class=xss source=user_skills.

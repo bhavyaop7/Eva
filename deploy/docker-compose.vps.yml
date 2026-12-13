@@ -1,4 +1,4 @@
-# Eva as a long-running service on a Linux VPS: one compose project per program.
+# EVA as a long-running service on a Linux VPS: one compose project per program.
 #
 #   gateway -> networks "internal" and "egress". The only container that can reach the
 #              target, the model providers and the test-mail service. Holds sessions/,

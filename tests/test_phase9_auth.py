@@ -47,8 +47,8 @@ class ProgramConfig(unittest.TestCase):
         self.assertTrue(self.v(sc, "GET", "https://app.example.com/home").allowed)
 
     def test_user_agent_and_rules(self):
-        sc = parse_scope(helpers.base_scope(hosts=["a.example.com"], user_agent="Eva (smokie, HackerOne)", rules=["No DoS", "No spam"]))
-        self.assertEqual(sc.required_headers["User-Agent"], "Eva (smokie, HackerOne)")
+        sc = parse_scope(helpers.base_scope(hosts=["a.example.com"], user_agent="EVA (smokie, HackerOne)", rules=["No DoS", "No spam"]))
+        self.assertEqual(sc.required_headers["User-Agent"], "EVA (smokie, HackerOne)")
         self.assertEqual(sc.rules, ["No DoS", "No spam"])
         with self.assertRaises(ScopeError):
             parse_scope(helpers.base_scope(hosts=["a.example.com"], rules="no list"))

@@ -1,7 +1,7 @@
 """Phase 11: the gateway's forward-proxy mode, the toolbox's only exit.
 
 Real TLS on both sides: a tool (urllib here, curl in the toolbox) trusts only
-Eva's CA; the gateway trusts only the lab's own CA upstream.
+EVA's CA; the gateway trusts only the lab's own CA upstream.
 """
 
 import json
@@ -75,7 +75,7 @@ class ProxyMode(unittest.TestCase):
         self.srv = make_proxy_server(self.gw, self.ca)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         proxy = f"http://127.0.0.1:{self.srv.server_address[1]}"
-        tool_ctx = ssl.create_default_context(cafile=self.ca.public_cert)  # the tool trusts Eva's CA only
+        tool_ctx = ssl.create_default_context(cafile=self.ca.public_cert)  # the tool trusts EVA's CA only
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
                                                   urllib.request.HTTPSHandler(context=tool_ctx))
 

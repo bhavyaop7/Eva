@@ -1,10 +1,10 @@
-"""Test accounts Eva makes for auth testing, inside the gateway.
+"""Test accounts EVA makes for auth testing, inside the gateway.
 
 Off unless scope.yaml says test_accounts.create_allowed: true, and never more
 than test_accounts.max_accounts per program (every inbox counts, used or
 not). Every account is logged in the evidence database (table accounts) with
 its address, purpose and when it was made. Mailbox logins and the site
-passwords Eva picks are kept in sessions/.accounts.json and the vault, which
+passwords EVA picks are kept in sessions/.accounts.json and the vault, which
 only the gateway can read; agents only ever see placeholders.
 """
 
@@ -111,7 +111,7 @@ class AccountBook:
     def new_account(self, purpose: str) -> dict:
         if not self.cfg.create_allowed:
             return {"ok": False, "refused": "refuse",
-                    "reason": "this program does not allow Eva to create accounts (test_accounts.create_allowed)"}
+                    "reason": "this program does not allow EVA to create accounts (test_accounts.create_allowed)"}
         with self._lock:
             used = self._db.execute("SELECT COUNT(*) FROM accounts WHERE program = ?",
                                     (self.scope.program,)).fetchone()[0]

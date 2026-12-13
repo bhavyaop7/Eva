@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--api-deny-from", action="append", default=[], metavar="CIDR",
                    help="networks that may use only the proxy, never the API (the toolbox subnet)")
 
-    s = sub.add_parser("approve", help="approve or deny the POST/PUT/PATCH/DELETE requests Eva is waiting on")
+    s = sub.add_parser("approve", help="approve or deny the POST/PUT/PATCH/DELETE requests EVA is waiting on")
     s.add_argument("program")
     s.add_argument("--list", action="store_true", help="only list what is waiting")
     s.add_argument("--watch", action="store_true", help="keep asking as new requests arrive (Ctrl+C to stop)")
@@ -82,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("go", help="give your go for a live program (after the lab eval passed)")
     s.add_argument("program")
 
-    s = sub.add_parser("accounts", help="list the test accounts Eva made for a program")
+    s = sub.add_parser("accounts", help="list the test accounts EVA made for a program")
     s.add_argument("program")
 
     s = sub.add_parser("kb", help="reference knowledge base: import sources, search, stats (reference only)")
@@ -114,8 +114,8 @@ def main(argv: list[str] | None = None) -> int:
 
     runtime_args(sub.add_parser("recon", help="run deterministic recon through the gateway"))
     runtime_args(sub.add_parser("hunt", help="session check, recon, hunter, validator, triager, gates"))
-    s = sub.add_parser("strix", help="run a Strix scan (Strix 1.8.1) inside Eva's scope lock and gates",
-                       description="Everything after the program name goes to Strix (for example --scan-mode deep, "
+    s = sub.add_parser("run", help="run EVA's agent team (browser, terminal, proxy, Python) inside the scope lock and gates",
+                       description="Everything after the program name goes to the agent team (for example --scan-mode deep, "
                                    "--skills, --max-turns, --resume). MCP, --config, update and cloud options are "
                                    "refused; targets must pass scope.yaml.")
     s.add_argument("program")
@@ -124,16 +124,16 @@ def main(argv: list[str] | None = None) -> int:
                    help="gateway proxy host:port the sandbox uses; default $EVA_GATEWAY_PROXY")
     s.add_argument("--tools-network", default=os.environ.get("EVA_TOOLS_NETWORK"),
                    help="internal Docker network for the sandbox; default $EVA_TOOLS_NETWORK")
-    s.add_argument("--role", default="hunter", help="providers.yaml role whose model Strix uses")
-    s.add_argument("--interactive", action="store_true", help="Strix's terminal UI instead of headless")
+    s.add_argument("--role", default="hunter", help="providers.yaml role whose model the agents use")
+    s.add_argument("--interactive", action="store_true", help="the agents' terminal UI instead of headless")
     s.add_argument("--plan-only", action="store_true", help="print what would run, run nothing")
-    s.add_argument("strix_args", nargs="*", help="Strix options, after -- (e.g. -- --scan-mode deep)")
-    s = sub.add_parser("strix-skills", help="turn the security skills in your skill zip into Strix skill pages "
-                       "(kb/strix-skills); read from the zip, never extracted or run")
-    s.add_argument("zip", nargs="?", help="your skill zip; without it, list what Strix will load")
-    s = sub.add_parser("strix-import", help="bring a Strix run's findings into Eva's validators and review queue")
+    s.add_argument("agent_args", nargs="*", help="agent options, after -- (e.g. -- --scan-mode deep)")
+    s = sub.add_parser("skills", help="turn the security skills in your skill zip into agent skill pages "
+                       "(kb/agent-skills); read from the zip, never extracted or run")
+    s.add_argument("zip", nargs="?", help="your skill zip; without it, list what the agents will load")
+    s = sub.add_parser("import-findings", help="bring an agent run's findings into EVA's validators and review queue")
     s.add_argument("program")
-    s.add_argument("run_dir", nargs="?", help="strix_runs/<run>; default: the newest run of this program")
+    s.add_argument("run_dir", nargs="?", help="eva_runs/<run>; default: the newest run of this program")
     s.add_argument("--gateway", default=os.environ.get("EVA_GATEWAY"),
                    help="gateway API URL for re-checks; without it nothing is re-checked")
     for name, hlp in (("review", "list report drafts waiting for you"), ("findings", "list promoted findings"),
@@ -166,10 +166,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--target", help="base URL; default: first host in scope.yaml")
     s.add_argument("--gateway", help="gateway URL (sandbox mode); default: $EVA_GATEWAY")
     s.add_argument("--local-lab", action="store_true", help="run the gateway in this process (labs only)")
-    s.add_argument("--engine", choices=["eva", "strix"], default=os.environ.get("EVA_ENGINE", "eva"),
-                   help="eva: Eva's own hunters; strix: a Strix scan inside Eva's gates (default $EVA_ENGINE or eva)")
-    s.add_argument("--strix-args", default=os.environ.get("EVA_STRIX_ARGS", ""),
-                   help="options for each Strix scan, for example \"--scan-mode deep --max-turns 200\"")
+    s.add_argument("--engine", choices=["agents", "classic"], default=os.environ.get("EVA_ENGINE", "classic"),
+                   help="agents: EVA's agent team inside the gates; classic: the code-first hunters "
+                        "(default $EVA_ENGINE or classic)")
+    s.add_argument("--agent-args", default=os.environ.get("EVA_AGENT_ARGS", ""),
+                   help="options for each agent scan, for example \"--scan-mode deep --max-turns 200\"")
     s = sub.add_parser("health", help="is the service for a program alive? exit 0 yes, 1 no (Docker healthcheck)")
     s.add_argument("program")
     s.add_argument("--max-age", type=int, default=120, help="seconds since the last heartbeat (default 120)")
@@ -565,7 +566,7 @@ def cmd_dashboard(args) -> int:
     except (DashboardRefused, OSError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
-    print(f"Eva dashboard on 127.0.0.1:{d.port} ({'read only' if args.read_only else 'approvals on'})", flush=True)
+    print(f"EVA dashboard on 127.0.0.1:{d.port} ({'read only' if args.read_only else 'approvals on'})", flush=True)
     if not args.quiet:
         print("Open this link (it holds your dashboard token; keep it private):", flush=True)
         print(d.url, flush=True)
@@ -694,7 +695,7 @@ def cmd_approve(args) -> int:
             except ValueError as exc:
                 print(f"not recorded: {exc}")
                 continue
-            print("approved: Eva may send it once" if ans == "yes" else "denied: Eva will not send it")
+            print("approved: EVA may send it once" if ans == "yes" else "denied: EVA will not send it")
         if args.list or not args.watch:
             return 0
         try:
@@ -726,7 +727,7 @@ def cmd_prepare(args) -> int:
     for rule in sc.rules:
         print(f"  rule: {rule}")
     ta = sc.test_accounts
-    print(f"Test accounts: {'Eva may create up to ' + str(ta.max_accounts) + ' (' + ta.email.mode + ')' if ta.create_allowed else 'Eva creates none; you log in yourself'}")
+    print(f"Test accounts: {'EVA may create up to ' + str(ta.max_accounts) + ' (' + ta.email.mode + ')' if ta.create_allowed else 'EVA creates none; you log in yourself'}")
     b = sc.budget
     print(f"Budget per run: {b.max_target_requests} target requests, {b.max_model_calls} model calls, "
           f"${b.max_cost_usd} model spend, {b.calls_per_hypothesis} calls per hypothesis")
@@ -757,7 +758,7 @@ def cmd_go(args) -> int:
         print("Note: that eval ran with the scripted demo provider. It proves the harness, not your model.")
     cmd_prepare(args)
     try:
-        ans = input(f"Type the program name ({sc.program}) to let Eva send requests to it: ").strip()
+        ans = input(f"Type the program name ({sc.program}) to let EVA send requests to it: ").strip()
     except EOFError:
         ans = ""
     if ans != sc.program:
@@ -782,7 +783,7 @@ def cmd_accounts(args) -> int:
         rows = []
     db.close()
     if not rows:
-        print("Eva has made no test accounts for this program")
+        print("EVA has made no test accounts for this program")
     for r in rows:
         print(f"{r[0]}  {r[1]}  {r[2]}  {r[3] or '-'}  {r[5]}  session={r[6] or '-'}  ({r[4]})")
     return 0
@@ -845,13 +846,13 @@ def cmd_serve(args) -> int:
         return 2
     svc = Service(_root(args), args.program, every_s=every, mode=args.mode, max_runs_per_day=args.max_runs_per_day,
                   recheck_s=recheck, gateway_url=args.gateway, local_lab=args.local_lab, target=args.target)
-    if args.engine == "strix":
+    if args.engine == "agents":
         import shlex
-        from . import strixserve
-        extra = shlex.split(args.strix_args or "")
+        from . import agentserve
+        extra = shlex.split(args.agent_args or "")
         gw = args.gateway or os.environ.get("EVA_GATEWAY")
-        svc._build = lambda: strixserve.build(svc.root, svc.program, gw)
-        svc._run = lambda rt, control: strixserve.run(rt, control, svc.log, extra)
+        svc._build = lambda: agentserve.build(svc.root, svc.program, gw)
+        svc._run = lambda rt, control: agentserve.run(rt, control, svc.log, extra)
     install_signal_handlers(svc)
     try:
         return svc.serve()
@@ -866,13 +867,13 @@ def cmd_health(args) -> int:
     return 0 if ok else 1
 
 
-def _strix_import(args, pdir, scope, run_dir=None) -> int:
+def _eva_import(args, pdir, scope, run_dir=None) -> int:
     from .hunt.db import HuntDB
     from .hunt.validator import Validator
-    from .strixfindings import import_run, latest_run
-    run_dir = run_dir or latest_run(os.path.join(pdir, "strix"))
+    from .agentfindings import import_run, latest_run
+    run_dir = run_dir or latest_run(os.path.join(pdir, "agents"))
     if not run_dir:
-        print("no Strix run with findings yet for this program", file=sys.stderr)
+        print("no agent run with findings yet for this program", file=sys.stderr)
         return 2
     egress = make_validator = store = None
     if args.gateway:
@@ -891,32 +892,32 @@ def _strix_import(args, pdir, scope, run_dir=None) -> int:
         if store:
             store.close()
     for r in res:
-        print(f"{r.get('strix_id')}: {r.get('status')}: {r.get('title')}\n    {r.get('reason')}")
+        print(f"{r.get('eva_id')}: {r.get('status')}: {r.get('title')}\n    {r.get('reason')}")
     n = sum(1 for r in res if r.get("status") == "validated")
-    print(f"{len(res)} Strix report(s); {n} validated by Eva and drafted in review/. Eva never submits.")
+    print(f"{len(res)} agent report(s); {n} validated by EVA and drafted in review/. EVA never submits.")
     return 0
 
 
-def cmd_strix_import(args) -> int:
+def cmd_eva_import(args) -> int:
     pdir = _program_dir(args)
-    return _strix_import(args, pdir, load_scope(os.path.join(pdir, "scope.yaml")), args.run_dir)
+    return _eva_import(args, pdir, load_scope(os.path.join(pdir, "scope.yaml")), args.run_dir)
 
 
-def cmd_strix(args) -> int:
-    from . import strixrun
+def cmd_eva(args) -> int:
+    from . import agentrun
     from .app import load_provider_config
     args.root = os.path.abspath(_root(args))
     pdir = _program_dir(args)
     scope = load_scope(os.path.join(pdir, "scope.yaml"))
     if not args.gateway:
-        print("refused: Strix runs only behind the gateway; set EVA_GATEWAY (deploy/docker-compose.strix.yml"
+        print("refused: agent runs only behind the gateway; set EVA_GATEWAY (deploy/docker-compose.agents.yml"
               " sets it)", file=sys.stderr)
         return 2
     try:
-        health = strixrun.gateway_health(args.gateway)
-        strixrun.check_gateway(health)
+        health = agentrun.gateway_health(args.gateway)
+        agentrun.check_gateway(health)
         if health.get("program") not in (None, scope.program):
-            raise strixrun.StrixRefused(f"the gateway serves {health.get('program')}, not {scope.program}")
+            raise agentrun.EvaRefused(f"the gateway serves {health.get('program')}, not {scope.program}")
         cfg, _env, _note = load_provider_config(_root(args), args.gateway)
         sessions = []
         try:
@@ -924,11 +925,11 @@ def cmd_strix(args) -> int:
             sessions = HttpEgress(args.gateway).session_labels()
         except Exception:  # noqa: BLE001 - sessions are optional for the brief
             sessions = []
-        plan = strixrun.plan(pdir, scope, gateway_url=args.gateway, gateway_proxy=args.proxy or "",
+        plan = agentrun.plan(pdir, scope, gateway_url=args.gateway, gateway_proxy=args.proxy or "",
                              tools_network=args.tools_network or "", providers=cfg, provider_role=args.role,
-                             extra_args=[a for a in args.strix_args if a != "--"], sessions=sessions,
+                             extra_args=[a for a in args.agent_args if a != "--"], sessions=sessions,
                              interactive=args.interactive)
-    except (strixrun.StrixRefused, OSError) as exc:
+    except (agentrun.EvaRefused, OSError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     if args.plan_only:
@@ -936,35 +937,36 @@ def cmd_strix(args) -> int:
         print(json.dumps({"argv": plan.argv, "env": shown, "workdir": plan.workdir}, indent=2))
         return 0
     started = time.time()
-    code = strixrun.run(plan)
-    print(f"Strix finished with code {code}; bringing its findings into Eva", flush=True)
+    code = agentrun.run(plan)
+    print(f"The agents finished with code {code}; bringing its findings into EVA", flush=True)
     os.chdir(_root(args))
-    from .strixfindings import latest_run
+    from .agentfindings import latest_run
     run_dir = latest_run(plan.workdir)
     if run_dir and os.path.getmtime(run_dir) >= started - 5:
-        _strix_import(args, pdir, scope, run_dir)
+        _eva_import(args, pdir, scope, run_dir)
     return code
 
 
-def cmd_strix_skills(args) -> int:
-    from . import strixskills
+def cmd_agent_skills(args) -> int:
+    from . import agentskills
     root = _root(args)
     if args.zip:
         try:
-            rows = strixskills.import_zip(args.zip, os.path.join(root, "kb"))
-        except strixskills.SkillImportError as exc:
+            rows = agentskills.import_zip(args.zip, os.path.join(root, "kb"))
+        except agentskills.SkillImportError as exc:
             print(f"refused: {exc}")
             return 1
         for r in rows:
             print(f"  bbp/{r['name']:<32} {r['chars']:>7} chars" + ("  (cut; full text goes to the sandbox)" if r["cut"] else ""))
-        print(f"{len(rows)} skill(s) written to kb/strix-skills/bbp; Strix lists them as yours.")
+        print(f"{len(rows)} skill(s) written to kb/agent-skills/bbp; the agents list them as yours.")
         return 0
-    for d in strixskills.skill_dirs(root):
+    for d in agentskills.skill_dirs(root):
         n = sum(len([f for f in fs if f.endswith(".md")]) for _, _, fs in os.walk(d))
         print(f"{d}: {n} page(s)")
     return 0
 
 
-_COMMANDS.update({"serve": cmd_serve, "strix-skills": cmd_strix_skills, "health": cmd_health, "strix": cmd_strix, "strix-import": cmd_strix_import})
+_COMMANDS.update({"serve": cmd_serve, "skills": cmd_agent_skills, "health": cmd_health, "run": cmd_eva,
+                  "import-findings": cmd_eva_import})
 _COMMANDS.update({"approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
                   "kb": cmd_kb})

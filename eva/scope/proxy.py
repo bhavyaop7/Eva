@@ -23,14 +23,14 @@ less than a request from the engine.
 - Accept-Encoding is removed so responses arrive uncompressed and the vault can
   find credentials in them.
 - http://eva-gateway.accounts/ is answered by the gateway itself: test accounts with a
-  temp-mail inbox, under the same rules as Eva's own (only when scope.yaml allows
+  temp-mail inbox, under the same rules as EVA's own (only when scope.yaml allows
   account creation, never past test_accounts.max_accounts, each one in the evidence
   database). Passwords and codes come back as placeholders that only work through this
   gateway; mail links come back as in-scope placeholder links.
     POST /new            {"purpose": "..."}  -> account_id, email, password placeholder
     GET  /inbox/<id>     the account's mail, digested (no real links or codes)
     POST /mark/<id>      {"status": "...", "session_label": "..."}
-- http://eva-gateway.kb/ is answered by the gateway too: read-only search of Eva's
+- http://eva-gateway.kb/ is answered by the gateway too: read-only search of EVA's
   knowledge base (payloads, cheat sheets, skill pages, disclosed report titles), marked
   as reference text that is never evidence.
     GET /search?q=TEXT&class=BUG_CLASS&tech=TECH&source=SOURCE&limit=N
@@ -122,7 +122,7 @@ def make_proxy_server(gw, ca: CertAuthority, host: str = "127.0.0.1", port: int 
                 self.wfile.write(body)
 
         def _refuse(self, code: int, verdict: str, reason: str, extra=()) -> None:
-            body = (f"Eva gateway refused this request ({verdict}): {reason}\n").encode("utf-8", "replace")
+            body = (f"EVA gateway refused this request ({verdict}): {reason}\n").encode("utf-8", "replace")
             self._send(code, body, [("Content-Type", "text/plain; charset=utf-8"), ("X-Eva-Refused", verdict),
                                     *extra])
 

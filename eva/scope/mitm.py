@@ -104,7 +104,7 @@ class CertAuthority:
         with tempfile.TemporaryDirectory() as tmp:
             cnf = os.path.join(tmp, "ca.cnf")
             with open(cnf, "w", encoding="ascii") as f:
-                f.write("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=Eva gateway CA (this program only)\n")
+                f.write("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=EVA gateway CA (this program only)\n")
                 f.write("\n".join(ext) + "\n")
             _run(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", self.key], tmp)
             os.chmod(self.key, 0o600)

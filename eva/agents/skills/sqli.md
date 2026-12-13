@@ -14,5 +14,5 @@
   OUTFILE. One true/false pair or the database version proves it.
 - Not a finding: a generic 500 on a quote with no boolean difference, an
   error that only shows input validation, or a WAF block page.
-- Deeper guides: kb_search bug_class=sqli source=strix-skills; your
+- Deeper guides: kb_search bug_class=sqli source=core-skills; your
   operator's own pack: source=user_skills; tech=mysql|postgres|mssql.

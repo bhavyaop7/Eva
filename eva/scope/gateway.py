@@ -332,7 +332,7 @@ class Gateway:
     def session_labels(self) -> list[str]:
         return self.sessions.labels()
 
-    # ---- test accounts and sessions Eva makes ------------------------------
+    # ---- test accounts and sessions EVA makes ------------------------------
     def _link_in_scope(self, url: str) -> bool:
         d = decide(self.scope, "GET", url)
         return d.allowed and not d.third_party
@@ -380,7 +380,7 @@ class Gateway:
             self.sessions.save(label, real)
         except SessionError as exc:
             return {"ok": False, "error": str(exc)}
-        self.log.info("session %s saved by Eva for %s", label, host)
+        self.log.info("session %s saved by EVA for %s", label, host)
         return {"ok": True, "label": label}
 
     def _body(self, spec: dict) -> bytes | None:

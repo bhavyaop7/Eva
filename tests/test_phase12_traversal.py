@@ -9,7 +9,7 @@ import unittest
 from test_phase10_classes import LabCase, cand
 
 from eva.hunt.validator import Validator
-from eva.strixfindings import VALIDATED_CLASSES, bug_class
+from eva.agentfindings import VALIDATED_CLASSES, bug_class
 
 
 class Traversal(LabCase):
@@ -51,7 +51,7 @@ class Traversal(LabCase):
         c["poc"]["method"] = "POST"
         self.assertEqual(v.validate(c)["verdict"], "needs_approval")
 
-    def test_strix_titles_map_to_the_class(self):
+    def test_eva_titles_map_to_the_class(self):
         self.assertIn("path_traversal", VALIDATED_CLASSES)
         for t in ("Path Traversal in download", "Local File Inclusion via page", "Arbitrary file read in export"):
             self.assertEqual(bug_class({"title": t}), "path_traversal", t)

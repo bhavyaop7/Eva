@@ -1,11 +1,11 @@
-# systemd template unit: one Eva service per program, started at boot.
+# systemd template unit: one EVA service per program, started at boot.
 # Installed by deploy/eva-vps.sh install (it replaces /opt/eva with your repo path).
 #   systemctl enable --now eva@acme      start acme now and after every reboot
 #   systemctl status eva@acme            docker compose ps for acme
 # Crashes inside the containers are handled by Docker's restart policy; this unit
 # makes sure the project is up after a reboot and stops it cleanly on shutdown.
 [Unit]
-Description=Eva bug bounty service for program %i
+Description=EVA bug bounty service for program %i
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
@@ -15,7 +15,7 @@ Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=/opt/eva
 Environment=EVA_PROGRAM=%i
-# eva-vps.sh picks the compose file from EVA_ENGINE (strix or eva) and removes any Strix
+# eva-vps.sh picks the compose file from EVA_ENGINE (agents or classic) and removes any EVA
 # sandbox container a crash left behind.
 ExecStart=/opt/eva/deploy/eva-vps.sh up %i
 ExecStop=/opt/eva/deploy/eva-vps.sh down %i

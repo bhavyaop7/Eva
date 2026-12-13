@@ -32,7 +32,7 @@ from textual.widgets import Input, RichLog, Static
 from ..scope.model import ScopeError, load_scope
 from .events_text import clean, format_event  # noqa: F401 - also used by the tests
 
-TITLE = "Eva"
+TITLE = "EVA"
 
 HELP = [
     ("/program [name]", "pick a program (no name: list them)"),
@@ -110,7 +110,7 @@ class EvaApp(App):
 
     def on_mount(self) -> None:
         self.title = TITLE
-        self.say("bold", "Eva: you review and submit everything; the harness never submits.")
+        self.say("bold", "EVA: you review and submit everything; the harness never submits.")
         where = f"sandbox, gateway {self.gateway}" if self.gateway else (
             "local lab (gateway in this process)" if self.local_lab else
             "no gateway set: /hunt needs the sandbox (scripts\\hunt.ps1) or --local-lab for a lab")
@@ -131,7 +131,7 @@ class EvaApp(App):
         prog = self.program or "none"
         tgt = self.target or (self._default_target() or "-")
         self.query_one("#banner", Static).update(Text.assemble(
-            ("Eva", "bold"), "  ", ("program ", "dim"), (prog, "bold"), "  ", ("target ", "dim"), tgt, "  ",
+            ("EVA", "bold"), "  ", ("program ", "dim"), (prog, "bold"), "  ", ("target ", "dim"), tgt, "  ",
             ("mode ", "dim"), (self.mode, "bold green" if self.mode == "HUNT" else "bold yellow"), "  ",
             ("scan ", "dim"), (self.scan_mode or "default", "bold")))
         b = self.live_budget
@@ -528,7 +528,7 @@ class EvaApp(App):
                 for line in fh.read().splitlines():
                     self.say("white", clean(line))
             self.say("yellow", "read it, check it, write the impact yourself and submit it yourself. "
-                               "Eva never submits.")
+                               "EVA never submits.")
             return
         self.say("white", f"{len(files)} draft(s) waiting for you in {d}")
         for f in files:

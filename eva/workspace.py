@@ -89,7 +89,7 @@ rules: []
   # - "Do not contact support or other users"
 
 # Test accounts. Off unless the program allows you to create accounts.
-# Eva never makes more than max_accounts, logs each one in the evidence
+# EVA never makes more than max_accounts, logs each one in the evidence
 # store, and keeps its password and tokens in sessions/ only.
 test_accounts:
   create_allowed: false

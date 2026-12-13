@@ -34,10 +34,10 @@ SOURCES: tuple[Source, ...] = (
            "fd05f032bd1a200e0346c189caa67477e47f42b0", "CC-BY-SA-4.0", "LICENSE.md",
            "Attribution-ShareAlike 4.0 International", "owasp",
            "OWASP Cheat Sheet Series; each entry keeps its attribution and licence."),
-    Source("strix-skills", "https://github.com/usestrix/strix.git",
+    Source("core-skills", "https://github.com/usestrix/strix.git",
            "826bd575af73700d822b5cf33ebd58c8807aede5", "Apache-2.0", "LICENSE",
            "Apache License", "mdskills",
-           "Strix's skill pages (strix/skills): testing guides per bug class, protocol, framework and "
+           "the core skill pages (eva_core/skills): testing guides per bug class, protocol, framework and "
            "tool. Apache-2.0; each entry links back to the page at the pinned commit."),
     Source("hackerone-reports", "https://github.com/reddelexc/hackerone-reports.git",
            "1e1dcf5db2274f7a419b59af6f74bdd3c9b2a193", "none", "", "", "h1csv",

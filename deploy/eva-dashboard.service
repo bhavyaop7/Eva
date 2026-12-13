@@ -1,9 +1,9 @@
-# systemd unit: Eva's web dashboard for every program, on 127.0.0.1 only.
+# systemd unit: EVA's web dashboard for every program, on 127.0.0.1 only.
 # Installed by deploy/eva-vps.sh dashboard-install (it replaces /opt/eva with your repo path and
 # EVA_USER with the owner of programs/). Reach it from your computer through an SSH tunnel:
 #   ssh -N -L 8765:127.0.0.1:8765 you@your-vps     then open the link from eva-vps.sh dashboard-link
 [Unit]
-Description=Eva web dashboard (127.0.0.1 only)
+Description=EVA web dashboard (127.0.0.1 only)
 After=network-online.target
 
 [Service]

@@ -1,10 +1,10 @@
-"""Phase 11: test accounts with a temp-mail inbox, for Strix's sandbox.
+"""Phase 11: test accounts with a temp-mail inbox, for EVA's sandbox.
 
-Strix's tools reach the world only through the gateway's forward proxy, so the
+EVA's tools reach the world only through the gateway's forward proxy, so the
 gateway answers http://eva-gateway.accounts/ itself. This drives the whole
-sign-up the way a Strix agent would, over the proxy only: new account, sign up
+sign-up the way a EVA agent would, over the proxy only: new account, sign up
 with the password placeholder, read the inbox, follow the mail link
-placeholder, log in, use the session. Same gates as Eva's own: off unless the
+placeholder, log in, use the session. Same gates as EVA's own: off unless the
 program allows it, a per-program cap, every account in evidence.db.
 """
 

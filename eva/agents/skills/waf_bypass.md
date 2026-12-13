@@ -8,7 +8,7 @@
   limits and program rules still apply to every try, and many programs ask
   you not to hammer their WAF. Keep tries few and deliberate.
 - A blocked request is a result, not a failure to route around with another
-  host or a direct IP. Eva refuses out-of-scope hosts and IPs anyway.
+  host or a direct IP. EVA refuses out-of-scope hosts and IPs anyway.
 - KB: kb_search bug_class=waf_bypass, plus the class you are testing.
-- Deeper guides: kb_search bug_class=waf_bypass source=strix-skills; your
+- Deeper guides: kb_search bug_class=waf_bypass source=core-skills; your
   operator's own pack: kb_search bug_class=waf_bypass source=user_skills.

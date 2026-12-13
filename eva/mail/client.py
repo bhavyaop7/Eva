@@ -5,7 +5,7 @@
   lab             the same API on a local fake (tests and the auth lab), loopback only
   platform_alias  your HackerOne or Bugcrowd alias (for example
                   you+{tag}@wearehackerone.com) that forwards to a mailbox you
-                  own; Eva reads that mailbox over IMAP (SSL), with the login in
+                  own; EVA reads that mailbox over IMAP (SSL), with the login in
                   .env, and only reads mail sent to the exact alias it made.
 
 Nothing here follows redirects or talks to any other host.
@@ -131,7 +131,7 @@ class MailTmApi:
 
 class ImapAlias:
     """Your platform alias, read from your own mailbox over IMAP SSL. Only
-    messages whose To or Delivered-To is the exact alias Eva made are read."""
+    messages whose To or Delivered-To is the exact alias EVA made are read."""
 
     def __init__(self, host: str, port: int, user: str, password: str, folder: str = "INBOX") -> None:
         if not user or not password:

@@ -1,4 +1,4 @@
-"""Map free text (a folder name, a heading, a report's weakness type) to Eva's
+"""Map free text (a folder name, a heading, a report's weakness type) to EVA's
 bug-class names and to tech-stack tags. Plain keyword rules, no model."""
 
 from __future__ import annotations

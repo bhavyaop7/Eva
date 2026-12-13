@@ -1,4 +1,4 @@
-# approve.ps1 - answer the POST/PUT/PATCH/DELETE requests Eva is waiting on.
+# approve.ps1 - answer the POST/PUT/PATCH/DELETE requests EVA is waiting on.
 # Usage (from the repo root, in a second window while a scan runs):
 #   powershell -ExecutionPolicy Bypass -File scripts\approve.ps1 -Program my-program
 #   powershell -ExecutionPolicy Bypass -File scripts\approve.ps1 -Program my-program -List

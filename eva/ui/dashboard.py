@@ -1,9 +1,9 @@
-"""eva dashboard: one web dashboard for every program in this Eva folder.
+"""eva dashboard: one web dashboard for every program in this EVA folder.
 
     python -m eva dashboard [--port 8765] [--read-only] [--allow-host NAME] [--link]
 
 What it shows: each program's service (status, heartbeat, why it waits), the go
-step, the scope in short, Eva's runs with a live event feed, Strix runs, findings
+step, the scope in short, EVA's runs with a live event feed, agent runs, findings
 with their validator verdict and evidence, report drafts waiting for you, test
 accounts, requests the gateway refused, model spend against your caps, free disk
 and the service log.
@@ -23,7 +23,7 @@ Safety:
   it through DNS rebinding.
 - Forms carry a per-session CSRF token, and Origin, when the browser sends it,
   must be this dashboard.
-- Everything from a target, Strix or a model is escaped; the page script writes
+- Everything from a target, EVA or a model is escaped; the page script writes
   text only (textContent). CSP allows scripts from this dashboard only.
 - Databases are opened read only.
 """
@@ -50,7 +50,7 @@ CAND_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 EV_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 APR_ID = re.compile(r"^apr_[0-9a-f]{12}$")
 DRAFT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.md$")
-STRIX_RUN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
+EVA_RUN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
 
 TOKEN_FILE = os.path.join(".dashboard", "token")
 COOKIE = "eva_dash"
@@ -409,8 +409,8 @@ class Dashboard:
 
     def login_page(self, error: str = "") -> str:
         err = f"<p class='bad'>{e(error)}</p>" if error else ""
-        return ("<!doctype html><html><head><meta charset='utf-8'><title>Eva: sign in</title>"
-                f"<style>{CSS}</style></head><body><main><h1>Eva dashboard</h1>{err}"
+        return ("<!doctype html><html><head><meta charset='utf-8'><title>EVA: sign in</title>"
+                f"<style>{CSS}</style></head><body><main><h1>EVA dashboard</h1>{err}"
                 "<p>Paste the dashboard token (<span class='mono'>eva dashboard --link</span> prints a link with it).</p>"
                 "<form method='post' action='/login'><input type='password' name='token' autocomplete='off' "
                 "autofocus> <button type='submit'>Sign in</button></form></main></body></html>")
@@ -514,13 +514,13 @@ class Dashboard:
                      "SELECT verdict, COUNT(*) AS n FROM gate_log GROUP BY verdict")
         return {r["verdict"]: r["n"] for r in rows}
 
-    def strix_runs(self, pdir: str) -> list[dict]:
-        from ..housekeeping import strix_runs_dir
-        base = strix_runs_dir(pdir)
+    def eva_runs(self, pdir: str) -> list[dict]:
+        from ..housekeeping import eva_runs_dir
+        base = eva_runs_dir(pdir)
         out = []
         for name in os.listdir(base) if os.path.isdir(base) else []:
             d = os.path.join(base, name)
-            if not STRIX_RUN.match(name) or os.path.islink(d) or not os.path.isdir(d):
+            if not EVA_RUN.match(name) or os.path.islink(d) or not os.path.isdir(d):
                 continue
             rec = self._read_json(os.path.join(d, "run.json"), {})
             vulns = self._read_json(os.path.join(d, "vulnerabilities.json"), [])
@@ -598,7 +598,7 @@ class Dashboard:
     def page(self, title: str, body: str, sess: dict, api: str = "") -> str:
         out = (f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' "
                f"content='width=device-width,initial-scale=1'><title>{e(title)}</title><style>{CSS}</style></head>"
-               f"<body data-api='{e(api)}'><header><b>Eva</b><nav><a href='/'>Programs</a>"
+               f"<body data-api='{e(api)}'><header><b>EVA</b><nav><a href='/'>Programs</a>"
                "<a href='/spend'>Spend</a></nav><span class='mut' style='margin-left:auto'>"
                + ("read only" if self.read_only else "approvals on") +
                f"</span><form class='inline' method='post' action='/logout'><input type='hidden' name='csrf' "
@@ -660,8 +660,8 @@ class Dashboard:
                 return self.evidence_page(program, pdir, ident, sess)
             if kind == "review" and DRAFT.match(ident):
                 return self.draft_page(program, pdir, ident, sess)
-            if kind == "strix" and STRIX_RUN.match(ident):
-                return self.strix_page(program, pdir, ident, sess)
+            if kind == "agents" and EVA_RUN.match(ident):
+                return self.eva_page(program, pdir, ident, sess)
             if kind == "log" and not ident:
                 return 200, self.log_page(program, pdir, sess), H
         return 404, "not found", "text/plain; charset=utf-8"
@@ -726,9 +726,9 @@ class Dashboard:
                  + "".join(rows) + "</table>") if rows else \
             "<p>No programs yet. Make one with <span class='mono'>python -m eva init &lt;program&gt;</span>.</p>"
         body = (f"<h1>Programs</h1><div class='grid'>{cards}</div><h2>Each program</h2>{table}"
-                "<p class='mut'>Eva never submits anything. Drafts wait for you to read and submit yourself. "
+                "<p class='mut'>EVA never submits anything. Drafts wait for you to read and submit yourself. "
                 "This page refreshes by itself.</p>")
-        return self.page("Eva: programs", body, sess, api="/api/overview")
+        return self.page("EVA: programs", body, sess, api="/api/overview")
 
     def program_page(self, program: str, pdir: str, sess: dict) -> str:
         P = quote(program)
@@ -802,12 +802,12 @@ class Dashboard:
         if dr:
             out.append("<table><tr><th>draft</th><th>title</th><th>written</th></tr>" + "".join(
                 f"<tr><td><a href='/p/{P}/review/{quote(f)}'>{e(f)}</a></td><td>{e(t)}</td><td>{e(_when(m))}</td></tr>"
-                for f, t, m in dr) + "</table><p class='mut'>Read each one and submit it yourself. Eva never submits.</p>")
+                for f, t, m in dr) + "</table><p class='mut'>Read each one and submit it yourself. EVA never submits.</p>")
         else:
             out.append("<p class='mut'>No drafts.</p>")
 
         # runs
-        out.append("<h2>Eva runs</h2>")
+        out.append("<h2>Hunt runs</h2>")
         runs = self.runs(pdir)
         if runs:
             out.append("<table><tr><th>run</th><th>status</th><th>mode</th><th>started</th><th>candidates</th>"
@@ -820,19 +820,19 @@ class Dashboard:
                            f"<td>{e(m.get('promoted', '-'))}</td><td class='mut'>{e((r.get('reason') or '')[:120])}</td></tr>")
             out.append("</table>")
         else:
-            out.append("<p class='mut'>No Eva runs yet.</p>")
+            out.append("<p class='mut'>No hunt runs yet.</p>")
 
-        out.append("<h2>Strix runs</h2>")
-        sr = self.strix_runs(pdir)
+        out.append("<h2>Agent runs</h2>")
+        sr = self.eva_runs(pdir)
         if sr:
-            out.append("<table><tr><th>run</th><th>status</th><th>started</th><th>ended</th><th>Strix findings</th></tr>"
-                       + "".join(f"<tr><td><a href='/p/{P}/strix/{quote(r['name'])}'>{e(r['name'])}</a></td>"
+            out.append("<table><tr><th>run</th><th>status</th><th>started</th><th>ended</th><th>agent findings</th></tr>"
+                       + "".join(f"<tr><td><a href='/p/{P}/agents/{quote(r['name'])}'>{e(r['name'])}</a></td>"
                                  f"<td>{e(r['status'])}</td><td>{e(r['start'])}</td><td>{e(r['end'])}</td>"
                                  f"<td>{e(r['findings'])}</td></tr>" for r in sr[:50]) + "</table>"
-                       "<p class='mut'>Strix's own findings are claims until Eva's validators check them; checked ones "
+                       "<p class='mut'>The agents' findings are claims until EVA's validators check them; checked ones "
                        "appear under Findings.</p>")
         else:
-            out.append("<p class='mut'>No Strix runs yet.</p>")
+            out.append("<p class='mut'>No agent runs yet.</p>")
 
         # scope
         out.append("<h2>Scope in short</h2>")
@@ -849,7 +849,7 @@ class Dashboard:
                        f"<tr><th>rate</th><td>{e(sc.default_rps)} requests/second per host</td></tr>"
                        f"<tr><th>budget per run</th><td>{e(b.max_target_requests)} target requests, {e(b.max_model_calls)} "
                        f"model calls, ${e(b.max_cost_usd)}</td></tr>"
-                       f"<tr><th>test accounts</th><td>{e('up to ' + str(ta.max_accounts) + ' (' + ta.email.mode + ')' if ta.create_allowed else 'Eva makes none')}</td></tr>"
+                       f"<tr><th>test accounts</th><td>{e('up to ' + str(ta.max_accounts) + ' (' + ta.email.mode + ')' if ta.create_allowed else 'EVA makes none')}</td></tr>"
                        "</table><p class='mut'>Change scope in scope.yaml, then run eva prepare and eva go again.</p>")
             gc = self.gate_counts(pdir)
             if gc:
@@ -858,7 +858,7 @@ class Dashboard:
         # accounts and refusals
         acc = self.accounts(pdir)
         if acc:
-            out.append("<h2>Test accounts Eva made</h2><table><tr><th>id</th><th>made</th><th>mail</th><th>address</th>"
+            out.append("<h2>Test accounts EVA made</h2><table><tr><th>id</th><th>made</th><th>mail</th><th>address</th>"
                        "<th>status</th><th>session</th></tr>" + "".join(
                            f"<tr><td>{e(a['id'])}</td><td>{e(_when(a['ts']))}</td><td>{e(a['mode'])}</td>"
                            f"<td class='mono'>{e(a.get('email') or '-')}</td><td>{e(a['status'])}</td>"
@@ -870,7 +870,7 @@ class Dashboard:
                            f"<tr><td>{e(_when(r['ts']))}</td><td class='mono'>{e(r['method'])} {e(r['url'][:160])}</td>"
                            f"<td>{e(r['verdict'])}</td><td class='mut'>{e(r['reason'][:160])}</td></tr>" for r in ref)
                        + "</table>")
-        return self.page(f"Eva: {program}", "".join(out), sess, api=f"/api/p/{P}")
+        return self.page(f"EVA: {program}", "".join(out), sess, api=f"/api/p/{P}")
 
     def run_page(self, program: str, pdir: str, run_id: str, sess: dict) -> tuple[int, str, str]:
         if not _rows(os.path.join(pdir, "hunt.db"), "SELECT id FROM runs WHERE id = ?", (run_id,)):
@@ -880,7 +880,7 @@ class Dashboard:
         out = [f"<p><a href='/p/{P}'>{e(program)}</a></p><h1>{e(run_id)}</h1>"]
         report = os.path.join(pdir, "runs", run_id, "report.html")
         if os.path.exists(report):
-            out.append(f"<p>The full report Eva wrote at the end of this run: <a href='/p/{P}/run/{quote(run_id)}?report=1'>"
+            out.append(f"<p>The full report EVA wrote at the end of this run: <a href='/p/{P}/run/{quote(run_id)}?report=1'>"
                        "open it</a>.</p>")
         if cands:
             out.append("<h2>Findings from this run</h2><ul>" + "".join(
@@ -982,24 +982,24 @@ class Dashboard:
             text = fh.read(400_000)
         P = quote(program)
         body = (f"<p><a href='/p/{P}'>{e(program)}</a></p><h1>{e(name)}</h1>"
-                "<p class='mut'>The draft as Eva wrote it. Check it, edit it in your editor, and submit it yourself "
-                f"on the platform. Eva never submits.</p><pre>{e(text)}</pre>")
+                "<p class='mut'>The draft as EVA wrote it. Check it, edit it in your editor, and submit it yourself "
+                f"on the platform. EVA never submits.</p><pre>{e(text)}</pre>")
         return 200, self.page(name, body, sess), "text/html; charset=utf-8"
 
-    def strix_page(self, program: str, pdir: str, name: str, sess: dict) -> tuple[int, str, str]:
-        from ..housekeeping import strix_runs_dir
-        d = os.path.join(strix_runs_dir(pdir), name)
+    def eva_page(self, program: str, pdir: str, name: str, sess: dict) -> tuple[int, str, str]:
+        from ..housekeeping import eva_runs_dir
+        d = os.path.join(eva_runs_dir(pdir), name)
         if os.path.islink(d) or not os.path.isdir(d):
-            return 404, "no such Strix run", "text/plain; charset=utf-8"
+            return 404, "no such agent run", "text/plain; charset=utf-8"
         rec = self._read_json(os.path.join(d, "run.json"), {})
         vulns = self._read_json(os.path.join(d, "vulnerabilities.json"), [])
         rec = rec if isinstance(rec, dict) else {}
         vulns = [v for v in vulns if isinstance(v, dict)] if isinstance(vulns, list) else []
         P = quote(program)
-        out = [f"<p><a href='/p/{P}'>{e(program)}</a></p><h1>Strix run {e(name)}</h1>",
+        out = [f"<p><a href='/p/{P}'>{e(program)}</a></p><h1>agent run {e(name)}</h1>",
                f"<p>Status {e(rec.get('status', 'unknown'))}; started {e(rec.get('start_time', '-'))}; ended "
                f"{e(rec.get('end_time', '-'))}</p>",
-               "<div class='note'>These are Strix's claims. Eva re-checks the classes it has validators for and "
+               "<div class='note'>These are the agents' claims. EVA re-checks the classes it has validators for and "
                "puts confirmed ones under Findings; read the rest yourself before believing them.</div>"]
         if vulns:
             out.append("<table><tr><th>severity</th><th>title</th><th>where</th></tr>" + "".join(
@@ -1007,7 +1007,7 @@ class Dashboard:
                 f"<td class='mono'>{e(v.get('endpoint') or v.get('target') or v.get('url') or '')}</td></tr>"
                 for v in vulns[:300]) + "</table>")
         else:
-            out.append("<p class='mut'>Strix filed no findings in this run.</p>")
+            out.append("<p class='mut'>The agents filed no findings in this run.</p>")
         return 200, self.page(name, "".join(out), sess), "text/html; charset=utf-8"
 
     def log_page(self, program: str, pdir: str, sess: dict) -> str:
@@ -1044,7 +1044,7 @@ class Dashboard:
         body = ("<h1>Model spend</h1>" + table +
                 "<p class='mut'>Caps come from providers.yaml and are enforced in code before every call; when a cap "
                 "is reached the service waits for the next UTC day. Each program's scope.yaml also caps spend per run.</p>")
-        return self.page("Eva: spend", body, sess)
+        return self.page("EVA: spend", body, sess)
 
     def start(self) -> "Dashboard":
         threading.Thread(target=self.server.serve_forever, daemon=True).start()

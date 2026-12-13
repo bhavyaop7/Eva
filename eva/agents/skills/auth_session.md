@@ -6,8 +6,8 @@
   fixation, predictable tokens, 2FA step skippable by going straight to the
   next page, codes without attempt limits (count tries, stay under the
   program's rate limit; never brute force for real).
-- Use only the attacker and victim accounts you own or Eva made under the
+- Use only the attacker and victim accounts you own or EVA made under the
   program's account rules.
 - KB: kb_search bug_class=auth_session.
-- Deeper guides: kb_search bug_class=auth_session source=strix-skills; your
+- Deeper guides: kb_search bug_class=auth_session source=core-skills; your
   operator's own pack: kb_search bug_class=auth_session source=user_skills.

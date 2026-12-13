@@ -8,5 +8,5 @@
 - Queries are POST: each waits for approval unless scope.yaml has an
   auto_approve rule for that path.
 - KB: kb_search bug_class=graphql.
-- Deeper guides: kb_search bug_class=graphql source=strix-skills; your
+- Deeper guides: kb_search bug_class=graphql source=core-skills; your
   operator's own pack: kb_search bug_class=graphql source=user_skills.

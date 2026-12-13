@@ -173,7 +173,7 @@ class MailConfig:
 
 @dataclass
 class TestAccounts:
-    """Whether Eva may create test accounts on this program, and how many.
+    """Whether EVA may create test accounts on this program, and how many.
     Off unless the program's rules allow account creation."""
     create_allowed: bool = False
     max_accounts: int = 2
@@ -452,7 +452,7 @@ def _test_accounts(obj) -> TestAccounts:
         if mc.alias.count("{tag}") != 1 or "@" not in mc.alias or any(c in mc.alias for c in " \r\n"):
             raise ScopeError("platform_alias needs alias with one {tag}, e.g. yourhandle+{tag}@wearehackerone.com")
         if not mc.imap_host:
-            raise ScopeError("platform_alias needs imap_host: Eva reads the verification mail from your inbox "
+            raise ScopeError("platform_alias needs imap_host: EVA reads the verification mail from your inbox "
                              "over IMAP (only mail sent to that exact alias)")
     if mc.mode in ("temp_mail", "lab"):
         if not mc.temp_mail_api.startswith(("https://", "http://")):

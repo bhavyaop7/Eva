@@ -1,0 +1,137 @@
+# EVA's agent team (deploy engine "agents") as a long-running service on a Linux VPS.
+# One compose project per program.
+#
+#   gateway -> networks "internal" (as eva-api), "tools" (as eva-proxy) and "egress".
+#              The only container that can reach the target, the model providers and
+#              the test-mail service. Scope checks, approvals for state-changing
+#              requests, rate limits and evidence for every request; holds sessions/,
+#              the vault, your go, providers.yaml and the .env keys.
+#   agents -> networks "internal" and "tools". Runs `eva serve --engine agents`: an agent
+#              scan every EVA_EVERY, through `eva run`. It starts EVA's sandbox
+#              container (Kali tools, Caido, Chromium) through the Docker socket, on
+#              the "tools" network. Model calls go to the gateway's provider tunnel;
+#              it never holds a key or a session token.
+#   EVA's sandbox (started by the agents service, not by compose) -> "tools" only. That
+#              network is internal: its only way out is eva-proxy:8081, the gateway's
+#              forward proxy. The gateway's API port refuses the tools subnet.
+#
+# The agents service mounts /var/run/docker.sock: anything that controls it controls
+# Docker on this machine. It has no internet and no published port, and runs only
+# EVA. Keep the VPS for EVA alone.
+#
+# Start:  deploy/eva-vps.sh start <program>     or by hand:
+#   EVA_PROGRAM=acme docker compose -p eva-acme -f deploy/docker-compose.agents.yml up -d
+#
+# Settings (environment or deploy/vps.env): EVA_PROGRAM (required), EVA_EVERY (24h),
+# EVA_MAX_RUNS_PER_DAY (2), EVA_RECHECK (30m), EVA_AGENT_ARGS ("" e.g. "--scan-mode deep"),
+# EVA_TOOLS_SUBNET (172.31.250.0/24), EVA_AGENTS_MEM (2g), EVA_GATEWAY_MEM (512m),
+# EVA_SANDBOX_MEM (4g), EVA_SANDBOX_CPUS (2), EVA_SANDBOX_PIDS (2048) for EVA's sandbox,
+# EVA_DOCKER_GID (group id of /var/run/docker.sock on the host), EVA_IMAGE.
+
+name: eva-agents
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: sandbox/Dockerfile
+      args:
+        EVA_BROWSER: "0"
+    image: eva:dev
+    command: ["gateway", "${EVA_PROGRAM:?set EVA_PROGRAM}", "--host", "0.0.0.0", "--port", "8080",
+              "--proxy-port", "8081", "--api-deny-from", "${EVA_TOOLS_SUBNET:-172.31.250.0/24}",
+              "--config", "/config"]
+    volumes:
+      - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
+      - "${EVA_CONFIG_DIR:-..}:/config:ro"
+      - "${EVA_KB_DIR:-../kb}:/data/kb:ro"   # knowledge base EVA searches through the gateway
+    user: "${EVA_UID:-10001}:${EVA_GID:-10001}"
+    environment:
+      HOME: /tmp
+      EVA_KB: /data/kb/index.db
+    networks:
+      internal:
+        aliases: [eva-api]
+      tools:
+        aliases: [eva-proxy]
+      egress: {}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/v1/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    mem_limit: "${EVA_GATEWAY_MEM:-512m}"
+    cpus: 1.0
+    pids_limit: 512
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+  agents:
+    build:
+      context: ..
+      dockerfile: sandbox/Dockerfile.agents
+    image: eva-agents:dev
+    depends_on:
+      gateway:
+        condition: service_healthy
+    command: ["serve", "${EVA_PROGRAM:?set EVA_PROGRAM}", "--engine", "agents", "--every", "${EVA_EVERY:-24h}",
+              "--max-runs-per-day", "${EVA_MAX_RUNS_PER_DAY:-2}", "--recheck", "${EVA_RECHECK:-30m}"]
+    user: "${EVA_UID:-10001}:${EVA_DOCKER_GID:-999}"
+    environment:
+      HOME: /tmp
+      EVA_GATEWAY: "http://eva-api:8080"
+      EVA_GATEWAY_PROXY: "eva-proxy:8081"
+      EVA_KEEP_RUNS: "${EVA_KEEP_RUNS:-10}"
+      EVA_MIN_FREE_GB: "${EVA_MIN_FREE_GB:-5}"
+      EVA_TOOLS_NETWORK: "eva-agents-${EVA_PROGRAM}-tools"
+      EVA_AGENT_ARGS: "${EVA_AGENT_ARGS:-}"
+      EVA_IMAGE: "${EVA_IMAGE:-eva-sandbox:1.4.2}"
+      EVA_TELEMETRY: "0"
+      # Limits for the sandbox container the agents start (read by eva_core/runtime/docker_client.py)
+      EVA_SANDBOX_MEM_LIMIT: "${EVA_SANDBOX_MEM:-4g}"
+      EVA_SANDBOX_CPUS: "${EVA_SANDBOX_CPUS:-2}"
+      EVA_SANDBOX_PIDS_LIMIT: "${EVA_SANDBOX_PIDS:-2048}"
+    volumes:
+      - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "${EVA_KB_DIR:-../kb}:/data/kb:ro"   # your skills from eva skills
+    tmpfs:
+      - "/tmp"
+      - "/data/programs/${EVA_PROGRAM}/sessions"
+      - "/data/programs/${EVA_PROGRAM}/.gateway"
+    networks: [internal, tools]
+    restart: unless-stopped
+    stop_grace_period: 90s   # SIGTERM: the agent scan gets 60 s to stop and save
+    healthcheck:
+      test: ["CMD", "python", "-m", "eva", "--root", "/data", "health", "${EVA_PROGRAM}", "--max-age", "120"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+    mem_limit: "${EVA_AGENTS_MEM:-2g}"
+    cpus: "${EVA_AGENTS_CPUS:-1.5}"
+    pids_limit: 1024
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+networks:
+  internal:
+    internal: true
+  tools:
+    name: "eva-agents-${EVA_PROGRAM}-tools"
+    internal: true
+    ipam:
+      config:
+        - subnet: "${EVA_TOOLS_SUBNET:-172.31.250.0/24}"
+  egress: {}

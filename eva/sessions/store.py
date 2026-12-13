@@ -57,7 +57,7 @@ class SessionStore:
         self._sessions[label] = clean
 
     def save(self, label: str, headers: dict[str, str]) -> str:
-        """Write sessions/<label>.json for a test account Eva created. Never
+        """Write sessions/<label>.json for a test account EVA created. Never
         overwrites a session that exists (yours stay yours)."""
         if not LABEL.match(label):
             raise SessionError(f"bad session label {label!r}")
@@ -66,7 +66,7 @@ class SessionStore:
         os.makedirs(self.folder, exist_ok=True)
         path = os.path.join(self.folder, label + ".json")
         if label in self._sessions or os.path.exists(path):
-            raise SessionError(f"session {label!r} exists already; Eva never replaces a session")
+            raise SessionError(f"session {label!r} exists already; EVA never replaces a session")
         with open(path, "x", encoding="utf-8") as fh:
             json.dump({"headers": headers, "created_by": "eva"}, fh)
         self._load(label)

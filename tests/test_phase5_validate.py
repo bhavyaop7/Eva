@@ -228,7 +228,7 @@ class NothingSubmits(unittest.TestCase):
                    os.path.join("eva", "eval", "run_eval.py"),
                    # mail/client.py: the mailbox API or IMAP host from scope.yaml; runs inside the gateway only.
                    os.path.join("eva", "mail", "client.py"),
-                   # scope/proxy.py: the gateway's own forward proxy for Strix's sandbox; it accepts the
+                   # scope/proxy.py: the gateway's own forward proxy for EVA's sandbox; it accepts the
                    # sandbox's connections and sends every upstream request through gateway.request.
                    os.path.join("eva", "scope", "proxy.py")}
         net = re.compile(r"urlopen|HTTPConnection|HTTPSConnection|socket\.|requests\.|http\.client|smtplib")

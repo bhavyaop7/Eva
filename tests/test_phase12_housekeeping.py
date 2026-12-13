@@ -1,4 +1,4 @@
-"""Phase 12: housekeeping for a long-running program: old raw Strix runs are
+"""Phase 12: housekeeping for a long-running program: old raw agent runs are
 removed, and a scan waits while the data disk is nearly full. Run from tests/:
 
     python -m unittest test_phase12_housekeeping -v
@@ -16,7 +16,7 @@ from eva import housekeeping as HK
 
 
 def make_runs(pdir, n):
-    root = HK.strix_runs_dir(pdir)
+    root = HK.eva_runs_dir(pdir)
     names = []
     for i in range(n):
         p = os.path.join(root, f"run-{i:02d}")
@@ -44,16 +44,16 @@ class Housekeeping(unittest.TestCase):
         os.makedirs(outside)
         open(os.path.join(outside, "keep.txt"), "w").close()
         os.symlink(outside, os.path.join(root, "a-link"))
-        removed = HK.prune_strix_runs(self.pdir, keep=3)
+        removed = HK.prune_eva_runs(self.pdir, keep=3)
         left = sorted(os.listdir(root))
         print("\n    removed:", removed, "| left:", left)
         self.assertEqual(sorted(removed), names[:3])
         self.assertEqual(left, ["a-link", *names[3:]])
         self.assertTrue(os.path.isfile(os.path.join(outside, "keep.txt")))
-        self.assertEqual(HK.prune_strix_runs(self.pdir, keep=3), [])
+        self.assertEqual(HK.prune_eva_runs(self.pdir, keep=3), [])
 
     def test_no_runs_yet(self):
-        self.assertEqual(HK.prune_strix_runs(self.pdir), [])
+        self.assertEqual(HK.prune_eva_runs(self.pdir), [])
 
     def test_low_disk_waits_then_runs_once_space_is_back(self):
         free = {"gb": 1.2}

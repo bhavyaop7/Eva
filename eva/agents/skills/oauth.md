@@ -10,5 +10,5 @@
   identity provider's host must be in scope or listed as a third party you
   may touch; otherwise stop and note it.
 - KB: kb_search bug_class=oauth, tech=saml.
-- Deeper guides: kb_search bug_class=oauth source=strix-skills; your
+- Deeper guides: kb_search bug_class=oauth source=core-skills; your
   operator's own pack: kb_search bug_class=oauth source=user_skills.

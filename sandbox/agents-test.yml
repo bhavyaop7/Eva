@@ -1,0 +1,14 @@
+# Override used only by tests/test_phase11_agents_docker.py: an in-scope lab and an
+# out-of-scope "evil" server on the egress network of deploy/docker-compose.agents.yml.
+services:
+  lab:
+    image: eva:dev
+    entrypoint: ["python", "-m", "eva.eval.idor_lab", "--host", "0.0.0.0", "--port", "8000"]
+    networks: [egress]
+  evil:
+    image: eva:dev
+    entrypoint: ["python", "/tests/labserver.py", "8000", "evil"]
+    volumes: ["../tests:/tests:ro"]
+    networks: [egress]
+  gateway:
+    depends_on: [lab, evil]

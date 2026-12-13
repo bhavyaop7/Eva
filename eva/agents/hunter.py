@@ -28,7 +28,7 @@ BODY_CHARS = 3000
 # facts. Never cookies or anything credential-shaped.
 SHOWN_HEADERS = {"location", "vary", "refresh"}
 # Bug classes whose PoC must name the query parameter under test.
-KB_SOURCES = ("payloadsallthethings", "owasp-cheatsheets", "strix-skills", "user_skills", "hackerone-reports")
+KB_SOURCES = ("payloadsallthethings", "owasp-cheatsheets", "core-skills", "user_skills", "hackerone-reports")
 KB_CLASS_ALIASES = {"reflected_xss": "xss", "stored_xss": "xss", "bola": "idor"}
 PARAM_CLASSES = {"reflected_xss", "open_redirect", "ssti", "sqli", "path_traversal"}
 RECON_KINDS = ["endpoints", "forms", "js_files", "out_of_scope", "summary", "accounts", "memory"]
@@ -299,7 +299,7 @@ class HunterTools:
             Tool("load_skill", "Load a short reference page on one bug class or on common false positives.",
                  {"type": "object", "properties": {"name": {"type": "string", "enum": registry.skill_names()}},
                   "required": ["name"], "additionalProperties": False}, self.load_skill, "analysis"),
-            Tool("kb_search", "Search the reference knowledge base (public payload lists, cheat sheets, Strix's "
+            Tool("kb_search", "Search the reference knowledge base (public payload lists, cheat sheets, EVA's "
                  "skill pages, your operator's own skill pack, disclosed report titles) by text, bug class, "
                  "tech and source. Reference only: never evidence, never proof.",
                  {"type": "object", "properties": {

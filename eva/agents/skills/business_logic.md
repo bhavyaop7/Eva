@@ -7,5 +7,5 @@
   at a time. Use your own accounts and test-mode payments only.
 - Write down the business impact plainly; programs judge these on impact.
 - KB: kb_search bug_class=business_logic.
-- Deeper guides: kb_search bug_class=business_logic source=strix-skills; your
+- Deeper guides: kb_search bug_class=business_logic source=core-skills; your
   operator's own pack: kb_search bug_class=business_logic source=user_skills.

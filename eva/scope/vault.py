@@ -8,7 +8,7 @@ that placeholder, the gateway puts the real value back, but only:
 
   * after the scope gate allowed the request,
   * for a host in scope.yaml's hosts (never a third-party host), and
-  * for the host that issued the secret (secrets Eva made itself, such as a
+  * for the host that issued the secret (secrets EVA made itself, such as a
     test account's password or a code from a verification mail, work on any
     in-scope host).
 

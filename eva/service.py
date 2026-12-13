@@ -12,7 +12,7 @@ budgets and spend caps. What the service adds is staying up:
 - a clean stop on SIGTERM/SIGINT (the current scan stops at its next checkpoint);
 - recovery after a crash or restart: a run that was cut off is recorded, then the schedule goes on;
 - a size-capped log (service/serve.log, 5 x 5 MB) through the redacting logger;
-- housekeeping before each scan: old raw Strix runs are removed (EVA_KEEP_STRIX_RUNS) and
+- housekeeping before each scan: old raw agent runs are removed (EVA_KEEP_RUNS) and
   a scan waits while the data disk has less than EVA_MIN_FREE_GB free.
 """
 
@@ -253,7 +253,7 @@ class Service:
                 removed, low = [], None
                 self.log.warning("housekeeping failed: %s", exc)
             if removed:
-                self.log.info("removed %d old Strix run folder(s): %s", len(removed), ", ".join(removed))
+                self.log.info("removed %d old agent run folder(s): %s", len(removed), ", ".join(removed))
             if low:
                 self._save(status="waiting_for_you", reason=low[:300])
                 self.log.warning("waiting for you: %s", low)

@@ -15,5 +15,5 @@
   no object walking.
 - Not a finding: the probe comes back unchanged, escaped, or evaluated only
   in the browser (AngularJS or Vue in the page is XSS, not SSTI).
-- Deeper guides: kb_search bug_class=ssti source=strix-skills (engines and
+- Deeper guides: kb_search bug_class=ssti source=core-skills (engines and
   syntax); your operator's own pack: source=user_skills.

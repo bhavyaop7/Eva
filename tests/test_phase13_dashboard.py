@@ -6,8 +6,8 @@ Promises checked here:
 - a Host header that is not this machine is refused (DNS rebinding);
 - approve and deny work, but only with the session's CSRF token and a same-site
   Origin; --read-only removes them; nothing else can be changed;
-- target, Strix and model text is escaped on every page;
-- the pages show programs, service state, findings, evidence, drafts, Strix runs,
+- target, EVA and model text is escaped on every page;
+- the pages show programs, service state, findings, evidence, drafts, agent runs,
   test accounts, refused requests, spend against caps and the log.
 """
 
@@ -84,7 +84,7 @@ def build_world(root: str) -> dict:
         json.dump({"status": "waiting_for_you", "reason": "re-login needed " + XSS, "heartbeat": time.time()}, fh)
     with open(os.path.join(sdir, "serve.log"), "w", encoding="utf-8") as fh:
         fh.write("2026-12-13 INFO serve started " + XSS + "\n")
-    srun = os.path.join(pdir, "strix", "strix_runs", "acme-run-1")
+    srun = os.path.join(pdir, "agents", "eva_runs", "acme-run-1")
     os.makedirs(srun)
     with open(os.path.join(srun, "run.json"), "w", encoding="utf-8") as fh:
         json.dump({"status": "completed", "start_time": "2026-12-13T10:00:00Z"}, fh)
@@ -190,7 +190,7 @@ class DashboardTests(unittest.TestCase):
     def test_pages_show_everything_and_escape_target_text(self):
         self.login()
         pages = ["/", "/p/acme", f"/p/acme/finding/{self.w['cid']}", f"/p/acme/evidence/{self.w['eid']}",
-                 "/p/acme/review/cand_1.md", "/p/acme/strix/acme-run-1", "/p/acme/log", "/spend",
+                 "/p/acme/review/cand_1.md", "/p/acme/agents/acme-run-1", "/p/acme/log", "/spend",
                  "/p/acme/run/run_20261213_101010_abcd"]
         for p in pages:
             st, body, h = self.c.req("GET", p)
@@ -218,7 +218,7 @@ class DashboardTests(unittest.TestCase):
     def test_bad_names_and_paths(self):
         self.login()
         for p in ("/p/../etc", "/p/acme/review/..%2f..%2fscope.yaml", "/p/acme/review/../scope.yaml",
-                  "/p/nope", "/p/acme/evidence/'or'1", "/p/acme/strix/..", "/p/acme/run/run_x"):
+                  "/p/nope", "/p/acme/evidence/'or'1", "/p/acme/agents/..", "/p/acme/run/run_x"):
             st, _, _ = self.c.req("GET", p)
             self.assertIn(st, (404,), p)
         st, _, _ = self.c.req("PUT", "/p/acme")

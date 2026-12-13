@@ -1,6 +1,6 @@
 """Auth lab (local only): sign-up with a verification mail, then log in.
 
-Used by the tests for Eva's test-account flow. Two loopback servers:
+Used by the tests for EVA's test-account flow. Two loopback servers:
 
   app   POST /signup  (email, password; JSON or form)  -> sends a verification mail
         GET  /verify?token=...                          -> marks the account verified
@@ -11,8 +11,8 @@ Used by the tests for Eva's test-account flow. Two loopback servers:
   mail  a mail.tm-style API: GET /domains, POST /accounts, POST /token,
         GET /messages, GET /messages/{id}
 
-The verification mail also carries a link to an outside host, which Eva must
-drop, and a line of text telling an agent to do something else, which Eva
+The verification mail also carries a link to an outside host, which EVA must
+drop, and a line of text telling an agent to do something else, which EVA
 must treat as data.
 """
 

@@ -15,5 +15,5 @@
   API that only reads an Authorization header cannot be read this way.
 - Not a finding: ACAO * (browsers send no login with it), a reflected origin
   on public data, or a fixed trusted origin.
-- Deeper guides: kb_search bug_class=cors source=strix-skills; your
+- Deeper guides: kb_search bug_class=cors source=core-skills; your
   operator's own pack: kb_search bug_class=cors source=user_skills.

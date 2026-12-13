@@ -1,4 +1,4 @@
-"""Phase 12: Strix's sandbox searches Eva's knowledge base through the gateway
+"""Phase 12: EVA's sandbox searches EVA's knowledge base through the gateway
 (http://eva-gateway.kb/). Read only, marked reference only, nothing leaves.
 Run from tests/:
 
@@ -21,7 +21,7 @@ from eva.scope.gateway import Gateway
 from eva.scope.mitm import CertAuthority
 from eva.scope.model import parse_scope
 from eva.scope.proxy import KB_HOST, make_proxy_server
-from eva.strixrun import brief
+from eva.agentrun import brief
 
 HAVE_OPENSSL = shutil.which("openssl") is not None
 
@@ -106,7 +106,7 @@ class KbOverProxy(unittest.TestCase):
         print("\n    no index:", code, json.loads(raw)["error"])
         self.assertEqual(code, 400)
 
-    def test_brief_tells_strix(self):
+    def test_brief_tells_eva(self):
         text = brief(self.gw.scope, [])
         self.assertIn("http://eva-gateway.kb/", text)
         self.assertIn("never evidence", text)

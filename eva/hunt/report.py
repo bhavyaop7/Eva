@@ -21,7 +21,7 @@ import time
 
 from .measures import measures
 
-TITLE = "Eva run report"
+TITLE = "EVA run report"
 
 
 def _md(value, limit: int = 300) -> str:
