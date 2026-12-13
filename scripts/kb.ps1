@@ -4,11 +4,14 @@
 #       clones the pinned sources with git, checks each licence, builds kb\index.db
 #   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Import -IncludeUnlicensed
 #       also adds the HackerOne report index (no licence: titles, types and links only)
+#   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -SkillsZip "C:\path\skills newhackbot.zip"
+#       adds the .md pages of your own skill zip (read from the zip, nothing extracted or run)
 #   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Search "unicode bypass" -Class waf_bypass
 #   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Stats
 param(
     [switch]$Import,
     [switch]$IncludeUnlicensed,
+    [string]$SkillsZip = "",
     [string]$Search = "",
     [string]$Class = "",
     [string]$Tech = "",
@@ -21,6 +24,10 @@ $python = ".\.venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
     Write-Host "No .venv found. Run scripts\setup.ps1 first."
     exit 1
+}
+if ($SkillsZip -ne "") {
+    & $python -m eva kb import --only user_skills --skills-zip $SkillsZip
+    exit $LASTEXITCODE
 }
 if ($Import) {
     $git = Get-Command git -ErrorAction SilentlyContinue

@@ -86,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--include-unlicensed", action="store_true",
                    help="also import sources without a licence, as short facts only (title, type, link)")
     k.add_argument("--only", action="append", help="import only this source (repeatable)")
+    k.add_argument("--skills-zip", dest="skills_zip",
+                   help="also add the .md pages of your own skill zip (read from the zip, never extracted "
+                        "or run) as source user_skills")
     k = kbsub.add_parser("search", help="search the knowledge base")
     k.add_argument("text", nargs="?", default="")
     k.add_argument("--class", dest="bug_class")
@@ -697,10 +700,16 @@ def cmd_kb(args) -> int:
             print(f"{src.name}  licence={src.licence}  commit={src.commit[:12]}  {how}\n    {src.repo}\n    {src.note}")
         return 0
     if args.kb_cmd == "import":
-        from .kb.importer import LicenceMismatch, build
+        from .kb.importer import LicenceMismatch, PackRefused, build, import_skill_pack
         try:
-            rep = build(path, from_dir=args.from_dir, include_unlicensed=args.include_unlicensed, only=args.only)
-        except LicenceMismatch as exc:
+            if args.skills_zip and args.only == ["user_skills"]:
+                rep = import_skill_pack(path, args.skills_zip)
+            else:
+                rep = build(path, from_dir=args.from_dir, include_unlicensed=args.include_unlicensed,
+                            only=args.only)
+                if args.skills_zip:
+                    rep = import_skill_pack(path, args.skills_zip)
+        except (LicenceMismatch, PackRefused) as exc:
             print(f"REFUSED: {exc}", file=sys.stderr)
             return 2
         st = rep["stats"]

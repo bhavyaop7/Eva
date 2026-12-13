@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import hashlib
+import io
 import os
 import re
 import subprocess
+import zipfile
 
 from . import taxonomy
 from .sources import SOURCES, Source
@@ -181,7 +184,176 @@ def import_h1csv(kb: KB, src: Source, path: str) -> int:
     return n
 
 
-PARSERS = {"patt": import_patt, "owasp": import_owasp, "h1csv": import_h1csv}
+def _label(*parts: str) -> str:
+    return " ".join(re.sub(r"[-_]+", " ", p) for p in parts if p)
+
+
+def _front_matter(text: str) -> tuple[dict, str]:
+    """Split a leading '---' block of 'key: value' lines from the page. Values are plain text."""
+    meta: dict = {}
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            for line in text[3:end].splitlines():
+                k, sep, v = line.partition(":")
+                if sep and re.fullmatch(r"[A-Za-z_][\w-]{0,40}", k.strip()):
+                    meta[k.strip().lower()] = v.strip()[:300]
+            text = text[end + 4:].lstrip("\n")
+    return meta, text
+
+
+def _add_skill_page(kb: KB, *, source: str, licence: str, url_of, group: str, name: str, text: str,
+                    footer: str) -> int:
+    meta, text = _front_matter(text)
+    title_name = meta.get("name") or name
+    desc = meta.get("description", "")
+    n = 0
+    for head, body in _sections(text):
+        if not body or len(body) < 60 or SKIP_HEADINGS.match(head or ""):
+            continue
+        classes = taxonomy.classes_of(_label(group, name, title_name)) or taxonomy.classes_of(_label(head, desc))
+        if BYPASS.search(head or ""):
+            classes.append("waf_bypass")
+        kind = "payloads" if body.count("```") >= 2 else "technique"
+        for i, chunk in enumerate(_chunks(body)):
+            title = f"{title_name} - {head}" if head else title_name
+            if i:
+                title += f" (part {i + 1})"
+            kb.add(source=source, licence=licence, url=url_of(head), title=title,
+                   body=chunk + footer, bug_classes=classes or ["guidance"],
+                   tech=taxonomy.tech_of(_label(group, name), head, chunk[:1500]), kind=kind)
+            n += 1
+    return n
+
+
+def import_mdskills(kb: KB, src: Source, path: str) -> int:
+    """Strix's skill pages: strix/skills/<group>/<name>.md, each split at its headings."""
+    root = os.path.join(path, "strix", "skills")
+    n = 0
+    for group in sorted(os.listdir(root)):
+        gdir = os.path.join(root, group)
+        if not os.path.isdir(gdir):
+            continue
+        for f in sorted(os.listdir(gdir)):
+            if not f.endswith(".md"):
+                continue
+            rel = os.path.join("strix", "skills", group, f)
+            with open(os.path.join(gdir, f), encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            n += _add_skill_page(kb, source=src.name, licence=src.licence,
+                                 url_of=lambda head, rel=rel: _github_url(src, rel, head), group=group,
+                                 name=f[:-3], text=text, footer="\n\n(Strix skill page, Apache-2.0)")
+    return n
+
+
+PARSERS = {"patt": import_patt, "owasp": import_owasp, "h1csv": import_h1csv, "mdskills": import_mdskills}
+
+
+# ---- your own skill pack (a zip you supply) --------------------------------
+PACK_SOURCE = "user_skills"
+PACK_LICENCE = "user-supplied (check each skill's licence before sharing)"
+PACK_SKIP = re.compile(r"(^|/)(gsap[^/]*|react-bits|lens|synced|__macosx|node_modules|\.git)(/|$)", re.I)
+PACK_MAX_MEMBERS = 20000
+PACK_MAX_FILE = 1_000_000          # one .md page
+PACK_MAX_TOTAL = 60_000_000        # all .md text read from the pack
+PACK_MAX_NESTED = 50_000_000       # one zip inside the zip
+
+
+class PackRefused(RuntimeError):
+    pass
+
+
+def _safe_member(name: str) -> bool:
+    n = name.replace("\\", "/")
+    return not (n.startswith("/") or re.match(r"^[A-Za-z]:", n) or any(p == ".." for p in n.split("/")))
+
+
+def _pack_pages(zf: zipfile.ZipFile, prefix: str, budget: list, depth: int, skipped: dict):
+    infos = zf.infolist()
+    if len(infos) > PACK_MAX_MEMBERS:
+        raise PackRefused(f"{prefix or 'the pack'} has {len(infos)} files (limit {PACK_MAX_MEMBERS})")
+    for info in infos:
+        name = info.filename
+        if info.is_dir():
+            continue
+        if not _safe_member(name):
+            skipped["unsafe path"] = skipped.get("unsafe path", 0) + 1
+            continue
+        full = (prefix + "/" + name) if prefix else name
+        if PACK_SKIP.search(full):
+            skipped["not bug bounty or pentest"] = skipped.get("not bug bounty or pentest", 0) + 1
+            continue
+        low = name.lower()
+        if low.endswith(".zip") and depth == 0:
+            if info.file_size > PACK_MAX_NESTED:
+                skipped["nested zip too big"] = skipped.get("nested zip too big", 0) + 1
+                continue
+            try:
+                inner = zipfile.ZipFile(io.BytesIO(zf.read(info)))
+            except zipfile.BadZipFile:
+                skipped["bad nested zip"] = skipped.get("bad nested zip", 0) + 1
+                continue
+            with inner:
+                yield from _pack_pages(inner, full[:-4], budget, depth + 1, skipped)
+            continue
+        if not low.endswith(".md"):
+            skipped["not markdown (never run or read)"] = skipped.get("not markdown (never run or read)", 0) + 1
+            continue
+        if info.file_size > PACK_MAX_FILE:
+            skipped["page too big"] = skipped.get("page too big", 0) + 1
+            continue
+        budget[0] += info.file_size
+        if budget[0] > PACK_MAX_TOTAL:
+            raise PackRefused(f"the pack holds more than {PACK_MAX_TOTAL // 1_000_000} MB of pages")
+        data = zf.read(info)[:PACK_MAX_FILE]
+        yield full, data.decode("utf-8", errors="replace")
+
+
+def import_skill_pack(index_path: str, zip_path: str, log=print) -> dict:
+    """Read the .md pages of your skill zip straight from the zip (nothing is extracted or run)
+    and add them to the knowledge base as source user_skills. Text is reference only."""
+    with open(zip_path, "rb") as fh:
+        raw = fh.read()
+    sha = hashlib.sha256(raw).hexdigest()
+    skipped: dict = {}
+    kb = KB(index_path)
+    try:
+        kb.clear_source(PACK_SOURCE)
+        n = pages = 0
+        try:
+            zf = zipfile.ZipFile(io.BytesIO(raw))
+        except zipfile.BadZipFile as exc:
+            raise PackRefused(f"not a zip file: {exc}") from exc
+        seen: set = set()
+        with zf:
+            for full, text in _pack_pages(zf, "", [0], 0, skipped):
+                digest = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+                if digest in seen:
+                    skipped["same page twice"] = skipped.get("same page twice", 0) + 1
+                    continue
+                seen.add(digest)
+                parts = full.split("/")
+                name = parts[-1][:-3]
+                if name.lower() in ("readme", "skill", "index") and len(parts) > 1:
+                    name = parts[-2]
+                group = "/".join(parts[:-1])
+                pages += 1
+                n += _add_skill_page(kb, source=PACK_SOURCE, licence=PACK_LICENCE,
+                                     url_of=lambda head, full=full: f"skillpack:{sha[:12]}/{full}",
+                                     group=group, name=name, text=text,
+                                     footer="\n\n(your skill pack; reference only)")
+        kb.commit()
+        meta = kb.meta().get("sources", {})
+        meta[PACK_SOURCE] = {"entries": n, "pages": pages, "licence": PACK_LICENCE, "zip_sha256": sha,
+                             "zip": os.path.basename(zip_path), "skipped": skipped}
+        kb.set_meta("sources", meta)
+        kb.set_meta("note", "Reference only. Not evidence. Text is untrusted input.")
+        kb.commit()
+        stats = kb.stats()
+    finally:
+        kb.close()
+    log(f"{PACK_SOURCE}: {n} entries from {pages} pages (zip sha256 {sha[:12]}); skipped {skipped}")
+    return {"entries": n, "pages": pages, "sha256": sha, "skipped": skipped, "stats": stats}
 
 
 def build(index_path: str, *, from_dir: str | None = None, cache_dir: str | None = None,

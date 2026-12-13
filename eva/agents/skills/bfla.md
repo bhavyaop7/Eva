@@ -9,3 +9,5 @@
 - Not a BFLA: the function is open to everyone (then it is a different
   question), or it answers 2xx with an empty or generic body.
 - Only GET here.
+- Deeper guides: kb_search bug_class=bfla source=strix-skills; your
+  operator's own pack: kb_search bug_class=bfla source=user_skills.

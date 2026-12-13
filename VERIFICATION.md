@@ -496,3 +496,31 @@ Full suite before the Docker run: `Ran 204 tests in 148.327s OK (skipped=5)` wit
   engine that needs another syntax is reported as not reproduced.
 - The SQL check is boolean only (no time-based, error-based or UNION checks), on query parameters
   only. The CORS check does not test the `null` origin or preflight.
+
+## Phase 10 part 2: Strix's skill pages and your own skill zip in the knowledge base
+
+- New pinned source `strix-skills` (usestrix/strix at 826bd575af73, Apache-2.0, licence file
+  checked like the others). Built from the checkout made on Dec 11: `strix-skills: 1185 entries`.
+- `eva kb import --only user_skills --skills-zip PATH` reads the `.md` pages of your zip straight
+  from the zip. Run on `skills newhackbot.zip` (sha256 13ac2bd5085d...) from github.com/bhavyaop7/skills:
+  `user_skills: 14381 entries from 733 pages`; skipped 214 non-markdown files (never read or run)
+  and 523 files in folders that are not bug bounty or pentest material (gsap, react-bits, lens,
+  synced). Nothing in the zip was run. The pack is not committed to the Eva repo.
+- `kb_search` gained a `source` filter; the four hunter pages for the new classes were rewritten
+  with what the pack and Strix's pages add (null origin and look-alike origins, where the input
+  lands for SSTI, a doubled baseline for SQL injection); every skill page now points to both sources.
+
+```
+python -m unittest -v test_phase10_skills      (from tests/)
+Ran 7 tests in 0.271s
+
+OK
+```
+
+Raw: `test-output-phase10-skills-linux.txt`.
+
+### Not verified (part 2)
+
+- The licence of each skill in your pack: they are marked "user-supplied (check each skill's
+  licence before sharing)". The index stays on your machine.
+- How much the extra reference text helps a real model find bugs: the Demo provider does not read it.

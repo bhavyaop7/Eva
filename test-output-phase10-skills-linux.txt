@@ -1,0 +1,32 @@
+test_skill_pages_point_to_both_new_sources_and_stay_ascii (test_phase10_skills.HunterSearch.test_skill_pages_point_to_both_new_sources_and_stay_ascii) ... 
+skill pages: 32 without both pointers or not ASCII: []
+ok
+test_source_filter_alias_and_reference_note (test_phase10_skills.HunterSearch.test_source_filter_alias_and_reference_note) ... 
+user_skills: ['hunt-cors - Null origin']
+strix-skills: ['open-redirect - Bypasses']
+ok
+test_cli_import_only_the_pack (test_phase10_skills.SkillPack.test_cli_import_only_the_pack) ... 
+user_skills: 3 entries from 2 pages (zip sha256 a92dc32e4279); skipped {'same page twice': 1, 'not markdown (never run or read)': 1, 'not bug bounty or pentest': 2, 'unsafe path': 2, 'page too big': 1}
+kb: 3 entries, 0.0 MB at /tmp/tmpv9oocs04/kb/index.db 
+ok
+test_pages_read_from_zip_nothing_extracted_or_run (test_phase10_skills.SkillPack.test_pages_read_from_zip_nothing_extracted_or_run) ... 
+pack: 3 entries from 2 pages; skipped {'same page twice': 1, 'not markdown (never run or read)': 1, 'not bug bounty or pentest': 2, 'unsafe path': 2, 'page too big': 1}
+titles: ['hunt-cors - Null origin', 'hunt-cors - Seeded line', 'idor-skill - Swap ids']
+meta: {'entries': 3, 'pages': 2, 'licence': "user-supplied (check each skill's licence before sharing)", 'zip': 'skills.zip'} a92dc32e4279
+ok
+test_reimport_replaces_and_bad_zip_is_refused (test_phase10_skills.SkillPack.test_reimport_replaces_and_bad_zip_is_refused) ... 
+bad zip: not a zip file: File is not a zip file
+ok
+test_licence_change_is_refused (test_phase10_skills.StrixSource.test_licence_change_is_refused) ... 
+refused: strix-skills: licence file no longer reads as Apache-2.0
+ok
+test_strix_skills_import_with_licence_and_link_back (test_phase10_skills.StrixSource.test_strix_skills_import_with_licence_and_link_back) ... 
+source: strix-skills Apache-2.0 826bd575af73 mdskills
+import: {'strix-skills': {'entries': 1, 'licence': 'Apache-2.0', 'commit': '(folder, not a git checkout)', 'repo': 'https://github.com/usestrix/strix.git'}}
+entry: open-redirect - Bypasses Apache-2.0 https://github.com/usestrix/strix/blob/826bd575af73700d822b5cf33ebd58c8807aede5/strix/skills/vulnerabilities/open_redirect.md#bypasses
+ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.310s
+
+OK

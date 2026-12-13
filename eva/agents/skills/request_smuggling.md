@@ -9,3 +9,5 @@
 - CRLF in a header or redirect you control is safer to show: a new header in
   your own response.
 - KB: kb_search bug_class=request_smuggling.
+- Deeper guides: kb_search bug_class=request_smuggling source=strix-skills; your
+  operator's own pack: kb_search bug_class=request_smuggling source=user_skills.

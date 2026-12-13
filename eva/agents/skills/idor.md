@@ -13,3 +13,5 @@
   endpoint answers the same for an id that does not exist.
 - Ids can hide in paths, query strings and JSON bodies. Numeric, UUID and
   hex ids all count. Only GET here; changing or deleting needs the human.
+- Deeper guides: kb_search bug_class=idor source=strix-skills; your
+  operator's own pack: kb_search bug_class=idor source=user_skills.

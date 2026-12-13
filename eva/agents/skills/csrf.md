@@ -10,3 +10,5 @@
 - Not a finding: logout CSRF, actions with no impact, or cookies marked
   SameSite=Lax/Strict with no GET path that changes state.
 - KB: kb_search bug_class=csrf.
+- Deeper guides: kb_search bug_class=csrf source=strix-skills; your
+  operator's own pack: kb_search bug_class=csrf source=user_skills.

@@ -9,3 +9,5 @@
   marker and checks the content type, so a stale or cached reflection does
   not count.
 - Only GET. Forms that use POST are out of reach here.
+- Deeper guides: kb_search bug_class=reflected_xss source=strix-skills; your
+  operator's own pack: kb_search bug_class=reflected_xss source=user_skills.

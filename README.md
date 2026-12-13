@@ -200,7 +200,7 @@ sign-up and login; hunters use it to read logged-in pages.
 
 ## Knowledge base
 
-`eva kb import` clones three sources at pinned commits, checks each licence file, and builds
+`eva kb import` clones four sources at pinned commits, checks each licence file, and builds
 `kb\index.db` (SQLite full-text search). `kb_search` lets hunters look things up by text, bug
 class and tech; results are marked reference only and untrusted, and never go into memory or
 evidence.
@@ -209,7 +209,17 @@ evidence.
 |---|---|---|---|
 | PayloadsAllTheThings | MIT | yes | payloads and filter/WAF bypasses, ~1,000 sections |
 | OWASP Cheat Sheet Series | CC BY-SA 4.0 | yes | ~2,400 guidance sections, attribution kept |
+| Strix skill pages (usestrix/strix) | Apache-2.0 | yes | 1,185 sections: per bug class, protocol, framework and tool |
 | reddelexc/hackerone-reports | none | no (`--include-unlicensed`) | 15,316 disclosed H1 report titles, types and links only |
+| your own skill zip | yours | `--skills-zip PATH` | the `.md` pages of your zip, read from the zip itself |
+
+Your own skill pack: `eva kb import --only user_skills --skills-zip "skills newhackbot.zip"` (or
+`scripts\kb.ps1 -SkillsZip PATH`). Only `.md` pages are read, straight from the zip and one zip
+level inside it; nothing is extracted and no script in it is run. Paths that climb out of the
+zip, pages over 1 MB, exact duplicates and folders that are not bug bounty or pentest material
+(gsap, react-bits, lens, synced) are skipped. The zip's sha256 is recorded in the index. With
+your current pack that is 14,381 sections from 733 pages. Hunters reach it with
+`kb_search source=user_skills`; it stays reference text, never instructions.
 
 The index is built on your machine and is not committed (`kb/` is gitignored).
 

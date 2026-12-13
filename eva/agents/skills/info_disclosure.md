@@ -12,3 +12,5 @@
   not answer with the same data. The validator does this too.
 - Public by design is not a bug: product catalogues, public profiles with a
   display name, version or health endpoints, one support address.
+- Deeper guides: kb_search bug_class=info_disclosure source=strix-skills; your
+  operator's own pack: kb_search bug_class=info_disclosure source=user_skills.

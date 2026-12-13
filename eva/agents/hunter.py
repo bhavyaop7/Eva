@@ -28,6 +28,8 @@ BODY_CHARS = 3000
 # facts. Never cookies or anything credential-shaped.
 SHOWN_HEADERS = {"location", "vary", "refresh"}
 # Bug classes whose PoC must name the query parameter under test.
+KB_SOURCES = ("payloadsallthethings", "owasp-cheatsheets", "strix-skills", "user_skills", "hackerone-reports")
+KB_CLASS_ALIASES = {"reflected_xss": "xss", "stored_xss": "xss", "bola": "idor"}
 PARAM_CLASSES = {"reflected_xss", "open_redirect", "ssti", "sqli"}
 RECON_KINDS = ["endpoints", "forms", "js_files", "out_of_scope", "summary", "accounts", "memory"]
 
@@ -112,8 +114,10 @@ class HunterTools:
                 e = kb.get(inp["entry_id"])
                 rows = [e] if e else []
             else:
-                rows = kb.search(inp.get("text", ""), bug_class=inp.get("bug_class"), tech=inp.get("tech"),
-                                 limit=inp.get("limit", 6))
+                bc = inp.get("bug_class")
+                bc = KB_CLASS_ALIASES.get(bc, bc)
+                rows = kb.search(inp.get("text", ""), bug_class=bc, tech=inp.get("tech"),
+                                 source=inp.get("source"), limit=inp.get("limit", 6))
         finally:
             kb.close()
         return {"reference_only": True,
@@ -295,10 +299,12 @@ class HunterTools:
             Tool("load_skill", "Load a short reference page on one bug class or on common false positives.",
                  {"type": "object", "properties": {"name": {"type": "string", "enum": registry.skill_names()}},
                   "required": ["name"], "additionalProperties": False}, self.load_skill, "analysis"),
-            Tool("kb_search", "Search the reference knowledge base (public payload lists, cheat sheets, disclosed "
-                 "report titles) by text, bug class and tech. Reference only: never evidence, never proof.",
+            Tool("kb_search", "Search the reference knowledge base (public payload lists, cheat sheets, Strix's "
+                 "skill pages, your operator's own skill pack, disclosed report titles) by text, bug class, "
+                 "tech and source. Reference only: never evidence, never proof.",
                  {"type": "object", "properties": {
                      "text": {"type": "string", "maxLength": 200},
+                     "source": {"type": "string", "enum": list(KB_SOURCES)},
                      "bug_class": {"type": "string", "maxLength": 40},
                      "tech": {"type": "string", "maxLength": 40},
                      "entry_id": {"type": "integer"},

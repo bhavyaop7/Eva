@@ -7,3 +7,5 @@
   response (status, JSON spacing, a reflected default).
 - Never pollute properties that can crash a shared server process.
 - KB: kb_search bug_class=prototype_pollution tech=node.
+- Deeper guides: kb_search bug_class=prototype_pollution source=strix-skills; your
+  operator's own pack: kb_search bug_class=prototype_pollution source=user_skills.

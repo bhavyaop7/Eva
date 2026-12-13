@@ -8,3 +8,5 @@
 - Host-header tricks change where reset links point: use a host you own and
   that the program allows, or stop at showing the header is reflected.
 - KB: kb_search bug_class=account_takeover.
+- Deeper guides: kb_search bug_class=account_takeover source=strix-skills; your
+  operator's own pack: kb_search bug_class=account_takeover source=user_skills.

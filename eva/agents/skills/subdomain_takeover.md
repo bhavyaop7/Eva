@@ -8,3 +8,5 @@
   first; many want only the dangling record reported. Never host anything
   that serves visitors.
 - KB: kb_search bug_class=subdomain_takeover.
+- Deeper guides: kb_search bug_class=subdomain_takeover source=strix-skills; your
+  operator's own pack: kb_search bug_class=subdomain_takeover source=user_skills.

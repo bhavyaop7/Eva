@@ -14,3 +14,5 @@
 - Not a finding: the fetch only reaches public hosts, or it is the feature
   (a link preview that fetches public pages) with no internal reach shown.
 - KB: kb_search bug_class=ssrf, plus tech=aws|gcp|azure for platform notes.
+- Deeper guides: kb_search bug_class=ssrf source=strix-skills; your
+  operator's own pack: kb_search bug_class=ssrf source=user_skills.
