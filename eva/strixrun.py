@@ -127,6 +127,23 @@ def brief(scope: Scope, sessions: list[str]) -> str:
                   "gateway. For IDOR/BOLA, read the victim's objects as the attacker and compare."]
     else:
         lines += ["No test-account sessions are saved yet; test unauthenticated surface only."]
+    ta = scope.test_accounts
+    if ta.create_allowed:
+        lines += [
+            "",
+            "## Test accounts with a temp-mail inbox",
+            f"This program allows Eva to create test accounts, at most {ta.max_accounts} in total. The gateway",
+            "answers http://eva-gateway.accounts/ itself (plain http, through the same proxy):",
+            "- POST /new with JSON {\"purpose\": \"...\"} gives account_id, email and a password placeholder.",
+            "- GET /inbox/<account_id> gives that inbox's mail. Links come back as in-scope links that",
+            "  only resolve through the gateway, and codes come back as placeholders.",
+            "- POST /mark/<account_id> with {\"status\": \"active\", \"session_label\": \"...\"} records it.",
+            "Use the placeholders exactly as given in sign-up, verify and log-in requests; the gateway",
+            "swaps in the real values. Sign-up and log-in POSTs still need approval unless scope.yaml",
+            "auto-approves them" + (f" (sign-up path {ta.signup_path})" if ta.signup_path else "") + ".",
+            "Create an account only when a test needs one (two accounts for access-control tests),",
+            "and never past the cap. A refused /new is final.",
+        ]
     lines += [
         "",
         "## Reporting",

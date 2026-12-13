@@ -1,0 +1,23 @@
+test_bad_requests (test_phase11_accounts_proxy.AccountsOverProxy.test_bad_requests) ... ok
+test_cap_is_enforced_over_the_proxy (test_phase11_accounts_proxy.AccountsOverProxy.test_cap_is_enforced_over_the_proxy) ... 
+    third /new: 403 refuse {'ok': False, 'refused': 'refuse', 'reason': 'account cap reached: 2 of 2 for this program'}
+ok
+test_full_signup_over_the_proxy (test_phase11_accounts_proxy.AccountsOverProxy.test_full_signup_over_the_proxy) ... 
+    GET /: 200 {'ok': True, 'create_allowed': True, 'max_accounts': 2, 'used': 0, 'signup_path': '/signup', 'login_path': '/login', 'endpoints': ['POST /new', 'GET /inbox/<account_id>', 'POST /mark/<account_id>']}
+    POST /new: 200 {'ok': True, 'account_id': 'acc_6052c120ac89', 'accounts_used': '1 of 2'}
+    sign-up through the proxy: 201 b'{"ok": true, "next": "check your mail"}'
+    inbox digest: {"id": "m7a5cf703", "from": "noreply@auth.lab", "subject": "Confirm your account", "date": "2026-12-11T00:00:00Z", "links": ["http://127.0.0.1:40631/__eva_link/EVALINK_d6236bf92b663bf6"], "codes": ["EVASECRET_7e0b2b310fd1f87c"], "links_omitted": 2, "text": "Welcome! Confirm here: http://127.0.0.1:40
+    follow mail link placeholder: 200 b'{"verified": true}'
+    log in: 200 | Set-Cookie seen by the tool: sid=EVASECRET_b93dbbf9d16dcb3b; Path=/; HttpOnly
+    /api/me with the cookie placeholder: 200 b'{"id": 10, "email": "evapnlozhpfo798@mail.lab.test"}'
+    evidence.db accounts: [('evapnlozhpfo798@mail.lab.test', 'active', 'attacker')]
+    real secrets found outside sessions/: []
+ok
+test_off_unless_the_program_allows_it (test_phase11_accounts_proxy.AccountsOverProxy.test_off_unless_the_program_allows_it) ... 
+    /new when not allowed: 403 this program does not allow Eva to create accounts (test_accounts.create_allowed)
+ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 4.780s
+
+OK

@@ -22,6 +22,14 @@ less than a request from the engine.
   403 with the approval id. Nothing is retried around a refusal.
 - Accept-Encoding is removed so responses arrive uncompressed and the vault can
   find credentials in them.
+- http://eva-gateway.accounts/ is answered by the gateway itself: test accounts with a
+  temp-mail inbox, under the same rules as Eva's own (only when scope.yaml allows
+  account creation, never past test_accounts.max_accounts, each one in the evidence
+  database). Passwords and codes come back as placeholders that only work through this
+  gateway; mail links come back as in-scope placeholder links.
+    POST /new            {"purpose": "..."}  -> account_id, email, password placeholder
+    GET  /inbox/<id>     the account's mail, digested (no real links or codes)
+    POST /mark/<id>      {"status": "...", "session_label": "..."}
 """
 
 from __future__ import annotations
@@ -39,6 +47,7 @@ from .mitm import CertAuthority, CertError
 MAX_BODY = 10 * 1024 * 1024
 PROBE_HOST = "eva-gateway.probe"
 PROBE_BODY = "eva-proxy-ok"
+ACCOUNTS_HOST = "eva-gateway.accounts"
 TUNNEL_TIMEOUT = 120
 EVA_HEADERS = {"x-eva-session", "x-eva-approval", "x-eva-why"}
 _HOP = {"connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate",
@@ -164,6 +173,8 @@ def make_proxy_server(gw, ca: CertAuthority, host: str = "127.0.0.1", port: int 
                 if parts.scheme == "http" and parts.hostname == PROBE_HOST:
                     # answered here, nothing is contacted: lets the sandbox check its route to us
                     return self._send(200, PROBE_BODY.encode(), [("Content-Type", "text/plain")])
+                if parts.scheme == "http" and parts.hostname == ACCOUNTS_HOST:
+                    return self._accounts(parts.path)
                 if parts.scheme != "http" or not parts.netloc:
                     return self._refuse(400, "refuse",
                                         "send plain-HTTP requests in absolute form, and HTTPS through CONNECT")
@@ -212,6 +223,42 @@ def make_proxy_server(gw, ca: CertAuthority, host: str = "127.0.0.1", port: int 
             out = [(k, v) for k, v in res.get("headers", []) if k.lower() not in _RESP_DROP]
             out.append(("X-Eva-Evidence", str(res.get("evidence_id", ""))))
             self._send(int(res["status"]), data, out)
+
+        # ---- test accounts (answered by the gateway; nothing else is contacted here) ----
+        def _accounts(self, path: str):
+            import json as _json
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if length < 0 or length > 64 * 1024:
+                    return self._refuse(413, "refuse", "body too large")
+                raw = self.rfile.read(length) if length else b""
+                body = _json.loads(raw.decode("utf-8")) if raw.strip() else {}
+                if not isinstance(body, dict):
+                    raise ValueError("send a JSON object")
+            except (ValueError, UnicodeDecodeError) as exc:
+                return self._refuse(400, "refuse", f"bad request body: {exc}")
+            seg = [p for p in path.split("/") if p]
+            if self.command == "POST" and seg == ["new"]:
+                res = gw.mail({"op": "new_account", "purpose": str(body.get("purpose") or "auth testing")[:200]})
+            elif self.command == "GET" and len(seg) == 2 and seg[0] == "inbox":
+                res = gw.mail({"op": "inbox", "account_id": seg[1]})
+            elif self.command == "POST" and len(seg) == 2 and seg[0] == "mark":
+                res = gw.mail({"op": "mark", "account_id": seg[1], "status": str(body.get("status") or ""),
+                               "session_label": body.get("session_label")})
+            elif self.command == "GET" and not seg:
+                ta = gw.scope.test_accounts
+                res = {"ok": True, "create_allowed": ta.create_allowed, "max_accounts": ta.max_accounts,
+                       "used": gw.accounts.count() if ta.create_allowed else 0,
+                       "signup_path": ta.signup_path, "login_path": ta.login_path,
+                       "endpoints": ["POST /new", "GET /inbox/<account_id>", "POST /mark/<account_id>"]}
+            else:
+                return self._refuse(404, "refuse", "unknown accounts endpoint; GET / lists them")
+            gw.log.info("proxy accounts %s %s -> %s", self.command, path,
+                        "ok" if res.get("ok") else res.get("reason") or res.get("error"))
+            code = 200 if res.get("ok") else 403 if res.get("refused") else 400
+            data = _json.dumps(res).encode("utf-8")
+            extra = [("X-Eva-Refused", res["refused"])] if res.get("refused") else []
+            return self._send(code, data, [("Content-Type", "application/json"), *extra])
 
         do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = _proxy
 
