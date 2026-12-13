@@ -30,6 +30,11 @@ less than a request from the engine.
     POST /new            {"purpose": "..."}  -> account_id, email, password placeholder
     GET  /inbox/<id>     the account's mail, digested (no real links or codes)
     POST /mark/<id>      {"status": "...", "session_label": "..."}
+- http://eva-gateway.kb/ is answered by the gateway too: read-only search of Eva's
+  knowledge base (payloads, cheat sheets, skill pages, disclosed report titles), marked
+  as reference text that is never evidence.
+    GET /search?q=TEXT&class=BUG_CLASS&tech=TECH&source=SOURCE&limit=N
+    GET /entry/<id>
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ MAX_BODY = 10 * 1024 * 1024
 PROBE_HOST = "eva-gateway.probe"
 PROBE_BODY = "eva-proxy-ok"
 ACCOUNTS_HOST = "eva-gateway.accounts"
+KB_HOST = "eva-gateway.kb"
 TUNNEL_TIMEOUT = 120
 EVA_HEADERS = {"x-eva-session", "x-eva-approval", "x-eva-why"}
 _HOP = {"connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate",
@@ -175,6 +181,8 @@ def make_proxy_server(gw, ca: CertAuthority, host: str = "127.0.0.1", port: int 
                     return self._send(200, PROBE_BODY.encode(), [("Content-Type", "text/plain")])
                 if parts.scheme == "http" and parts.hostname == ACCOUNTS_HOST:
                     return self._accounts(parts.path)
+                if parts.scheme == "http" and parts.hostname == KB_HOST:
+                    return self._kb(parts.path, parts.query)
                 if parts.scheme != "http" or not parts.netloc:
                     return self._refuse(400, "refuse",
                                         "send plain-HTTP requests in absolute form, and HTTPS through CONNECT")
@@ -259,6 +267,30 @@ def make_proxy_server(gw, ca: CertAuthority, host: str = "127.0.0.1", port: int 
             data = _json.dumps(res).encode("utf-8")
             extra = [("X-Eva-Refused", res["refused"])] if res.get("refused") else []
             return self._send(code, data, [("Content-Type", "application/json"), *extra])
+
+        # ---- knowledge base (answered by the gateway; read only) ----
+        def _kb(self, path: str, query: str):
+            import json as _json
+            from urllib.parse import parse_qsl as _pq
+            from ..kb.lookup import kb_path, lookup
+            if self.command not in ("GET", "HEAD"):
+                return self._refuse(405, "refuse", "the knowledge base is read only: use GET")
+            seg = [p for p in path.split("/") if p]
+            params = dict(_pq(query, keep_blank_values=True))
+            if not seg:
+                op = "about"
+            elif seg == ["search"]:
+                op = "search"
+            elif len(seg) == 2 and seg[0] == "entry":
+                op, params = "entry", {"id": seg[1]}
+            else:
+                return self._refuse(404, "refuse", "unknown knowledge-base endpoint; GET / lists them")
+            res = lookup(kb_path(gw.program_dir), op, params)
+            gw.log.info("proxy kb %s %s -> %s", op, path, "ok" if res.get("ok") else res.get("error"))
+            data = _json.dumps(res).encode("utf-8")
+            code = 200 if res.get("ok") else 404 if res.get("error") == "no such entry" else 400
+            return self._send(code, data,
+                              [("Content-Type", "application/json")])
 
         do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = _proxy
 

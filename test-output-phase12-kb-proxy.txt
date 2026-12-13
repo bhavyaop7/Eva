@@ -1,0 +1,15 @@
+test_brief_tells_strix (test_phase12_kb_proxy.KbOverProxy.test_brief_tells_strix) ... ok
+test_no_kb_yet (test_phase12_kb_proxy.KbOverProxy.test_no_kb_yet) ... 
+    no index: 400 no knowledge base on this machine (run eva kb import on the host)
+ok
+test_refusals (test_phase12_kb_proxy.KbOverProxy.test_refusals) ... ok
+test_search_entry_and_about (test_phase12_kb_proxy.KbOverProxy.test_search_entry_and_about) ... 
+    GET /: 200 {'entries': 2, 'by_source': {'payloadsallthethings': 1, 'user_skills': 1}, 'by_bug_class': {'waf_bypass': 1, 'xss': 1, 'idor': 1}, 'bytes': 32768}
+    search svg bypass (class reflected_xss -> xss): 200 ['XSS filter bypass with SVG']
+    class idor from your skills: ['IDOR hunting notes']
+ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.138s
+
+OK
