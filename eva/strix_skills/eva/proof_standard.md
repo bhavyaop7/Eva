@@ -38,6 +38,10 @@ operator time. Report fewer findings, each with proof.
   timeout difference alone is not enough.
 - **CORS**: `Access-Control-Allow-Origin` echoing an attacker origin together with
   `Access-Control-Allow-Credentials: true` on an endpoint that returns private data.
+- **Path traversal / file read**: the content of a file outside the app's folder with a fixed
+  shape (`/etc/passwd` lines like `root:x:0:0:`, or `win.ini` sections), which the normal value's
+  response does not hold, and a made-up file name at the same depth that is not found. Read only
+  those well-known files; never read keys, configs with secrets, or user data to prove it.
 - **Exposed files and secrets**: the file's real content (not a soft 404 or a login page), and
   why it matters. A key only counts with a safe, read-only proof that it is live.
 - **Auth and business logic**: show the expected rule and the response that breaks it, for the

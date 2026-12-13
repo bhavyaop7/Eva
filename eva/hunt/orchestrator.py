@@ -112,7 +112,8 @@ DEATH = {"bfla": "{e} refuses a normal user", "info_disclosure": "{e} needs a lo
          "open_redirect": "{e} stops redirecting to other sites",
          "cors": "{e} stops trusting made-up origins with credentials",
          "ssti": "{e} stops evaluating template syntax in the parameter",
-         "sqli": "{e} answers a true and a false condition the same way"}
+         "sqli": "{e} answers a true and a false condition the same way",
+         "path_traversal": "{e} stops reading files outside its folder"}
 GATE_COVERAGE = {"promoted": "reported", "rejected": "ruled_out", "needs_human": "needs_follow_up"}
 
 

@@ -29,7 +29,7 @@ from .scope.gate import decide
 from .strixrun import scope_targets
 
 VALIDATED_CLASSES = ("idor", "bola", "bfla", "info_disclosure", "reflected_xss", "open_redirect", "cors",
-                     "ssti", "sqli")
+                     "ssti", "sqli", "path_traversal")
 
 CWE_CLASS = {
     "601": "open_redirect",
@@ -61,6 +61,7 @@ TITLE_CLASS = [
     (r"\bidor\b|insecure direct object|\bbola\b|broken object", "idor"),
     (r"\bbfla\b|function level|privilege escalation|admin (function|endpoint)", "bfla"),
     (r"\bssrf\b|server-side request forgery", "ssrf"),
+    (r"path traversal|directory traversal|local file (inclusion|read)|\blfi\b|arbitrary file read", "path_traversal"),
     (r"information disclosure|exposure of|leak|exposed", "info_disclosure"),
 ]
 

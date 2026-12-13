@@ -1,0 +1,20 @@
+test_bug_confirmed_and_traps_rejected (test_phase12_traversal.Traversal.test_bug_confirmed_and_traps_rejected) ... 
+    /download (bug): confirmed (control ok True): file reads files outside its folder: ../ (plain) reaches etc/passwd, also written as etc/./passwd; a made-up file at the same depth does not, and the normal value's response does not hold that content
+      checks: [('normal_value', 200), ('plain_etc/passwd', 200), ('plain_etc/passwd_written_differently', 200), ('plain_made_up_file', 404)]
+    /view (base name only): not_reproduced (control ok True): no ../ form reached /etc/passwd or win.ini (the name is likely cut to its base name or kept inside the folder)
+      checks: [('normal_value', 200), ('plain_etc/passwd', 404), ('plain_windows/win.ini', 404), ('doubled_etc/passwd', 404), ('doubled_windows/win.ini', 404), ('backslash_etc/passwd', 404), ('backslash_windows/win.ini', 404)]
+    /attach (kept in its folder): not_reproduced (control ok True): no ../ form reached /etc/passwd or win.ini (the name is likely cut to its base name or kept inside the folder)
+      checks: [('normal_value', 200), ('plain_etc/passwd', 400), ('plain_windows/win.ini', 400), ('doubled_etc/passwd', 404), ('doubled_windows/win.ini', 404), ('backslash_etc/passwd', 404), ('backslash_windows/win.ini', 404)]
+    /manual (sample passwd always shown): not_traversal (control ok False): the normal response already holds etc/passwd-shaped text; a match proves nothing
+      checks: [('normal_value', 200)]
+ok
+test_no_parameter_and_unsafe_method (test_phase12_traversal.Traversal.test_no_parameter_and_unsafe_method) ... ok
+test_poc_with_its_own_payload_and_evidence (test_phase12_traversal.Traversal.test_poc_with_its_own_payload_and_evidence) ... 
+    PoC with payload: confirmed | evidence ids: 4
+ok
+test_strix_titles_map_to_the_class (test_phase12_traversal.Traversal.test_strix_titles_map_to_the_class) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.446s
+
+OK

@@ -35,6 +35,12 @@ SQL injection (boolean): with the parameter's normal value as the baseline
 that is false. Confirmed only if true matches the baseline and false does
 not, twice with fresh values. Control: a made-up value must not match the
 baseline. Probes are read-only: no stacked queries, no comments, no writes.
+Path traversal (file read): put the named parameter at ../ sequences that end at a
+system file whose content has a fixed shape (/etc/passwd, or win.ini on Windows);
+confirmed only if that shape comes back, the same file reached by a second,
+differently written path (an extra ./) comes back too, the normal value's
+response does not already hold it, and a made-up file name at the same depth
+does not. Only those two well-known files are read; nothing is written.
 
 Only GET, HEAD and OPTIONS are replayed. Anything else is not sent and comes
 back as needs_approval.
@@ -59,6 +65,13 @@ PRIVATE_KEYS = re.compile(r"pass(word)?(_?hash)?|hash|secret|api_?key|token|ssn|
 META_REFRESH = re.compile(r"<meta[^>]+http-equiv\s*=\s*['\"]?refresh[^>]*url\s*=\s*['\"]?([^'\">;]+)", re.I)
 # Template syntaxes tried in order, each with arithmetic only (no functions, no objects).
 TEMPLATE_SYNTAX = (("{{", "}}"), ("${", "}"), ("<%=", "%>"), ("#{", "}"), ("*{", "}"))
+# Files a traversal probe may read, each with the shape its content must have.
+TRAVERSAL_FILES = (
+    ("etc/passwd", "etc/./passwd", re.compile(r"(?m)(?:^|[>\s])root:[^:\s<]*:0:0:[^\n<]*:/[^\n<]*")),
+    ("windows/win.ini", "windows/./win.ini", re.compile(r"(?is)\[(fonts|extensions)\].*\[(fonts|extensions)\]")),
+)
+# How the ../ part is written: plain, the doubled form that a one-pass ../ filter leaves as ../, and Windows.
+TRAVERSAL_STYLES = (("plain", "../"), ("doubled", "....//"), ("backslash", "..\\"))
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
@@ -208,6 +221,8 @@ class Validator:
             return self._ssti(cand, method, path, param, session)
         if cand["bug_class"] == "sqli":
             return self._sqli(cand, method, path, param, session)
+        if cand["bug_class"] in ("path_traversal", "lfi"):
+            return self._traversal(cand, method, path, param, session)
         return self._done(cand, "not_reproduced", False, [], f"no validator for {cand['bug_class']}")
 
     def _idor(self, cand, method, path):
@@ -489,6 +504,48 @@ class Validator:
         return self._done(cand, "not_reproduced", control_ok, checks,
                           "true and false conditions do not split the response (the value is likely escaped, cut "
                           "or used literally)")
+
+    # ---- path traversal / file read --------------------------------------
+    def _traversal(self, cand, method, path, param, session):
+        if not param or param not in query_names(path):
+            return self._done(cand, "not_reproduced", False, [], "PoC names no query parameter to test")
+        checks = []
+        base = next((v for k, v in parse_qsl(urlsplit(path).query, keep_blank_values=True) if k == param), "")
+        if ".." in base or base.startswith(("/", "\\")) or not base:
+            base = "eva" + secrets.token_hex(3) + ".txt"  # a PoC carrying its own probe: use a plain name
+
+        def get(value, name):
+            r = self._get(method, with_param(path, param, value), session)
+            checks.append((name, r))
+            return r
+
+        normal = get(base, "normal_value")
+        for target, variant, shape in TRAVERSAL_FILES:
+            if shape.search(normal.get("body") or ""):
+                return self._done(cand, "not_traversal", False, checks,
+                                  f"the normal response already holds {target}-shaped text; a match proves nothing")
+        for style, step in TRAVERSAL_STYLES:
+            for target, variant, shape in TRAVERSAL_FILES:
+                r = get(step * 10 + target, f"{style}_{target}")
+                if not (self._2xx(r) and shape.search(r.get("body") or "")):
+                    continue
+                again = get(step * 10 + variant, f"{style}_{target}_written_differently")
+                madeup = get(step * 10 + target.rsplit("/", 1)[0] + "/eva" + secrets.token_hex(4),
+                             f"{style}_made_up_file")
+                control_ok = not shape.search(madeup.get("body") or "")
+                if not (self._2xx(again) and shape.search(again.get("body") or "")):
+                    return self._done(cand, "inconclusive", control_ok, checks,
+                                      f"{target} came back once but not when the same path was written another way")
+                if not control_ok:
+                    return self._done(cand, "not_traversal", False, checks,
+                                      "a made-up file name gets the same content; the page shows it whatever is asked")
+                return self._done(cand, "confirmed", True, checks,
+                                  f"{param} reads files outside its folder: ../ ({style}) reaches {target}, also "
+                                  f"written as {variant}; a made-up file at the same depth does not, and the "
+                                  "normal value's response does not hold that content")
+        return self._done(cand, "not_reproduced", True, checks,
+                          "no ../ form reached /etc/passwd or win.ini (the name is likely cut to its base name "
+                          "or kept inside the folder)")
 
     def _done(self, cand, verdict, control_ok, checks, reason) -> dict:
         res = {"candidate_id": cand.get("id"), "verdict": verdict, "control_ok": bool(control_ok),

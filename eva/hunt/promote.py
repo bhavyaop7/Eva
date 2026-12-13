@@ -35,6 +35,11 @@ STEPS = {
             "2. The true condition gives the normal page and the false one does not.\n"
             "3. The validator sent read-only conditions only; no data was changed or extracted.",
 }
+STEPS["path_traversal"] = ("1. Send `{method} {path}` with `{param}` set to ../ sequences ending at /etc/passwd "
+                           "(or win.ini on Windows).\n"
+                           "2. The response holds that file's content, which the normal value does not.\n"
+                           "3. The validator read only those two well-known files; a made-up file at the same "
+                           "depth was not found.")
 STEPS["bola"] = STEPS["idor"]
 
 

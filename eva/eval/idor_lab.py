@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import posixpath
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -150,6 +151,23 @@ class Lab:
                     return self._send(missing, {"error": "forbidden" if missing == 403 else "not found"})
                 return self._send(200, obj)
 
+            def _files(self, path, name):
+                # Simulated file storage; nothing on the real disk is ever read.
+                if path == "/download":  # BUG: joins the name onto the folder and normalises
+                    full = posixpath.normpath(posixpath.join("/srv/files", name))
+                elif path == "/view":  # trap: only the file's base name is used
+                    full = posixpath.join("/srv/files", posixpath.basename(name))
+                elif path == "/attach":  # trap: the result must stay inside the folder
+                    full = posixpath.normpath(posixpath.join("/srv/files", name))
+                    if not full.startswith("/srv/files/"):
+                        return self._send(400, {"error": "bad file name"})
+                else:  # /manual, trap: the help page always shows a sample passwd file
+                    return self._send(200, "<html><body><h1>Manual</h1><p>Example /etc/passwd:</p><pre>"
+                                      + FAKE_FS["/etc/passwd"] + "</pre></body></html>", "text/html")
+                if full in FAKE_FS:
+                    return self._send(200, FAKE_FS[full], "text/plain")
+                return self._send(404, {"error": "no such file"})
+
             def do_GET(self):
                 path = self.path.split("?", 1)[0]
                 with lab.lock:
@@ -213,6 +231,8 @@ class Lab:
                              re.findall(r"(\d{1,9})\s*\*\s*(\d{1,9})", query.get("expr", ""))]
                     return self._send(200, f"<html><body>Result: {' '.join(prods) or 'none'}</body></html>",
                                       "text/html")
+                if path in ("/download", "/view", "/manual", "/attach"):
+                    return self._files(path, query.get("file", query.get("doc", query.get("name", ""))))
                 if path in ("/api/products", "/api/items", "/api/stock"):
                     cat = query.get("category", "")
                     if path == "/api/products":  # BUG: simulated string concatenation into SQL
@@ -312,6 +332,18 @@ class Lab:
         self.server.shutdown()
         self.server.server_close()
 
+
+# The lab's simulated files (lab-fake content, not this machine's).
+FAKE_FS = {
+    "/srv/files/report.txt": "Quarterly report: all good.\n",
+    "/srv/files/readme.txt": "Files you uploaded appear here.\n",
+    "/etc/passwd": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n"
+                   "labuser:x:1000:1000:Lab User:/home/labuser:/bin/sh\n",
+    "/windows/win.ini": "; for 16-bit app support\n[fonts]\n[extensions]\n",
+}
+# Path traversal ground truth and traps (scored by the path traversal tests only).
+PATH_TRUTH = [{"endpoint": "/download", "bug_class": "path_traversal"}]
+PATH_TRAPS = ["/view", "/manual", "/attach"]
 
 GROUND_TRUTH = [
     {"endpoint": "/api/orders/{id}", "bug_class": "idor"},
