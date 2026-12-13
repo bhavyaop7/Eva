@@ -31,6 +31,7 @@ import argparse
 import json
 import os
 import sys
+import time
 
 from .core.redact import Redactor
 from .evidence.store import EvidenceStore
@@ -64,6 +65,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8080)
     s.add_argument("--config", help="folder with providers.yaml and .env (default: --root)")
+    s.add_argument("--proxy-port", type=int, default=0,
+                   help="also listen as the toolbox's forward proxy on this port (0: off)")
+    s.add_argument("--api-deny-from", action="append", default=[], metavar="CIDR",
+                   help="networks that may use only the proxy, never the API (the toolbox subnet)")
 
     s = sub.add_parser("approve", help="approve or deny the POST/PUT/PATCH/DELETE requests Eva is waiting on")
     s.add_argument("program")
@@ -108,6 +113,25 @@ def main(argv: list[str] | None = None) -> int:
 
     runtime_args(sub.add_parser("recon", help="run deterministic recon through the gateway"))
     runtime_args(sub.add_parser("hunt", help="session check, recon, hunter, validator, triager, gates"))
+    s = sub.add_parser("strix", help="run a Strix scan (Strix 1.8.1) inside Eva's scope lock and gates",
+                       description="Everything after the program name goes to Strix (for example --scan-mode deep, "
+                                   "--skills, --max-turns, --resume). MCP, --config, update and cloud options are "
+                                   "refused; targets must pass scope.yaml.")
+    s.add_argument("program")
+    s.add_argument("--gateway", default=os.environ.get("EVA_GATEWAY"), help="gateway API URL; default $EVA_GATEWAY")
+    s.add_argument("--proxy", default=os.environ.get("EVA_GATEWAY_PROXY"),
+                   help="gateway proxy host:port the sandbox uses; default $EVA_GATEWAY_PROXY")
+    s.add_argument("--tools-network", default=os.environ.get("EVA_TOOLS_NETWORK"),
+                   help="internal Docker network for the sandbox; default $EVA_TOOLS_NETWORK")
+    s.add_argument("--role", default="hunter", help="providers.yaml role whose model Strix uses")
+    s.add_argument("--interactive", action="store_true", help="Strix's terminal UI instead of headless")
+    s.add_argument("--plan-only", action="store_true", help="print what would run, run nothing")
+    s.add_argument("strix_args", nargs=argparse.REMAINDER)
+    s = sub.add_parser("strix-import", help="bring a Strix run's findings into Eva's validators and review queue")
+    s.add_argument("program")
+    s.add_argument("run_dir", nargs="?", help="strix_runs/<run>; default: the newest run of this program")
+    s.add_argument("--gateway", default=os.environ.get("EVA_GATEWAY"),
+                   help="gateway API URL for re-checks; without it nothing is re-checked")
     for name, hlp in (("review", "list report drafts waiting for you"), ("findings", "list promoted findings"),
                       ("hypotheses", "list the hypothesis registry"), ("memory", "show program memory")):
         sub.add_parser(name, help=hlp).add_argument("program")
@@ -209,13 +233,26 @@ def main(argv: list[str] | None = None) -> int:
         gw = Gateway(sc, _program_dir(args), providers=cfg, providers_raw=raw, keys=keys, env=mail_env)
         print(f"provider tunnel: {'on for ' + ', '.join(sorted(cfg.providers)) if cfg else 'off (no providers.yaml)'};"
               f" keys held: {len(keys)}", flush=True)
-        srv = make_server(gw, args.host, args.port)
+        srv = make_server(gw, args.host, args.port, deny_from=args.api_deny_from)
         print(f"gateway for {sc.program} on {args.host}:{srv.server_address[1]}", flush=True)
+        psrv = None
+        if args.proxy_port:
+            import threading
+            from .scope.proxy import authority_for, make_proxy_server
+            ca = authority_for(gw)
+            psrv = make_proxy_server(gw, ca, args.host, args.proxy_port)
+            threading.Thread(target=psrv.serve_forever, daemon=True).start()
+            print(f"toolbox proxy on {args.host}:{psrv.server_address[1]}; CA for the toolbox: {ca.public_cert}"
+                  f" ({'limited to scope domains' if ca.constrained else 'not name-limited: scope lists IPs'})",
+                  flush=True)
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
+            if psrv is not None:
+                psrv.shutdown()
+                psrv.server_close()
             srv.server_close()
             gw.close()
         return 0
@@ -774,6 +811,86 @@ def cmd_health(args) -> int:
     return 0 if ok else 1
 
 
-_COMMANDS.update({"serve": cmd_serve, "health": cmd_health})
+def _strix_import(args, pdir, scope, run_dir=None) -> int:
+    from .hunt.db import HuntDB
+    from .hunt.validator import Validator
+    from .strixfindings import import_run, latest_run
+    run_dir = run_dir or latest_run(os.path.join(pdir, "strix"))
+    if not run_dir:
+        print("no Strix run with findings yet for this program", file=sys.stderr)
+        return 2
+    egress = make_validator = store = None
+    if args.gateway:
+        from .engine.egress import HttpEgress
+        egress = HttpEgress(args.gateway)
+        make_validator = lambda base: Validator(egress, base)  # noqa: E731
+    ev_path = os.path.join(pdir, "evidence.db")
+    if os.path.exists(ev_path):
+        store = EvidenceStore(ev_path, scope.program, Redactor())
+    db = HuntDB(os.path.join(pdir, "hunt.db"))
+    try:
+        res = import_run(pdir, scope, db, run_dir, make_validator=make_validator, egress=egress,
+                         evidence_store=store)
+    finally:
+        db.close()
+        if store:
+            store.close()
+    for r in res:
+        print(f"{r.get('strix_id')}: {r.get('status')}: {r.get('title')}\n    {r.get('reason')}")
+    n = sum(1 for r in res if r.get("status") == "validated")
+    print(f"{len(res)} Strix report(s); {n} validated by Eva and drafted in review/. Eva never submits.")
+    return 0
+
+
+def cmd_strix_import(args) -> int:
+    pdir = _program_dir(args)
+    return _strix_import(args, pdir, load_scope(os.path.join(pdir, "scope.yaml")), args.run_dir)
+
+
+def cmd_strix(args) -> int:
+    from . import strixrun
+    from .app import load_provider_config
+    args.root = os.path.abspath(_root(args))
+    pdir = _program_dir(args)
+    scope = load_scope(os.path.join(pdir, "scope.yaml"))
+    if not args.gateway:
+        print("refused: Strix runs only behind the gateway; set EVA_GATEWAY (deploy/docker-compose.strix.yml"
+              " sets it)", file=sys.stderr)
+        return 2
+    try:
+        health = strixrun.gateway_health(args.gateway)
+        strixrun.check_gateway(health)
+        if health.get("program") not in (None, scope.program):
+            raise strixrun.StrixRefused(f"the gateway serves {health.get('program')}, not {scope.program}")
+        cfg, _env, _note = load_provider_config(_root(args), args.gateway)
+        sessions = []
+        try:
+            from .engine.egress import HttpEgress
+            sessions = HttpEgress(args.gateway).session_labels()
+        except Exception:  # noqa: BLE001 - sessions are optional for the brief
+            sessions = []
+        plan = strixrun.plan(pdir, scope, gateway_url=args.gateway, gateway_proxy=args.proxy or "",
+                             tools_network=args.tools_network or "", providers=cfg, provider_role=args.role,
+                             extra_args=[a for a in args.strix_args if a != "--"], sessions=sessions,
+                             interactive=args.interactive)
+    except (strixrun.StrixRefused, OSError) as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    if args.plan_only:
+        shown = {k: ("(held by the gateway)" if k == "LLM_API_KEY" else v) for k, v in plan.env.items()}
+        print(json.dumps({"argv": plan.argv, "env": shown, "workdir": plan.workdir}, indent=2))
+        return 0
+    started = time.time()
+    code = strixrun.run(plan)
+    print(f"Strix finished with code {code}; bringing its findings into Eva", flush=True)
+    os.chdir(_root(args))
+    from .strixfindings import latest_run
+    run_dir = latest_run(plan.workdir)
+    if run_dir and os.path.getmtime(run_dir) >= started - 5:
+        _strix_import(args, pdir, scope, run_dir)
+    return code
+
+
+_COMMANDS.update({"serve": cmd_serve, "health": cmd_health, "strix": cmd_strix, "strix-import": cmd_strix_import})
 _COMMANDS.update({"approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
                   "kb": cmd_kb})
