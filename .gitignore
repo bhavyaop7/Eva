@@ -23,3 +23,6 @@ programs/*/events.jsonl
 /kb/
 spend.db
 providers.yaml
+programs/*/strix/
+programs/*/toolbox/
+programs/*/service/

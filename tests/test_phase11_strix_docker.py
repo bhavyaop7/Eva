@@ -55,6 +55,7 @@ class StrixDeployment(unittest.TestCase):
         with open(os.path.join(self.config, ".env"), "w", encoding="utf-8") as fh:
             fh.write("ANTHROPIC_API_KEY=sk-ant-test-not-a-real-key-000000\n")
         self.pdir = E.setup_lab_sandbox(self.root)
+        os.makedirs(os.path.join(self.root, "kb"), exist_ok=True)
         for sub in ("sessions", ".gateway", "service", "strix"):
             os.makedirs(os.path.join(self.pdir, sub), exist_ok=True)
         write_go(os.path.join(self.pdir, ".gateway"), os.path.join(self.pdir, "scope.yaml"), "strix docker test")
@@ -62,7 +63,7 @@ class StrixDeployment(unittest.TestCase):
                       "-f", os.path.join(ROOT, "sandbox", "strix-test.yml")]
         sock_gid = str(os.stat("/var/run/docker.sock").st_gid)
         self.env = dict(os.environ, EVA_PROGRAM=PROGRAM, EVA_PROGRAMS_DIR=os.path.join(self.root, "programs"),
-                        EVA_CONFIG_DIR=self.config, EVA_EVERY="60s", EVA_UID=str(os.getuid()),
+                        EVA_CONFIG_DIR=self.config, EVA_KB_DIR=os.path.join(self.root, "kb"), EVA_EVERY="60s", EVA_UID=str(os.getuid()),
                         EVA_GID=str(os.getgid()), EVA_DOCKER_GID=sock_gid, EVA_TOOLS_SUBNET=SUBNET,
                         STRIX_IMAGE="eva-strix-test/not-pulled:none")
 

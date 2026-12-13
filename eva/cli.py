@@ -127,6 +127,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--interactive", action="store_true", help="Strix's terminal UI instead of headless")
     s.add_argument("--plan-only", action="store_true", help="print what would run, run nothing")
     s.add_argument("strix_args", nargs="*", help="Strix options, after -- (e.g. -- --scan-mode deep)")
+    s = sub.add_parser("strix-skills", help="turn the security skills in your skill zip into Strix skill pages "
+                       "(kb/strix-skills); read from the zip, never extracted or run")
+    s.add_argument("zip", nargs="?", help="your skill zip; without it, list what Strix will load")
     s = sub.add_parser("strix-import", help="bring a Strix run's findings into Eva's validators and review queue")
     s.add_argument("program")
     s.add_argument("run_dir", nargs="?", help="strix_runs/<run>; default: the newest run of this program")
@@ -902,6 +905,25 @@ def cmd_strix(args) -> int:
     return code
 
 
-_COMMANDS.update({"serve": cmd_serve, "health": cmd_health, "strix": cmd_strix, "strix-import": cmd_strix_import})
+def cmd_strix_skills(args) -> int:
+    from . import strixskills
+    root = _root(args)
+    if args.zip:
+        try:
+            rows = strixskills.import_zip(args.zip, os.path.join(root, "kb"))
+        except strixskills.SkillImportError as exc:
+            print(f"refused: {exc}")
+            return 1
+        for r in rows:
+            print(f"  bbp/{r['name']:<32} {r['chars']:>7} chars" + ("  (cut; full text goes to the sandbox)" if r["cut"] else ""))
+        print(f"{len(rows)} skill(s) written to kb/strix-skills/bbp; Strix lists them as yours.")
+        return 0
+    for d in strixskills.skill_dirs(root):
+        n = sum(len([f for f in fs if f.endswith(".md")]) for _, _, fs in os.walk(d))
+        print(f"{d}: {n} page(s)")
+    return 0
+
+
+_COMMANDS.update({"serve": cmd_serve, "strix-skills": cmd_strix_skills, "health": cmd_health, "strix": cmd_strix, "strix-import": cmd_strix_import})
 _COMMANDS.update({"approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
                   "kb": cmd_kb})

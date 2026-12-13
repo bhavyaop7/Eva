@@ -100,6 +100,7 @@ services:
     volumes:
       - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
       - "/var/run/docker.sock:/var/run/docker.sock"
+      - "${EVA_KB_DIR:-../kb}:/data/kb:ro"   # your skills from eva strix-skills
     tmpfs:
       - "/tmp"
       - "/data/programs/${EVA_PROGRAM}/sessions"
