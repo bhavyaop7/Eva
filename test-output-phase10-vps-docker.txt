@@ -1,0 +1,16 @@
+test_scheduled_scans_health_crash_recovery_and_clean_stop (test_phase10_vps.VpsDeployment.test_scheduled_scans_health_crash_recovery_and_clean_stop) ... 
+    first scan: {'status': 'waiting', 'last_status': 'done', 'last_promoted': 2, 'reason': 'scan finished: done'}
+    scored: tp [('/api/admin/users', 'bfla'), ('/api/orders/{id}', 'idor')] fp []
+    docker health: engine healthy, gateway healthy
+    after SIGKILL: restart count 0 -> 1 in 0.1 s
+    service after restart: {'status': 'running', 'started_at': '2026-12-13T07:01:02Z', 'interrupted_runs': None}
+    eva health inside the engine: 0 ok: running
+    compose stop took 0.2 s; service status stopped: stopped on request
+    files outside sessions/ holding a lab token: []
+    engine log config: {'Type': 'json-file', 'Config': {'max-file': '5', 'max-size': '10m'}}
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 25.387s
+
+OK

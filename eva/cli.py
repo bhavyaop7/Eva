@@ -128,6 +128,19 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--instruction", action="append", help="a note for the hunters (repeatable)")
     s.add_argument("--instruction-file", action="append", help="a text file of notes for the hunters")
     s.add_argument("-n", "--headless", action="store_true", help="no terminal UI: plain lines, exit code")
+    s = sub.add_parser("serve", help="keep scanning one program on a schedule (VPS service); same gates")
+    s.add_argument("program")
+    s.add_argument("--every", default="24h", help="time between scans: 90m, 6h, 1d (default 24h, minimum 60s)")
+    s.add_argument("--mode", choices=["quick", "standard", "deep"], help="which hunters, what share of the budget")
+    s.add_argument("--max-runs-per-day", type=int, default=4, help="cap on scans per UTC day (default 4)")
+    s.add_argument("--recheck", default="30m",
+                   help="when it waits for you (no go, re-login needed, refusal): how often to look again")
+    s.add_argument("--target", help="base URL; default: first host in scope.yaml")
+    s.add_argument("--gateway", help="gateway URL (sandbox mode); default: $EVA_GATEWAY")
+    s.add_argument("--local-lab", action="store_true", help="run the gateway in this process (labs only)")
+    s = sub.add_parser("health", help="is the service for a program alive? exit 0 yes, 1 no (Docker healthcheck)")
+    s.add_argument("program")
+    s.add_argument("--max-age", type=int, default=120, help="seconds since the last heartbeat (default 120)")
     s = sub.add_parser("report", help="write a run's report.md and report.html again")
     s.add_argument("program")
     s.add_argument("--run", help="run id (default: the newest run)")
@@ -738,5 +751,29 @@ def cmd_kb(args) -> int:
     return 0
 
 
+def cmd_serve(args) -> int:
+    from .service import Service, install_signal_handlers, parse_every
+    try:
+        every, recheck = parse_every(args.every), parse_every(args.recheck)
+    except ValueError:
+        print("REFUSED: --every and --recheck take 90m, 6h, 1d or seconds", file=sys.stderr)
+        return 2
+    svc = Service(_root(args), args.program, every_s=every, mode=args.mode, max_runs_per_day=args.max_runs_per_day,
+                  recheck_s=recheck, gateway_url=args.gateway, local_lab=args.local_lab, target=args.target)
+    install_signal_handlers(svc)
+    try:
+        return svc.serve()
+    finally:
+        svc.close()
+
+
+def cmd_health(args) -> int:
+    from .service import health
+    ok, line = health(_program_dir(args), max_age_s=args.max_age)
+    print(("ok: " if ok else "NOT OK: ") + line)
+    return 0 if ok else 1
+
+
+_COMMANDS.update({"serve": cmd_serve, "health": cmd_health})
 _COMMANDS.update({"approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
                   "kb": cmd_kb})

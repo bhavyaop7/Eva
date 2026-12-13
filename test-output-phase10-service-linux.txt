@@ -1,0 +1,36 @@
+test_classify (test_phase10_service.Decisions.test_classify) ... 
+ {'done': 'ok', 'budget': 'ok', 'relogin': 'wait_you', 'refusal': 'wait_you', 'cap': 'wait_day', 'outage': 'retry', 'stop': 'stop'}
+ok
+test_dead_login_waits_then_resumes_when_fixed (test_phase10_service.Decisions.test_dead_login_waits_then_resumes_when_fixed) ... 
+statuses: ['starting', 'running', 'waiting_for_you', 'running', 'waiting_for_you', 'running', 'waiting', 'stopped']
+ok
+test_health (test_phase10_service.Decisions.test_health) ... 
+ (True, 'waiting_for_you: re-login needed') (False, 'no heartbeat for 1000 s (last state waiting_for_you: re-login needed)')
+ok
+test_log_is_redacted_and_rotating (test_phase10_service.Decisions.test_log_is_redacted_and_rotating) ... 
+log line: 2026-12-13 07:00:43,567 INFO serve token [REDACTED]
+ok
+test_restart_after_crash_is_recorded (test_phase10_service.Decisions.test_restart_after_crash_is_recorded) ... 
+interrupted runs recorded: 1
+ok
+test_schedule_backoff_and_daily_cap (test_phase10_service.Decisions.test_schedule_backoff_and_daily_cap) ... 
+waits: [(3600, 'next scheduled scan'), (60, 'backoff after failure 1'), (120, 'backoff after failure 2'), (3600, 'next scheduled scan'), (50225, 'daily run cap reached'), (3600, 'next scheduled scan')]
+state: {'status': 'stopped', 'runs_today': 1, 'consecutive_failures': 0}
+ok
+test_waits_for_you_without_running_when_no_go (test_phase10_service.Decisions.test_waits_for_you_without_running_when_no_go) ... 
+no go: ['waiting for you: no go for this program yet', 'waiting for you: no go for this program yet'] | scans run: 0
+ok
+test_serve_runs_a_scan_reports_health_and_stops_on_sigterm (test_phase10_service.RealService.test_serve_runs_a_scan_reports_health_and_stops_on_sigterm) ... 
+after first scan: {'status': 'waiting', 'last_status': 'done', 'last_promoted': 2, 'reason': 'scan finished: done'}
+health: 0 ok: waiting: scan finished: done
+stopped in 0.7 s, exit 0; last lines:
+    2026-12-13 07:00:46,381 INFO serve next check in 60 s: next scheduled scan
+    2026-12-13 07:00:46,741 INFO serve stop requested; the current scan stops at its next checkpoint
+    2026-12-13 07:00:47,382 INFO serve service stopped
+health after stop: 1 NOT OK: service stopped: stopped on request
+ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 4.318s
+
+OK

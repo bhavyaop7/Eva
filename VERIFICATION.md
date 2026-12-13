@@ -524,3 +524,44 @@ Raw: `test-output-phase10-skills-linux.txt`.
 - The licence of each skill in your pack: they are marked "user-supplied (check each skill's
   licence before sharing)". The index stays on your machine.
 - How much the extra reference text helps a real model find bugs: the Demo provider does not read it.
+
+## Phase 10 part 3: running nonstop on a Linux VPS
+
+`eva serve` (eva/service.py), `eva health`, and `deploy/` (compose file with restart policy,
+health checks, memory/CPU/process limits, capped Docker logs, no-new-privileges and all
+capabilities dropped; systemd template unit; `eva-vps.sh`; `VPS.md`).
+
+```
+python -m unittest -v test_phase10_service      (from tests/)
+Ran 8 tests
+OK
+```
+
+That covers: the schedule and backoff (waits 3600, 60, 120, 3600 s, then the daily cap waits for
+UTC midnight); no go means no scan and a "waiting for you" line; a dead login waits and resumes
+once fixed; a run cut off by a restart is recorded; the log masks key-shaped text; and the real
+`eva serve` process scanned the seeded lab, `eva health` returned 0, SIGTERM stopped it in 0.6 s
+with exit 0, then `eva health` returned 1.
+
+Docker, the real deployment file against the lab container (raw: `test-output-phase10-vps-docker.txt`):
+
+```
+first scan: {'status': 'waiting', 'last_status': 'done', 'last_promoted': 2, 'reason': 'scan finished: done'}
+scored: tp [('/api/admin/users', 'bfla'), ('/api/orders/{id}', 'idor')] fp []
+docker health: engine healthy, gateway healthy
+after SIGKILL: restart count 0 -> 1 in 0.1 s
+eva health inside the engine: 0 ok: running
+compose stop took 0.2 s; service status stopped: stopped on request
+files outside sessions/ holding a lab token: []
+engine log config: {'Type': 'json-file', 'Config': {'max-file': '5', 'max-size': '10m'}}
+Ran 1 test in 25.387s
+OK
+```
+
+### Not verified (part 3)
+
+- A real VPS. The Docker test ran on this Linux build machine (Docker 29.10.1), not on Ubuntu or
+  Debian on a VPS, and not with systemd: `eva@.service` and `eva-vps.sh install` were not run here
+  (`bash -n` syntax check only).
+- A reboot. Docker's restart policy and the systemd unit should bring the program back; untested.
+- Weeks of uptime: the longest run here was a few minutes. Memory growth over many scans is unmeasured.

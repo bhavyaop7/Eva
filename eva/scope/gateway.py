@@ -320,6 +320,12 @@ class Gateway:
     def approval_status(self, aid: str) -> dict:
         return {"id": aid, "status": self.approvals.status(aid)}
 
+    def health(self) -> dict:
+        """Liveness plus whether your go stands (the service waits instead of running without it)."""
+        live, why = self.go.live_allowed()
+        return {"ok": True, "program": self.scope.program, "halted": self.halted,
+                "go": {"given": live, "reason": why}}
+
     def session_labels(self) -> list[str]:
         return self.sessions.labels()
 
@@ -430,7 +436,7 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> Threadin
             if self._not_a_proxy():
                 return
             if self.path == "/v1/health":
-                return self._json(200, {"ok": True, "program": gw.scope.program, "halted": gw.halted})
+                return self._json(200, gw.health())
             if self.path == "/v1/providers":
                 return self._json(200, {"providers": gw.providers_raw})
             if self.path.startswith("/v1/evidence?search="):

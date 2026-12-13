@@ -198,6 +198,14 @@ applies the same scope, rate limit, approval and evidence rules as `http_request
 WebSockets, downloads, images, fonts and media are blocked. The account-setup agent uses it for
 sign-up and login; hunters use it to read logged-in pages.
 
+## Run it nonstop on a Linux VPS
+
+`eva serve <program> --every 24h` keeps scanning one program on a schedule with the same gates,
+waits (instead of retrying) when only you can fix something (no go, re-login needed, a refusal,
+a spend cap), stops cleanly on SIGTERM and writes a heartbeat that `eva health <program>` reads.
+`deploy/` has the compose file (restart policy, health checks, memory and CPU limits, capped logs),
+a systemd unit and `deploy/eva-vps.sh`. Steps: `deploy/VPS.md`.
+
 ## Knowledge base
 
 `eva kb import` clones four sources at pinned commits, checks each licence file, and builds

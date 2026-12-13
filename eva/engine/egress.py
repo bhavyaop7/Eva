@@ -27,6 +27,9 @@ class InProcessEgress:
     def session_labels(self) -> list[str]:
         return self.gw.session_labels()
 
+    def health(self) -> dict:
+        return self.gw.health()
+
     def mail(self, spec: dict) -> dict:
         return self.gw.mail(spec)
 
@@ -70,6 +73,9 @@ class HttpEgress:
 
     def session_labels(self) -> list[str]:
         return self._call("GET", "/v1/sessions").get("labels", [])
+
+    def health(self) -> dict:
+        return self._call("GET", "/v1/health")
 
     def mail(self, spec: dict) -> dict:
         return self._call("POST", "/v1/mail", spec)
