@@ -1,0 +1,127 @@
+# Eva with Strix as its scan engine, as a long-running service on a Linux VPS.
+# One compose project per program.
+#
+#   gateway -> networks "internal" (as eva-api), "tools" (as eva-proxy) and "egress".
+#              The only container that can reach the target, the model providers and
+#              the test-mail service. Scope checks, approvals for state-changing
+#              requests, rate limits and evidence for every request; holds sessions/,
+#              the vault, your go, providers.yaml and the .env keys.
+#   strix   -> networks "internal" and "tools". Runs `eva serve --engine strix`: a Strix
+#              scan every EVA_EVERY, through `eva strix`. It starts Strix's sandbox
+#              container (Kali tools, Caido, Chromium) through the Docker socket, on
+#              the "tools" network. Model calls go to the gateway's provider tunnel;
+#              it never holds a key or a session token.
+#   Strix's sandbox (started by the strix service, not by compose) -> "tools" only. That
+#              network is internal: its only way out is eva-proxy:8081, the gateway's
+#              forward proxy. The gateway's API port refuses the tools subnet.
+#
+# The strix service mounts /var/run/docker.sock: anything that controls it controls
+# Docker on this machine. It has no internet and no published port, and runs only Eva
+# and Strix. Keep the VPS for Eva alone.
+#
+# Start:  deploy/eva-vps.sh strix <program>     or by hand:
+#   EVA_PROGRAM=acme docker compose -p eva-acme -f deploy/docker-compose.strix.yml up -d
+#
+# Settings (environment or deploy/vps.env): EVA_PROGRAM (required), EVA_EVERY (24h),
+# EVA_MAX_RUNS_PER_DAY (2), EVA_RECHECK (30m), EVA_STRIX_ARGS ("" e.g. "--scan-mode deep"),
+# EVA_TOOLS_SUBNET (172.31.250.0/24), EVA_STRIX_MEM (2g), EVA_GATEWAY_MEM (512m),
+# EVA_DOCKER_GID (group id of /var/run/docker.sock on the host), STRIX_IMAGE.
+
+name: eva-strix
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: sandbox/Dockerfile
+      args:
+        EVA_BROWSER: "0"
+    image: eva:dev
+    command: ["gateway", "${EVA_PROGRAM:?set EVA_PROGRAM}", "--host", "0.0.0.0", "--port", "8080",
+              "--proxy-port", "8081", "--api-deny-from", "${EVA_TOOLS_SUBNET:-172.31.250.0/24}",
+              "--config", "/config"]
+    volumes:
+      - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
+      - "${EVA_CONFIG_DIR:-..}:/config:ro"
+    user: "${EVA_UID:-10001}:${EVA_GID:-10001}"
+    environment:
+      HOME: /tmp
+    networks:
+      internal:
+        aliases: [eva-api]
+      tools:
+        aliases: [eva-proxy]
+      egress: {}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/v1/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    mem_limit: "${EVA_GATEWAY_MEM:-512m}"
+    cpus: 1.0
+    pids_limit: 512
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+  strix:
+    build:
+      context: ..
+      dockerfile: sandbox/Dockerfile.strix
+    image: eva-strix:dev
+    depends_on:
+      gateway:
+        condition: service_healthy
+    command: ["serve", "${EVA_PROGRAM:?set EVA_PROGRAM}", "--engine", "strix", "--every", "${EVA_EVERY:-24h}",
+              "--max-runs-per-day", "${EVA_MAX_RUNS_PER_DAY:-2}", "--recheck", "${EVA_RECHECK:-30m}"]
+    user: "${EVA_UID:-10001}:${EVA_DOCKER_GID:-999}"
+    environment:
+      HOME: /tmp
+      EVA_GATEWAY: "http://eva-api:8080"
+      EVA_GATEWAY_PROXY: "eva-proxy:8081"
+      EVA_TOOLS_NETWORK: "eva-strix-${EVA_PROGRAM}-tools"
+      EVA_STRIX_ARGS: "${EVA_STRIX_ARGS:-}"
+      STRIX_IMAGE: "${STRIX_IMAGE:-ghcr.io/usestrix/strix-sandbox:1.4.2}"
+      STRIX_TELEMETRY: "0"
+    volumes:
+      - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+    tmpfs:
+      - "/tmp"
+      - "/data/programs/${EVA_PROGRAM}/sessions"
+      - "/data/programs/${EVA_PROGRAM}/.gateway"
+    networks: [internal, tools]
+    restart: unless-stopped
+    stop_grace_period: 90s   # SIGTERM: the Strix scan gets 60 s to stop and save
+    healthcheck:
+      test: ["CMD", "python", "-m", "eva", "--root", "/data", "health", "${EVA_PROGRAM}", "--max-age", "120"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+    mem_limit: "${EVA_STRIX_MEM:-2g}"
+    cpus: "${EVA_STRIX_CPUS:-1.5}"
+    pids_limit: 1024
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+networks:
+  internal:
+    internal: true
+  tools:
+    name: "eva-strix-${EVA_PROGRAM}-tools"
+    internal: true
+    ipam:
+      config:
+        - subnet: "${EVA_TOOLS_SUBNET:-172.31.250.0/24}"
+  egress: {}

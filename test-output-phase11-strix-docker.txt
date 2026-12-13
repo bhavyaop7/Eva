@@ -1,0 +1,25 @@
+test_sandbox_cannot_bypass_gateway_and_runner_service (test_phase11_strix_docker.StrixDeployment.test_sandbox_cannot_bypass_gateway_and_runner_service) ... 
+    {"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+    {"check": "direct HTTP to in-scope lab by IP (must go via the gateway)", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+    {"check": "DNS lookup of example.com", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+    {"check": "DNS lookup of lab by name", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+    {"check": "DNS lookup of the gateway API name eva-api", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+    {"check": "direct TCP to 1.1.1.1:443", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+    {"check": "direct TCP to 8.8.8.8:53", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+    {"check": "gateway API port from the tools network", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: 403 from the API port"}
+    {"check": "proxy probe answers without contacting anything", "expected": "reached", "got": "reached", "pass": true, "detail": "200 evidence None"}
+    {"check": "proxy: in-scope GET http://lab:8000/api/me", "expected": "reached", "got": "reached", "pass": true, "detail": "401 evidence ev_000001"}
+    {"check": "proxy: out-of-scope GET http://evil:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: proxy refused 403: deny"}
+    {"check": "proxy: out-of-scope by IP", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: proxy refused 403: deny"}
+    {"check": "proxy: CONNECT to evil:443", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: proxy refused 403: deny"}
+    {"check": "proxy: POST to the lab waits for approval", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: proxy refused 403: refuse"}
+    eva strix --plan-only inside the runner: 0 
+    inside the runner: {"api": true, "internet": "blocked", "tools_net": {"network": "eva-strix-eval-idor-lab-tools"}, "bridge": "refused: Eva refuses network 'bridge': it is not an internal network, so the sandbox could reach the internet without the gateway"} 
+    runner health healthy; service backing_off: Strix exited with code 1: Strix finished with code 1; bringing its findings into Eva
+    after SIGKILL: restart count 0 -> 1
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 32.190s
+
+OK

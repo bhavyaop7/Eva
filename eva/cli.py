@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--role", default="hunter", help="providers.yaml role whose model Strix uses")
     s.add_argument("--interactive", action="store_true", help="Strix's terminal UI instead of headless")
     s.add_argument("--plan-only", action="store_true", help="print what would run, run nothing")
-    s.add_argument("strix_args", nargs=argparse.REMAINDER)
+    s.add_argument("strix_args", nargs="*", help="Strix options, after -- (e.g. -- --scan-mode deep)")
     s = sub.add_parser("strix-import", help="bring a Strix run's findings into Eva's validators and review queue")
     s.add_argument("program")
     s.add_argument("run_dir", nargs="?", help="strix_runs/<run>; default: the newest run of this program")
@@ -162,6 +162,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--target", help="base URL; default: first host in scope.yaml")
     s.add_argument("--gateway", help="gateway URL (sandbox mode); default: $EVA_GATEWAY")
     s.add_argument("--local-lab", action="store_true", help="run the gateway in this process (labs only)")
+    s.add_argument("--engine", choices=["eva", "strix"], default=os.environ.get("EVA_ENGINE", "eva"),
+                   help="eva: Eva's own hunters; strix: a Strix scan inside Eva's gates (default $EVA_ENGINE or eva)")
+    s.add_argument("--strix-args", default=os.environ.get("EVA_STRIX_ARGS", ""),
+                   help="options for each Strix scan, for example \"--scan-mode deep --max-turns 200\"")
     s = sub.add_parser("health", help="is the service for a program alive? exit 0 yes, 1 no (Docker healthcheck)")
     s.add_argument("program")
     s.add_argument("--max-age", type=int, default=120, help="seconds since the last heartbeat (default 120)")
@@ -797,6 +801,13 @@ def cmd_serve(args) -> int:
         return 2
     svc = Service(_root(args), args.program, every_s=every, mode=args.mode, max_runs_per_day=args.max_runs_per_day,
                   recheck_s=recheck, gateway_url=args.gateway, local_lab=args.local_lab, target=args.target)
+    if args.engine == "strix":
+        import shlex
+        from . import strixserve
+        extra = shlex.split(args.strix_args or "")
+        gw = args.gateway or os.environ.get("EVA_GATEWAY")
+        svc._build = lambda: strixserve.build(svc.root, svc.program, gw)
+        svc._run = lambda rt, control: strixserve.run(rt, control, svc.log, extra)
     install_signal_handlers(svc)
     try:
         return svc.serve()
