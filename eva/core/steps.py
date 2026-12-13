@@ -30,12 +30,24 @@ CREATE TABLE IF NOT EXISTS steps (
 """
 
 
+CACHE_COLUMNS = ("cache_read_tokens", "cache_write_tokens")
+
+
+def ensure_cache_columns(db: sqlite3.Connection) -> None:
+    """Older program folders have a steps table without the cache columns."""
+    have = {r[1] for r in db.execute("PRAGMA table_info(steps)")}
+    for col in CACHE_COLUMNS:
+        if col not in have:
+            db.execute(f"ALTER TABLE steps ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
+
+
 class StepCounter:
     def __init__(self, path: str, run_id: str) -> None:
         self.run_id = run_id
         self._lock = threading.Lock()
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.executescript(SCHEMA)
+        ensure_cache_columns(self._db)
         self._db.commit()
 
     def close(self) -> None:
@@ -53,16 +65,19 @@ class StepCounter:
         input_tokens: int = 0,
         output_tokens: int = 0,
         cost_usd: float = 0.0,
+        cache_read_tokens: int = 0,
+        cache_write_tokens: int = 0,
     ) -> None:
         if kind not in KINDS:
             raise ValueError(f"step kind must be one of {KINDS}, got {kind!r}")
-        if input_tokens < 0 or output_tokens < 0 or cost_usd < 0:
+        if min(input_tokens, output_tokens, cache_read_tokens, cache_write_tokens) < 0 or cost_usd < 0:
             raise ValueError("tokens and cost cannot be negative")
         with self._lock:
             self._db.execute(
-                "INSERT INTO steps (ts, run_id, kind, role, tool, provider, model, input_tokens, output_tokens, cost_usd)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (time.time(), self.run_id, kind, role, tool, provider, model, input_tokens, output_tokens, cost_usd),
+                "INSERT INTO steps (ts, run_id, kind, role, tool, provider, model, input_tokens, output_tokens,"
+                " cost_usd, cache_read_tokens, cache_write_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (time.time(), self.run_id, kind, role, tool, provider, model, input_tokens, output_tokens, cost_usd,
+                 cache_read_tokens, cache_write_tokens),
             )
             self._db.commit()
 

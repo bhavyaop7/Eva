@@ -165,13 +165,16 @@ def control_path(path: str) -> str:
 
 class Validator:
     def __init__(self, egress, base_url: str, recon_endpoints: list[dict] | None = None,
-                 events=None) -> None:
+                 events=None, attacker_label: str = "attacker") -> None:
+        self.attacker_label = attacker_label  # the replay can run as a second attacker account
         self.egress = egress
         self.base = base_url.rstrip("/")
         self.recon = {e["endpoint"]: e for e in (recon_endpoints or [])}
         self.events = events
 
     def _get(self, method: str, path: str, session: str | None, headers: dict | None = None) -> dict:
+        if session == "attacker":
+            session = self.attacker_label
         spec = {"method": method, "url": self.base + path, "session": session}
         if headers:
             spec["headers"] = dict(headers)

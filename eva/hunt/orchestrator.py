@@ -25,6 +25,7 @@ from ..agents import account_setup
 from ..agents import hunter as hunter_mod
 from ..agents import registry
 from ..agents.loop import AgentLoop
+from ..agents.owner import review as owner_review
 from ..agents.triager import triage
 from ..core.events import EventBus
 from ..core.redact import Redactor
@@ -179,7 +180,7 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
         browser = GatewayBrowser(egress=ctx.egress, scope=ctx.scope, base_url=ctx.base_url, budget=budget,
                                  events=events, agent_id="browser")
     try:
-        # 0. test accounts, only when the program allows Eva to make them and a session is missing
+        # 0. test accounts, only when the program allows EVA to make them and a session is missing
         if ctx.scope.test_accounts.create_allowed and hasattr(ctx.egress, "session_labels"):
             have = set(ctx.egress.session_labels())
             missing = tuple(l for l in ROLES_NEEDED if l not in have)
@@ -261,19 +262,41 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
         # 4-6. validate, triage, gate: every candidate of this run, fresh context
         vid = agent("validator", "code", coord)
         tid = agent("triager", "model", vid)
+        oid = agent("owner", "model", vid)
         validator = Validator(ctx.egress, ctx.base_url, endpoints, events)
+        try:
+            labels = set(ctx.egress.session_labels()) if hasattr(ctx.egress, "session_labels") else set()
+        except Exception:  # noqa: BLE001 - no label list means replay as the attacker
+            labels = set()
+        replay_as = "attacker2" if "attacker2" in labels else "attacker"
+        replayer = Validator(ctx.egress, ctx.base_url, endpoints, events, attacker_label=replay_as)
         triaged = 0
         for cand in db.candidates(run_id, "unproven"):
             if control:
                 control.checkpoint()
             v = validator.validate(cand)
             for _ in v["checks"]:
-                steps.record("target", "validator", tool="replay")
+                steps.record("target", "validator", tool="validate")
+            replay = owner = None
+            if v.get("verdict") == "confirmed" and v.get("control_ok"):
+                # Second, independent replay with fresh requests (as attacker2 where that session exists),
+                # then the component owner as a second cold reader. Only for what the validator confirmed.
+                r = replayer.validate(cand)
+                for _ in r["checks"]:
+                    steps.record("target", "validator", tool="replay")
+                replay = {"as": replay_as, "verdict": r.get("verdict"), "control_ok": r.get("control_ok"),
+                          "reason": r.get("reason"), "evidence_ids": r.get("evidence_ids", [])}
+                events.emit("replay", candidate_id=cand["id"], verdict=replay["verdict"], as_session=replay_as)
             t = triage(ctx.router, cand, v, avoid_provider=hunter_provider, steps=steps, after_call=spent)
             triaged += 1
             events.emit("triage", candidate_id=cand["id"], verdict=t["verdict"], provider=t.get("provider"),
                         same_provider_as_hunter=t.get("same_provider_as_hunter"))
-            st = promote.apply(ctx.program_dir, ctx.scope, db, cand, v, t, ctx.egress)
+            if replay is not None and t["verdict"] != "reject":
+                owner = owner_review(ctx.router, cand, v, avoid_provider=hunter_provider, steps=steps,
+                                     after_call=spent)
+                events.emit("owner", candidate_id=cand["id"], verdict=owner["verdict"],
+                            provider=owner.get("provider"))
+            st = promote.apply(ctx.program_dir, ctx.scope, db, cand, v, t, ctx.egress, owner=owner, replay=replay)
             steps.record("paperwork", "orchestrator", tool="promote")
             events.emit("gate", candidate_id=cand["id"], status=st)
             db.set_coverage(run_id, "validator", cand["endpoint"], cand["bug_class"], GATE_COVERAGE[st],
@@ -283,11 +306,12 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
                     memory.add_positive(
                         f"{cand['endpoint']} {cand['bug_class'].upper()} confirmed: {v['reason']}", run_id, v,
                         DEATH.get(cand["bug_class"], "{e} refuses the attacker for the victim's object")
-                        .format(e=cand["endpoint"]))
+                        .format(e=cand["endpoint"]), endpoint=cand["endpoint"], bug_class=cand["bug_class"])
                 except MemoryRefused as exc:
                     events.emit("memory_refused", reason=str(exc))
         agent_done(vid, "done", note=f"{triaged} candidate(s) replayed")
         agent_done(tid, "done", note=f"{triaged} verdict(s)")
+        agent_done(oid, "done", note="second cold reader on what the validator and replay confirmed")
 
         # negative results
         for h in db.hypotheses(run_id):
@@ -295,9 +319,14 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
                 try:
                     memory.add_negative(f"{h['endpoint']} {h['bug_class'].upper()} disproved: {h['note'] or ''}"
                                         .strip()[:230], run_id, h["id"],
-                                        f"{h['endpoint']} changes behaviour or a new role appears")
+                                        f"{h['endpoint']} changes behaviour or a new role appears",
+                                        endpoint=h["endpoint"], bug_class=h["bug_class"])
                 except MemoryRefused as exc:
                     events.emit("memory_refused", reason=str(exc))
+        # death conditions, enforced: end earlier lines this run contradicts
+        for e in memory.expire_contradicted(run_id):
+            events.emit("memory_ended", kind=e["kind"], fact=e["fact"][:200], reason=e["reason"])
+            steps.record("paperwork", "orchestrator", tool="memory_expire")
     except StoppedByYou as exc:
         status, reason = "stopped", str(exc) + "; candidates not yet validated stay in unproven/"
         events.emit("stopped", reason=reason)

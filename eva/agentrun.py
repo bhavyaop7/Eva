@@ -243,6 +243,8 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
         "EVA_IMAGE": image or os.environ.get("EVA_IMAGE") or DEFAULT_IMAGE,
         "LLM_DISABLE_STREAMING": "true",  # the gateway tunnel answers whole messages and counts spend
         "EVA_RUN_TYPE": "eva",
+        # Per-call record in run.json (tokens per model call, each tool call) for `eva measures --agents`.
+        "EVA_RUN_RECORD_TIMINGS": "1",
         # EVA's skill pages and your imported ones (eva skills); see eva/agentskills.py
         "EVA_SKILLS_DIR": os.pathsep.join(agentskills.skill_dirs(root)),
     }

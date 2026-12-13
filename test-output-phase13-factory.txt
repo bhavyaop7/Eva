@@ -1,0 +1,40 @@
+test_agent_runs_record_per_call (test_phase13_factory.AgentRunMeasure.test_agent_runs_record_per_call) ... ok
+test_reads_run_json (test_phase13_factory.AgentRunMeasure.test_reads_run_json) ... 
+    agent run measure: {"steps": {"target": 2, "analysis": 4, "paperwork": 1, "wait": 1}, "steps_total": 8, "target_share": 0.25, "model_calls": 2, "context_tokens_read": 4000, "cached_tokens": 3300, "cache_read_share": 0.825, "output_tokens": 120, "reread_share": 0.971, "avg_context_per_call": 2000, "max_context_per_call": 3000, "cost_usd": 0.42}
+ok
+test_baseline_without_limits_grows_without_bound (test_phase13_factory.ContextCost.test_baseline_without_limits_grows_without_bound) ... ok
+test_cut_says_how_much_and_what_to_do (test_phase13_factory.ContextCost.test_cut_says_how_much_and_what_to_do) ... ok
+test_trim_in_batches_keeps_ids_and_never_touches_unread_results (test_phase13_factory.ContextCost.test_trim_in_batches_keeps_ids_and_never_touches_unread_results) ... 
+    context chars per turn: [35, 12625, 25215, 37805, 50395, 62985, 75575, 51508, 64098, 76688, 52623, 65215, 77807] 
+    stubbed: 6 cut: 12
+    turns that only appended: 10 of 12
+ok
+test_owner_has_its_own_page_and_tool (test_phase13_factory.Gates.test_owner_has_its_own_page_and_tool) ... ok
+test_two_reader_gate (test_phase13_factory.Gates.test_two_reader_gate) ... 
+    owner=None replay=None triager=report -> promoted: validator confirmed with controls; triager says report
+    owner=bug replay=confirmed triager=report -> promoted: validator confirmed with controls; triager says report; replay agrees; owner says bug
+    owner=intended replay=confirmed triager=report -> rejected: component owner calls it intended: public
+    owner=needs_human replay=confirmed triager=report -> needs_human: component owner could not decide: None
+    owner=bug replay=not_reproduced triager=report -> needs_human: the independent replay (attacker) did not agree: not_reproduced: None
+    owner=bug replay=confirmed triager=reject -> rejected: triager: x
+    owner=bug replay=None triager=report -> rejected: validator: not_reproduced: 403 for the attackerok
+test_agreeing_runs_and_other_endpoints_leave_lines_alone (test_phase13_factory.MemoryDeath.test_agreeing_runs_and_other_endpoints_leave_lines_alone) ... ok
+test_negative_dies_when_a_later_run_confirms (test_phase13_factory.MemoryDeath.test_negative_dies_when_a_later_run_confirms) ... ok
+test_old_program_folder_gets_the_new_columns (test_phase13_factory.MemoryDeath.test_old_program_folder_gets_the_new_columns) ... ok
+test_positive_dies_when_a_later_run_does_not_confirm (test_phase13_factory.MemoryDeath.test_positive_dies_when_a_later_run_does_not_confirm) ... 
+    ended: [{"seq": 1, "kind": "positive", "fact": "/api/basket/{id} IDOR confirmed", "reason": "run run_2: cand_0002: validator said not_reproduced"}]
+ok
+test_breakpoints_marked_and_callers_list_untouched_and_cache_billed (test_phase13_factory.PromptCache.test_breakpoints_marked_and_callers_list_untouched_and_cache_billed) ... 
+    sent system: [{"type": "text", "text": "PAGE", "cache_control": {"type": "ephemeral"}}] 
+    last block: {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x", "cache_control": {"type": "ephemeral"}}]}
+ok
+test_default_on_for_anthropic_only_and_switchable (test_phase13_factory.PromptCache.test_default_on_for_anthropic_only_and_switchable) ... ok
+test_off_sends_plain_body (test_phase13_factory.PromptCache.test_off_sends_plain_body) ... ok
+test_factory_numbers (test_phase13_factory.StepsCache.test_factory_numbers) ... 
+    factory: {"steps_total": 5, "target_share": 0.6, "model_calls": 1, "context_tokens_read": 1000, "output_tokens": 10, "reread_share": 0.99, "avg_context_per_call": 1000, "max_context_per_call": 1000, "cache_read_share": 0.8}
+ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.102s
+
+OK

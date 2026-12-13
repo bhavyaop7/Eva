@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-ROLES = ("planner", "hunter", "validator", "triager")
+ROLES = ("planner", "hunter", "validator", "triager", "owner")
 
 
 class ProviderConfigError(Exception):
@@ -31,9 +31,13 @@ class ProviderSpec:
     daily_cap_usd: float = 0.0
     timeout_s: float = 120.0
     max_tokens: int = 16000
+    prompt_cache: bool = False
 
-    def cost(self, input_tokens: int, output_tokens: int) -> float:
-        return (input_tokens * self.price_in_per_mtok + output_tokens * self.price_out_per_mtok) / 1_000_000
+    def cost(self, input_tokens: int, output_tokens: int, cache_read: int = 0, cache_write: int = 0) -> float:
+        """Cache reads bill at a tenth of the input price, cache writes at 1.25x
+        (Anthropic's list rates for 5-minute caching)."""
+        billed_in = input_tokens + 1.25 * cache_write + 0.1 * cache_read
+        return (billed_in * self.price_in_per_mtok + output_tokens * self.price_out_per_mtok) / 1_000_000
 
     @property
     def host(self) -> str:
@@ -80,7 +84,7 @@ def parse_providers(data: dict) -> ProvidersConfig:
         if not isinstance(p, dict):
             raise ProviderConfigError(f"{where} must be a mapping")
         allowed = {"kind", "base_url", "key_env", "price_in_per_mtok", "price_out_per_mtok",
-                   "daily_cap_usd", "timeout_s", "max_tokens"}
+                   "daily_cap_usd", "timeout_s", "max_tokens", "prompt_cache"}
         if set(p) - allowed:
             raise ProviderConfigError(f"{where}: unknown keys {sorted(set(p) - allowed)}")
         kind = p.get("kind", "anthropic")
@@ -110,6 +114,13 @@ def parse_providers(data: dict) -> ProvidersConfig:
             timeout_s=_num(p.get("timeout_s", 120), f"{where}.timeout_s", 1),
             max_tokens=int(_num(p.get("max_tokens", 16000), f"{where}.max_tokens", 256)),
         )
+        cache = p.get("prompt_cache")
+        if cache is None:
+            # On by default only where the endpoint is known to accept cache_control.
+            cache = spec.host == "api.anthropic.com"
+        if not isinstance(cache, bool):
+            raise ProviderConfigError(f"{where}.prompt_cache must be true or false")
+        spec.prompt_cache = cache
         if spec.price_in_per_mtok <= 0 or spec.price_out_per_mtok <= 0:
             raise ProviderConfigError(f"{where}: prices must be above 0, or spend caps cannot work")
         provs[name] = spec
@@ -186,8 +197,14 @@ roles:
   hunter:    [{provider: claude, model: claude-opus-5-5}, {provider: deepseek, model: deepseek-chat}]
   validator: [{provider: demo}]   # the validator is code; this role is not called by a model today
   triager:   [{provider: glm, model: glm-4.6}, {provider: claude, model: claude-opus-5-5}]
+# Optional: the component-owner reader. Without it, the owner uses the triager's list.
+# owner:     [{provider: deepseek, model: deepseek-chat}, {provider: claude, model: claude-opus-5-5}]
 
-# The cold triager reader uses the first provider in its list that differs
-# from the hunter's, where one is configured.
+# The cold readers (triager, owner) use the first provider in their list that
+# differs from the hunter's, where one is configured.
+# prompt_cache: true|false on a provider marks cache breakpoints so each turn
+# re-reads the conversation at the cache-read price. It is on by default for
+# api.anthropic.com only; turn it on elsewhere only if that endpoint takes
+# cache_control.
 triager_differs_from_hunter: true
 """

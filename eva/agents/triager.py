@@ -42,7 +42,8 @@ def triage(router: Router, cand: dict, validation: dict, *, avoid_provider: str 
         after_call(res.cost_usd)
     if steps:
         steps.record("analysis", "triager", provider=res.provider, model=res.model,
-                     input_tokens=res.input_tokens, output_tokens=res.output_tokens, cost_usd=res.cost_usd)
+                     input_tokens=res.input_tokens, output_tokens=res.output_tokens, cost_usd=res.cost_usd,
+                     cache_read_tokens=res.cache_read_tokens, cache_write_tokens=res.cache_write_tokens)
     out = {"provider": res.provider, "model": res.model, "same_provider_as_hunter": res.provider == avoid_provider}
     use = next((b for b in res.content if b.get("type") == "tool_use" and b.get("name") == "triage_verdict"), None)
     if use is None:

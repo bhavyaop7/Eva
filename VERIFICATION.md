@@ -669,3 +669,53 @@ not re-run.
 - mail.gw or any real second mail service. The fallback is tested with two lab mail APIs, one down.
 - The disk guard on a real full disk. Tested with a fake disk reading.
 - Everything still listed under Phase 11: a real Strix scan, a real VPS, real model calls.
+
+## Phase 13: web dashboard, EVA naming, factory measures
+
+Earlier sections are a record of what ran at the time and keep the names used then.
+
+What was built:
+- `eva dashboard` (`eva/ui/dashboard.py`): one page for every program; approve or deny held
+  requests (off with `--read-only`); 127.0.0.1 only, token sign-in, Host check, CSRF token,
+  read-only databases. `deploy/eva-dashboard.service`, `eva-vps.sh dashboard-install` and
+  `dashboard-link`.
+- Naming: the agent engine package is `eva_core`, commands are `eva run`, `eva skills`,
+  `eva import-findings`, `--engine agents|classic`, run folders `eva_runs/`, environment
+  variables `EVA_*`. LICENSE and `third_party/eva_core/NOTICE.md` stay (Apache-2.0).
+- Memory death conditions in code (`HuntMemory.expire_contradicted`), component-owner cold reader
+  (`eva/agents/owner.py`, own page), replay from a second account before promotion, gate order
+  in `eva/hunt/promote.py`.
+- Context cost: tool output cap (`EVA_TOOL_OUTPUT_MAX`, 12000), old tool results stubbed
+  (`EVA_KEEP_TOOL_RESULTS`, 4; unread results never cut), prompt caching for Anthropic
+  (`prompt_cache:` in providers.yaml), cache tokens recorded and billed (read 0.1x, write 1.25x).
+- Measures: target / analysis / paperwork steps, target share, model calls, tokens read,
+  re-read share, context per call, cache share, top tools; in `eva measures`, the eval, and the
+  dashboard. `eva measures <program> --agents` reads an agent run's `run.json`.
+
+Results (raw output in the files named):
+
+```
+test_phase13_dashboard        Ran 9 tests   OK   (test-output-phase13-dashboard.txt)
+test_phase13_factory          Ran 15 tests  OK   (test-output-phase13-factory.txt)
+Full EVA suite                Ran 296 tests OK (skipped=7)   (test-output-phase13-full-suite.txt)
+Docker: agents stack bypass, VPS service, gateway bypass, sandbox hunt
+                              Ran 6 tests   OK   (test-output-phase13-docker.txt, images rebuilt)
+eva_core suite                2965 passed, 4 skipped, 3 xfailed   (test-output-phase13-core.txt)
+PowerShell ASCII + parser     all 11 script files ok   (test-output-phase13-pscheck.txt)
+docker compose config (agents and vps files): valid
+Lab eval, deep, Demo provider (test-output-phase13-eval.txt):
+  no limits:      9 found, 0 false, 0 missed; 523 steps, 35.9% at target; 155 calls;
+                  853,358 tokens read; avg 5,506 / max 17,685 per call
+  Phase 13 limits: same findings and steps; 680,738 tokens read (-20%); avg 4,392 / max 13,236
+```
+
+The 7 skips in the full suite are the Docker tests, which were run separately above.
+
+### Not verified (Phase 13)
+
+- Token numbers with a real model: Demo tokens are estimated from message size, and the Demo
+  provider has no cache, so prompt caching savings are not measured.
+- `eva measures --agents` on a real agent-team run; tested with a sample `run.json`.
+- The dashboard in a real browser on a real VPS through an SSH tunnel; tested with HTTP requests.
+- Everything still listed under earlier phases: a real agent scan of a live program, Windows,
+  real model calls, real inboxes, Chromium against a real site.

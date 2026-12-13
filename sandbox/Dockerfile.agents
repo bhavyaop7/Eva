@@ -1,5 +1,5 @@
-# The agent runner: EVA 1.8.1 (vendored in eva_core/, locked libraries from
-# third_party/eva_core/uv.lock) plus Eva. It starts EVA's sandbox container through
+# The agent runner: EVA's agent engine (eva_core/, locked libraries from
+# third_party/eva_core/uv.lock) plus the rest of EVA. It starts EVA's sandbox container through
 # the Docker socket on the internal "tools" network, whose only way out is the EVA
 # gateway's proxy. The runner itself needs no internet: model calls go to the
 # gateway's provider tunnel and images are pulled by the Docker daemon.
@@ -11,7 +11,7 @@ WORKDIR /app
 COPY third_party/eva_core/pyproject.upstream.toml /app/pyproject.toml
 COPY third_party/eva_core/uv.lock /app/uv.lock
 RUN uv venv /opt/eva-venv && uv sync --frozen --no-dev --no-install-project --active && rm -rf /root/.cache
-COPY eva /app/eva
+COPY eva_core /app/eva_core
 COPY eva /app/eva
 ENV PYTHONPATH=/app
 RUN useradd --uid 10001 --create-home eva

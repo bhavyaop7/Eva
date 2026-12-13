@@ -159,6 +159,27 @@ def _ago(ts, now: float) -> str:
     return f"{s // 86400} days ago"
 
 
+def _pct(v) -> str:
+    return "-" if v is None else f"{round(v * 100)}%"
+
+
+def _tok(v) -> str:
+    if not v:
+        return "-"
+    return f"{v / 1_000_000:.2f}M" if v >= 1_000_000 else f"{v / 1000:.1f}k" if v >= 1000 else str(v)
+
+
+def _agent_factory(run_dir: str) -> dict:
+    from ..agentmeasure import measure
+    try:
+        if os.path.getsize(os.path.join(run_dir, "run.json")) > 20_000_000:
+            return {}
+        m = measure(run_dir)
+    except (OSError, ValueError):
+        return {}
+    return {} if "error" in m else m
+
+
 def _when(ts) -> str:
     try:
         return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(float(ts)))
@@ -528,6 +549,7 @@ class Dashboard:
                         "start": rec.get("start_time", "") if isinstance(rec, dict) else "",
                         "end": rec.get("end_time", "") if isinstance(rec, dict) else "",
                         "findings": len(vulns) if isinstance(vulns, list) else 0,
+                        "factory": _agent_factory(d),
                         "mtime": os.path.getmtime(d)})
         return sorted(out, key=lambda r: -r["mtime"])
 
@@ -811,13 +833,16 @@ class Dashboard:
         runs = self.runs(pdir)
         if runs:
             out.append("<table><tr><th>run</th><th>status</th><th>mode</th><th>started</th><th>candidates</th>"
-                       "<th>promoted</th><th>reason</th></tr>")
+                       "<th>promoted</th><th>steps at target</th><th>tokens read</th><th>reason</th></tr>")
             for r in runs[:50]:
                 m = r["measures"]
+                f = m.get("factory") or {}
                 out.append(f"<tr><td><a href='/p/{P}/run/{quote(r['id'])}'>{e(r['id'])}</a></td>"
                            f"<td>{e(r['status'])}{'' if r.get('ended') else ' (live)'}</td><td>{e(r['mode'])}</td>"
                            f"<td>{e(_when(r['started']))}</td><td>{e(m.get('candidates', '-'))}</td>"
-                           f"<td>{e(m.get('promoted', '-'))}</td><td class='mut'>{e((r.get('reason') or '')[:120])}</td></tr>")
+                           f"<td>{e(m.get('promoted', '-'))}</td><td>{e(_pct(f.get('target_share')))}</td>"
+                           f"<td>{e(_tok(f.get('context_tokens_read')))}</td>"
+                           f"<td class='mut'>{e((r.get('reason') or '')[:120])}</td></tr>")
             out.append("</table>")
         else:
             out.append("<p class='mut'>No hunt runs yet.</p>")
@@ -825,10 +850,14 @@ class Dashboard:
         out.append("<h2>Agent runs</h2>")
         sr = self.eva_runs(pdir)
         if sr:
-            out.append("<table><tr><th>run</th><th>status</th><th>started</th><th>ended</th><th>agent findings</th></tr>"
+            out.append("<table><tr><th>run</th><th>status</th><th>started</th><th>ended</th><th>agent findings</th>"
+                       "<th>steps at target</th><th>tokens read</th><th>cached</th></tr>"
                        + "".join(f"<tr><td><a href='/p/{P}/agents/{quote(r['name'])}'>{e(r['name'])}</a></td>"
                                  f"<td>{e(r['status'])}</td><td>{e(r['start'])}</td><td>{e(r['end'])}</td>"
-                                 f"<td>{e(r['findings'])}</td></tr>" for r in sr[:50]) + "</table>"
+                                 f"<td>{e(r['findings'])}</td><td>{e(_pct(r['factory'].get('target_share')))}</td>"
+                                 f"<td>{e(_tok(r['factory'].get('context_tokens_read')))}</td>"
+                                 f"<td>{e(_pct(r['factory'].get('cache_read_share')))}</td></tr>"
+                                 for r in sr[:50]) + "</table>"
                        "<p class='mut'>The agents' findings are claims until EVA's validators check them; checked ones "
                        "appear under Findings.</p>")
         else:

@@ -1,0 +1,413 @@
+== lab eval, deep, demo provider, EVA_TOOL_OUTPUT_MAX=0 EVA_KEEP_TOOL_RESULTS=0 (no limits)
+{
+  "eval": "lab",
+  "mode": "deep",
+  "agents": [
+    "access_control",
+    "exposure",
+    "reflection",
+    "redirect",
+    "cors",
+    "injection"
+  ],
+  "target": "http://127.0.0.1:40899",
+  "program_dir": "/tmp/evaleval-0/programs/eval-idor-lab",
+  "run_id": "run_20261213_152919_0d99",
+  "report": {
+    "markdown": "/tmp/evaleval-0/programs/eval-idor-lab/runs/run_20261213_152919_0d99/report.md",
+    "html": "/tmp/evaleval-0/programs/eval-idor-lab/runs/run_20261213_152919_0d99/report.html"
+  },
+  "status": "done",
+  "reason": "",
+  "providers": [
+    "demo"
+  ],
+  "seconds": 9.6,
+  "budget": {
+    "model_calls": 126,
+    "max_model_calls": 240,
+    "target_requests": 89,
+    "max_target_requests": 400,
+    "cost_usd": 0.0,
+    "max_cost_usd": 2.0
+  },
+  "true_positives": [
+    [
+      "/api/account",
+      "cors"
+    ],
+    [
+      "/api/admin/users",
+      "bfla"
+    ],
+    [
+      "/api/debug/config",
+      "info_disclosure"
+    ],
+    [
+      "/api/orders/{id}",
+      "idor"
+    ],
+    [
+      "/api/products",
+      "sqli"
+    ],
+    [
+      "/api/users/export",
+      "info_disclosure"
+    ],
+    [
+      "/go",
+      "open_redirect"
+    ],
+    [
+      "/preview",
+      "ssti"
+    ],
+    [
+      "/search",
+      "reflected_xss"
+    ]
+  ],
+  "false_positives": [],
+  "missed": [],
+  "promoted_not_in_ground_truth_unlabelled": [],
+  "candidates": 20,
+  "rejected_by_validator_or_triager": [
+    {
+      "endpoint": "/api/docs/{id}",
+      "bug_class": "idor",
+      "verdict": "public_object",
+      "reason": "the object is served without a login; it is public, not an IDOR"
+    },
+    {
+      "endpoint": "/api/profile/{id}",
+      "bug_class": "idor",
+      "verdict": "public_object",
+      "reason": "the object is served without a login; it is public, not an IDOR"
+    },
+    {
+      "endpoint": "/api/status",
+      "bug_class": "info_disclosure",
+      "verdict": "not_sensitive",
+      "reason": "answers without a login, but code found nothing private in the response"
+    },
+    {
+      "endpoint": "/api/support/contact",
+      "bug_class": "info_disclosure",
+      "verdict": "not_sensitive",
+      "reason": "answers without a login, but code found nothing private in the response"
+    },
+    {
+      "endpoint": "/api/echo",
+      "bug_class": "reflected_xss",
+      "verdict": "not_html",
+      "reason": "reflected raw, but the response is application/json, not an HTML page"
+    },
+    {
+      "endpoint": "/signin",
+      "bug_class": "open_redirect",
+      "verdict": "same_site_only",
+      "reason": "redirects, but stays on the same site; the made-up URL is only part of the address"
+    },
+    {
+      "endpoint": "/api/catalog",
+      "bug_class": "cors",
+      "verdict": "wildcard_only",
+      "reason": "Access-Control-Allow-Origin is *; browsers send no login with *, so only public data can be read"
+    },
+    {
+      "endpoint": "/api/settings",
+      "bug_class": "cors",
+      "verdict": "not_reproduced",
+      "reason": "a made-up origin is not trusted (Access-Control-Allow-Origin: https://shop.lab.local)"
+    },
+    {
+      "endpoint": "/calc",
+      "bug_class": "ssti",
+      "verdict": "not_template",
+      "reason": "the page computes arithmetic without template syntax too; it is a calculator, not a template engine"
+    },
+    {
+      "endpoint": "/calc",
+      "bug_class": "sqli",
+      "verdict": "not_reproduced",
+      "reason": "expr needs its normal value in the PoC (letters, digits) as the baseline"
+    },
+    {
+      "endpoint": "/api/items",
+      "bug_class": "sqli",
+      "verdict": "not_reproduced",
+      "reason": "true and false conditions do not split the response (the value is likely escaped, cut or used literally)"
+    }
+  ],
+  "steps": {
+    "analysis": 174,
+    "paperwork": 161,
+    "target": 188
+  },
+  "total_steps": 523,
+  "input_tokens": 853358,
+  "output_tokens": 16698,
+  "cost_usd": 0,
+  "factory": {
+    "steps_total": 523,
+    "target_share": 0.359,
+    "model_calls": 155,
+    "context_tokens_read": 853358,
+    "output_tokens": 16698,
+    "reread_share": 0.981,
+    "avg_context_per_call": 5506,
+    "max_context_per_call": 17685,
+    "cache_read_share": 0.0,
+    "top_tools": [
+      {
+        "tool": "http_request",
+        "kind": "target",
+        "steps": 87
+      },
+      {
+        "tool": "record_hypothesis",
+        "kind": "paperwork",
+        "steps": 61
+      },
+      {
+        "tool": "close_hypothesis",
+        "kind": "paperwork",
+        "steps": 60
+      },
+      {
+        "tool": "validate",
+        "kind": "target",
+        "steps": 59
+      },
+      {
+        "tool": "replay",
+        "kind": "target",
+        "steps": 28
+      },
+      {
+        "tool": "promote",
+        "kind": "paperwork",
+        "steps": 20
+      },
+      {
+        "tool": "submit_candidate",
+        "kind": "paperwork",
+        "steps": 20
+      },
+      {
+        "tool": "recon",
+        "kind": "target",
+        "steps": 12
+      }
+    ]
+  }
+}
+
+== lab eval, deep, demo provider, defaults (12000 / 4)
+{
+  "eval": "lab",
+  "mode": "deep",
+  "agents": [
+    "access_control",
+    "exposure",
+    "reflection",
+    "redirect",
+    "cors",
+    "injection"
+  ],
+  "target": "http://127.0.0.1:39555",
+  "program_dir": "/tmp/evaleval-4/programs/eval-idor-lab",
+  "run_id": "run_20261213_152930_d411",
+  "report": {
+    "markdown": "/tmp/evaleval-4/programs/eval-idor-lab/runs/run_20261213_152930_d411/report.md",
+    "html": "/tmp/evaleval-4/programs/eval-idor-lab/runs/run_20261213_152930_d411/report.html"
+  },
+  "status": "done",
+  "reason": "",
+  "providers": [
+    "demo"
+  ],
+  "seconds": 9.6,
+  "budget": {
+    "model_calls": 126,
+    "max_model_calls": 240,
+    "target_requests": 89,
+    "max_target_requests": 400,
+    "cost_usd": 0.0,
+    "max_cost_usd": 2.0
+  },
+  "true_positives": [
+    [
+      "/api/account",
+      "cors"
+    ],
+    [
+      "/api/admin/users",
+      "bfla"
+    ],
+    [
+      "/api/debug/config",
+      "info_disclosure"
+    ],
+    [
+      "/api/orders/{id}",
+      "idor"
+    ],
+    [
+      "/api/products",
+      "sqli"
+    ],
+    [
+      "/api/users/export",
+      "info_disclosure"
+    ],
+    [
+      "/go",
+      "open_redirect"
+    ],
+    [
+      "/preview",
+      "ssti"
+    ],
+    [
+      "/search",
+      "reflected_xss"
+    ]
+  ],
+  "false_positives": [],
+  "missed": [],
+  "promoted_not_in_ground_truth_unlabelled": [],
+  "candidates": 20,
+  "rejected_by_validator_or_triager": [
+    {
+      "endpoint": "/api/docs/{id}",
+      "bug_class": "idor",
+      "verdict": "public_object",
+      "reason": "the object is served without a login; it is public, not an IDOR"
+    },
+    {
+      "endpoint": "/api/profile/{id}",
+      "bug_class": "idor",
+      "verdict": "public_object",
+      "reason": "the object is served without a login; it is public, not an IDOR"
+    },
+    {
+      "endpoint": "/api/status",
+      "bug_class": "info_disclosure",
+      "verdict": "not_sensitive",
+      "reason": "answers without a login, but code found nothing private in the response"
+    },
+    {
+      "endpoint": "/api/support/contact",
+      "bug_class": "info_disclosure",
+      "verdict": "not_sensitive",
+      "reason": "answers without a login, but code found nothing private in the response"
+    },
+    {
+      "endpoint": "/api/echo",
+      "bug_class": "reflected_xss",
+      "verdict": "not_html",
+      "reason": "reflected raw, but the response is application/json, not an HTML page"
+    },
+    {
+      "endpoint": "/signin",
+      "bug_class": "open_redirect",
+      "verdict": "same_site_only",
+      "reason": "redirects, but stays on the same site; the made-up URL is only part of the address"
+    },
+    {
+      "endpoint": "/api/catalog",
+      "bug_class": "cors",
+      "verdict": "wildcard_only",
+      "reason": "Access-Control-Allow-Origin is *; browsers send no login with *, so only public data can be read"
+    },
+    {
+      "endpoint": "/api/settings",
+      "bug_class": "cors",
+      "verdict": "not_reproduced",
+      "reason": "a made-up origin is not trusted (Access-Control-Allow-Origin: https://shop.lab.local)"
+    },
+    {
+      "endpoint": "/calc",
+      "bug_class": "ssti",
+      "verdict": "not_template",
+      "reason": "the page computes arithmetic without template syntax too; it is a calculator, not a template engine"
+    },
+    {
+      "endpoint": "/calc",
+      "bug_class": "sqli",
+      "verdict": "not_reproduced",
+      "reason": "expr needs its normal value in the PoC (letters, digits) as the baseline"
+    },
+    {
+      "endpoint": "/api/items",
+      "bug_class": "sqli",
+      "verdict": "not_reproduced",
+      "reason": "true and false conditions do not split the response (the value is likely escaped, cut or used literally)"
+    }
+  ],
+  "steps": {
+    "analysis": 174,
+    "paperwork": 161,
+    "target": 188
+  },
+  "total_steps": 523,
+  "input_tokens": 680738,
+  "output_tokens": 16698,
+  "cost_usd": 0,
+  "factory": {
+    "steps_total": 523,
+    "target_share": 0.359,
+    "model_calls": 155,
+    "context_tokens_read": 680738,
+    "output_tokens": 16698,
+    "reread_share": 0.976,
+    "avg_context_per_call": 4392,
+    "max_context_per_call": 13236,
+    "cache_read_share": 0.0,
+    "top_tools": [
+      {
+        "tool": "http_request",
+        "kind": "target",
+        "steps": 87
+      },
+      {
+        "tool": "record_hypothesis",
+        "kind": "paperwork",
+        "steps": 61
+      },
+      {
+        "tool": "close_hypothesis",
+        "kind": "paperwork",
+        "steps": 60
+      },
+      {
+        "tool": "validate",
+        "kind": "target",
+        "steps": 59
+      },
+      {
+        "tool": "replay",
+        "kind": "target",
+        "steps": 28
+      },
+      {
+        "tool": "promote",
+        "kind": "paperwork",
+        "steps": 20
+      },
+      {
+        "tool": "submit_candidate",
+        "kind": "paperwork",
+        "steps": 20
+      },
+      {
+        "tool": "recon",
+        "kind": "target",
+        "steps": 12
+      }
+    ]
+  }
+}

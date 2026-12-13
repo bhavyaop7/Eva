@@ -1,6 +1,7 @@
 """Promotion gates. A candidate starts in unproven/. It moves to findings/
 and gets a draft in review/ only when the validator confirmed it with a
-working control AND the cold triager says report. Nothing here submits
+working control, an independent replay agrees, the cold triager says
+report AND the cold component owner does not call it intended behaviour. Nothing here submits
 anything anywhere: review/ holds drafts for you to read and send yourself."""
 
 from __future__ import annotations
@@ -48,15 +49,29 @@ class _Safe(dict):
         return "{" + key + "}"
 
 
-def gate(validation: dict, triage: dict) -> tuple[str, str]:
+def gate(validation: dict, triage: dict, owner: dict | None = None, replay: dict | None = None
+         ) -> tuple[str, str]:
+    """Code decides; the readers only give verdicts. owner and replay are None
+    where they were not run (older callers); the hunt always runs both."""
     if validation.get("verdict") != "confirmed":
         return "rejected", f"validator: {validation.get('verdict')}: {validation.get('reason')}"
     if not validation.get("control_ok"):
         return "rejected", "validator confirmed but no control worked"
-    if triage.get("verdict") == "report":
-        return "promoted", "validator confirmed with controls; triager says report"
+    if replay is not None and not (replay.get("verdict") == "confirmed" and replay.get("control_ok")):
+        return "needs_human", (f"the independent replay ({replay.get('as', 'attacker')}) did not agree:"
+                               f" {replay.get('verdict')}: {replay.get('reason')}")
+    if triage.get("verdict") == "reject":
+        return "rejected", f"triager: {triage.get('reason')}"
+    if owner is not None and owner.get("verdict") == "intended":
+        return "rejected", f"component owner calls it intended: {owner.get('reason')}"
     if triage.get("verdict") == "needs_human":
         return "needs_human", f"triager could not decide: {triage.get('reason')}"
+    if owner is not None and owner.get("verdict") != "bug":
+        return "needs_human", f"component owner could not decide: {owner.get('reason')}"
+    if triage.get("verdict") == "report":
+        extra = "; replay agrees" if replay is not None else ""
+        extra += "; owner says bug" if owner is not None else ""
+        return "promoted", "validator confirmed with controls; triager says report" + extra
     return "rejected", f"triager: {triage.get('reason')}"
 
 
@@ -88,14 +103,25 @@ def draft(program_dir: str, scope, cand: dict, validation: dict, triage: dict, e
         summary=f"{cand['title']}. {validation.get('reason', '')}",
         steps=steps, evidence=_evidence_lines(egress, cand["evidence_ids"] + validation.get("evidence_ids", [])),
         validation=f"Validator verdict: {validation['verdict']} (controls worked: {validation['control_ok']}).\n"
-                   f"{checks}\nTriager ({triage.get('provider')}): {triage.get('reason')}",
+                   f"{checks}\nTriager ({triage.get('provider')}): {triage.get('reason')}"
+                   + (f"\nComponent owner ({triage.get('owner', {}).get('provider')}):"
+                      f" {triage['owner'].get('verdict')}: {triage['owner'].get('reason')}"
+                      if isinstance(triage.get("owner"), dict) else "")
+                   + (f"\nIndependent replay as {triage['replay'].get('as')}: {triage['replay'].get('verdict')}"
+                      f" (controls worked: {triage['replay'].get('control_ok')})"
+                      if isinstance(triage.get("replay"), dict) else ""),
         impact="(write the business impact in your own words before you submit)",
         candidate_id=cand["id"], run_id=cand["run_id"])
     return tpl.format_map(fields)
 
 
-def apply(program_dir: str, scope, db, cand: dict, validation: dict, triage: dict, egress) -> str:
-    status, why = gate(validation, triage)
+def apply(program_dir: str, scope, db, cand: dict, validation: dict, triage: dict, egress,
+          owner: dict | None = None, replay: dict | None = None) -> str:
+    status, why = gate(validation, triage, owner, replay)
+    if owner is not None or replay is not None:
+        # Kept with the triage record, so the draft and the dashboard show all readers.
+        triage = {**triage, **({"owner": owner} if owner is not None else {}),
+                  **({"replay": replay} if replay is not None else {})}
     db.set_candidate(cand["id"], status=status, validation=validation, triage=triage)
     record = {**cand, "status": status, "gate_reason": why, "validation": validation, "triage": triage}
     unproven = os.path.join(program_dir, "unproven", cand["id"] + ".json")

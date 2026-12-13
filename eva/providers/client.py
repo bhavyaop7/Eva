@@ -1,8 +1,11 @@
 """A small client for the Anthropic Messages API shape, over the standard library.
 
 It works against any base URL that speaks that shape (Claude, DeepSeek's and
-GLM's Anthropic endpoints). It sends plain client tools only: no MCP servers,
-no prompt caching, no provider-specific fields.
+GLM's Anthropic endpoints). It sends plain client tools only: no MCP servers
+and no provider-specific fields. Where providers.yaml turns prompt_cache on,
+it marks two cache breakpoints: the system page (which caches the tools and
+the page) and the newest message (which caches the history so far), so each
+turn re-reads the conversation at the cache-read price.
 
 Errors are sorted into two kinds, because failover depends on it:
   Outage       HTTP 5xx (including 529 overloaded), a timeout or a refused
@@ -37,14 +40,37 @@ class MessagesBackend(Protocol):
              max_tokens: int) -> dict: ...
 
 
+_EPHEMERAL = {"type": "ephemeral"}
+
+
+def cache_marked(system: str, messages: list) -> tuple[list, list]:
+    """Copies of system and messages with cache_control on the system page and
+    on the last block of the newest message. The caller's list is not changed,
+    so what the loop keeps (and passes back) stays exactly what the model sent."""
+    sys_blocks = [{"type": "text", "text": system, "cache_control": _EPHEMERAL}] if system else []
+    out = list(messages)
+    if out:
+        last = dict(out[-1])
+        content = last.get("content")
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        if isinstance(content, list) and content:
+            content = [dict(b) for b in content]
+            content[-1]["cache_control"] = _EPHEMERAL
+            last["content"] = content
+        out[-1] = last
+    return sys_blocks, out
+
+
 class HttpMessagesClient:
     """POST {base_url}/v1/messages. When tunnel is set (inside the sandbox),
     the request goes to the gateway's provider tunnel instead, which forwards
     it only to the base_url configured for this provider."""
 
     def __init__(self, name: str, base_url: str, api_key: str, timeout_s: float,
-                 tunnel: str | None = None) -> None:
+                 tunnel: str | None = None, prompt_cache: bool = False) -> None:
         self.name = name
+        self.prompt_cache = prompt_cache
         self.base_url = base_url.rstrip("/")
         self._key = api_key
         self.timeout_s = timeout_s
@@ -58,6 +84,8 @@ class HttpMessagesClient:
     def send(self, *, role: str, model: str, system: str, messages: list, tools: list,
              max_tokens: int) -> dict:
         body = {"model": model, "max_tokens": max_tokens, "system": system, "messages": messages}
+        if self.prompt_cache:
+            body["system"], body["messages"] = cache_marked(system, messages)
         if tools:
             body["tools"] = tools
         data = json.dumps(body).encode("utf-8")

@@ -4,11 +4,23 @@ The model decides which tool to call; code checks every tool input against the
 tool's schema, runs the tool, and hands the output back wrapped as untrusted
 data. Assistant content is passed back unchanged. All tool results of one turn
 go back in one user message. Every model call and tool call is a step.
+
+Cost is steps x context: every turn re-reads everything before it. So code
+keeps the context small, without asking the model to:
+  - one tool result is never longer than EVA_TOOL_OUTPUT_MAX characters
+    (default 12000); a longer one is cut, and says how much was cut and to ask
+    a narrower question, so a page is never longer than the model sees whole;
+  - results the model has not read yet are never touched; of the ones it has
+    read, the newest EVA_KEEP_TOOL_RESULTS (default 4) stay whole. Older ones become a one-line stub that keeps the tool name and the ids
+    (evidence, hypothesis, candidate). Stubs are written in batches, so the
+    history only changes once in a while and a prompt cache stays valid
+    between batches.
 """
 
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -80,8 +92,20 @@ def check_input(schema: dict, value: dict) -> None:
                 raise ToolInputError(f"{k} items must be {p['items']['type']}")
 
 
-def wrap_untrusted(tool: str, data: dict) -> str:
-    body = json.dumps(data, ensure_ascii=False, default=str)
+TOOL_OUTPUT_MAX = int(os.environ.get("EVA_TOOL_OUTPUT_MAX", "12000"))
+KEEP_TOOL_RESULTS = int(os.environ.get("EVA_KEEP_TOOL_RESULTS", "4"))
+STUB_KEYS = ("status", "evidence_id", "hypothesis_id", "candidate_id", "error", "refused")
+
+
+def cut_body(body: str, limit: int) -> str:
+    if limit <= 0 or len(body) <= limit:
+        return body
+    return (body[:limit] + f"\n[output cut: showed {limit} of {len(body)} characters. Ask a narrower question "
+            "(one field, a smaller page, a search) instead of reading the rest.]")
+
+
+def wrap_untrusted(tool: str, data: dict, limit: int = 0) -> str:
+    body = cut_body(json.dumps(data, ensure_ascii=False, default=str), limit)
     # The data cannot close the wrapper early.
     body = body.replace("<untrusted_tool_output", "&lt;untrusted_tool_output").replace(
         "</untrusted_tool_output", "&lt;/untrusted_tool_output")
@@ -94,7 +118,8 @@ class AgentLoop:
                  before_call: Callable[[], None] | None = None,
                  after_call: Callable[[float], None] | None = None,
                  max_turns: int = 40, max_tokens: int | None = None,
-                 avoid_provider: str | None = None) -> None:
+                 avoid_provider: str | None = None, output_max: int | None = None,
+                 keep_results: int | None = None) -> None:
         self.router = router
         self.role = role
         self.system = system
@@ -106,6 +131,12 @@ class AgentLoop:
         self.max_turns = max_turns
         self.max_tokens = max_tokens
         self.avoid_provider = avoid_provider
+        self.output_max = TOOL_OUTPUT_MAX if output_max is None else output_max
+        self.keep_results = KEEP_TOOL_RESULTS if keep_results is None else keep_results
+        self._stubs: dict[str, str] = {}  # tool_use_id -> one-line stub
+        self._stubbed: set = set()
+        self.trimmed = 0
+        self.cut = 0
 
     def _emit(self, kind: str, **data) -> None:
         if self.events:
@@ -117,6 +148,7 @@ class AgentLoop:
         provider = None
         calls = 0
         for turn in range(1, self.max_turns + 1):
+            self._trim(messages)
             if self.before_call:
                 self.before_call()
             res = self.router.call(self.role, system=self.system, messages=messages, tools=specs,
@@ -127,10 +159,11 @@ class AgentLoop:
             if self.steps:
                 self.steps.record("analysis", self.role, provider=res.provider, model=res.model,
                                   input_tokens=res.input_tokens, output_tokens=res.output_tokens,
-                                  cost_usd=res.cost_usd)
+                                  cost_usd=res.cost_usd, cache_read_tokens=res.cache_read_tokens,
+                                  cache_write_tokens=res.cache_write_tokens)
             self._emit("model_turn", turn=turn, provider=res.provider, model=res.model,
                        input_tokens=res.input_tokens, output_tokens=res.output_tokens,
-                       cost_usd=res.cost_usd, failovers=res.failovers)
+                       cache_read_tokens=res.cache_read_tokens, cost_usd=res.cost_usd, failovers=res.failovers)
             content = res.content
             messages.append({"role": "assistant", "content": content})  # unchanged
             for block in content:
@@ -146,6 +179,22 @@ class AgentLoop:
                 results.append(self._run_tool(use))
             messages.append({"role": "user", "content": results})
         return LoopResult("", self.max_turns, "max_turns", provider, calls, messages)
+
+    def _trim(self, messages: list) -> None:
+        """Turn tool results older than the newest keep_results into stubs, in
+        batches: nothing changes until twice that many are whole. Blocks stay
+        plain API blocks; which ones are stubs is kept on the loop."""
+        # The newest message holds results the model has not read yet: never touch those.
+        whole = [b for m in messages[:-1] if m["role"] == "user" and isinstance(m["content"], list)
+                 for b in m["content"] if b.get("type") == "tool_result" and b.get("tool_use_id") not in self._stubbed]
+        if self.keep_results <= 0 or len(whole) < 2 * self.keep_results:
+            return
+        for b in whole[:-self.keep_results]:
+            stub = self._stubs.get(b.get("tool_use_id"), "earlier tool output")
+            b["content"] = (f"[{stub}. The full output was dropped to keep the context small; "
+                            "call the tool again if you need it.]")
+            self._stubbed.add(b.get("tool_use_id"))
+            self.trimmed += 1
 
     def _run_tool(self, use: dict) -> dict:
         name, inp = use.get("name"), use.get("input") or {}
@@ -166,5 +215,9 @@ class AgentLoop:
         self._emit("tool", tool=name, input=inp, error=error,
                    summary={k: out.get(k) for k in ("status", "evidence_id", "hypothesis_id", "candidate_id",
                                                       "error", "refused", "warning") if k in out})
-        return {"type": "tool_result", "tool_use_id": use.get("id"), "content": wrap_untrusted(name, out),
-                "is_error": error}
+        body = wrap_untrusted(name, out, self.output_max)
+        if "[output cut: showed" in body:
+            self.cut += 1
+        ids = {k: out.get(k) for k in STUB_KEYS if isinstance(out, dict) and out.get(k) not in (None, "")}
+        self._stubs[use.get("id")] = f"{name} returned " + (json.dumps(ids, default=str)[:300] if ids else "output")
+        return {"type": "tool_result", "tool_use_id": use.get("id"), "content": body, "is_error": error}

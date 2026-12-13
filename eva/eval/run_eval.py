@@ -33,6 +33,7 @@ from ..agents import registry
 from ..core.redact import Redactor
 from ..engine.egress import HttpEgress, InProcessEgress
 from ..hunt.db import HuntDB
+from ..hunt.measures import factory
 from ..hunt.orchestrator import HuntContext, run_hunt
 from ..scope.gateway import Gateway
 from ..scope.model import parse_scope
@@ -181,6 +182,7 @@ def score(program_dir: str, run_id: str, truth: list[dict], traps: list[str] | N
         cands = db.candidates(run_id)
         steps = db.rows("SELECT kind, COUNT(*) AS n, SUM(input_tokens) AS i, SUM(output_tokens) AS o,"
                         " SUM(cost_usd) AS c FROM steps WHERE run_id = ? GROUP BY kind", (run_id,))
+        fac = factory(db, run_id)
     finally:
         db.close()
     truth_keys = {(t["endpoint"], t["bug_class"]) for t in truth}
@@ -200,6 +202,7 @@ def score(program_dir: str, run_id: str, truth: list[dict], traps: list[str] | N
         "steps": {r["kind"]: r["n"] for r in steps}, "total_steps": sum(r["n"] for r in steps),
         "input_tokens": sum(r["i"] or 0 for r in steps), "output_tokens": sum(r["o"] or 0 for r in steps),
         "cost_usd": round(sum(r["c"] or 0 for r in steps), 6),
+        "factory": fac,
     }
 
 

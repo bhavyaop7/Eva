@@ -50,6 +50,11 @@ class HuntDB:
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(SCHEMA)
+        have = {r[1] for r in self._db.execute("PRAGMA table_info(memory)")}
+        for col, decl in (("endpoint", "TEXT"), ("bug_class", "TEXT"), ("ended_ts", "REAL"),
+                          ("ended_run", "TEXT"), ("ended_reason", "TEXT")):
+            if col not in have:  # program folders made before these columns
+                self._db.execute(f"ALTER TABLE memory ADD COLUMN {col} {decl}")
         self._db.commit()
         self._lock = threading.Lock()
 

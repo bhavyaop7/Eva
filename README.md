@@ -1,16 +1,16 @@
-# Eva
+# EVA
 
 A bug bounty harness for programs that have confirmed you may test them, and for local labs.
 Deterministic code owns scope, evidence, budgets and pass/fail. Model agents only decide where to
-look and what a result means. A human (you) reviews and submits everything; Eva never submits.
+look and what a result means. A human (you) reviews and submits everything; EVA never submits.
 
-Status: **Phases 1 to 12 built.** Phase 11 put EVA 1.8.1 (usestrix/strix, Apache-2.0, kept
-unchanged in `eva_core/` apart from marked Eva edits, see `third_party/eva_core/NOTICE.md`) under Eva as its main
-engine: EVA's agents, browser, terminal, Python and proxy tools run in EVA's own sandbox, and
-that sandbox's only way out is Eva's gateway. Eva keeps scope, approvals, the go step, test
-accounts, evidence, validators and review. Eva's own pipeline (Phases 1 to 10) still works with
-`--engine eva`. Real providers (Claude, DeepSeek, GLM) are wired in but have not been called with a
-real key yet, and no real EVA scan has run yet (see `VERIFICATION.md`).
+Status: **Phases 1 to 13 built.** EVA's agent team (`eva_core/`) runs its agents, browser,
+terminal, Python and proxy tools in a sandbox whose only way out is EVA's scope gateway. Around it
+EVA keeps scope, approvals, the go step, test accounts, evidence, validators, cold review and
+memory. The code-first hunters still run with `--engine classic`. Phase 13 added a web dashboard
+and the measuring described below. Real providers (Claude, DeepSeek, GLM) are wired in but have
+not been called with a real key yet, and no real agent scan against a live program has run yet
+(see `VERIFICATION.md`).
 
 ```
 you -- terminal UI / command line
@@ -121,7 +121,7 @@ Up and down arrows recall earlier input.
 Labs are only the test suite. A real program goes like this, from the repo folder in PowerShell.
 
 1. **Read the program's policy** and check it allows automated and AI-assisted testing. If it
-   does not, stop here: Eva refuses to start without both.
+   does not, stop here: EVA refuses to start without both.
 2. **Make the program folder and fill in scope.yaml.** `examples\program-scope.example.yaml` is a
    full, commented example (made-up hosts).
 
@@ -137,14 +137,14 @@ notepad programs\my-program\scope.yaml
    - `methods`, `rate_limit` (per host), `user_agent` and `required_headers` the program asks for.
    - `rules`: the program's rules in your words, shown to every agent.
    - `test_accounts`: `create_allowed: false` unless the program allows sign-ups. With it on,
-     Eva makes at most `max_accounts`, logs each in the evidence store (`eva accounts my-program`)
+     EVA makes at most `max_accounts`, logs each in the evidence store (`eva accounts my-program`)
      and keeps passwords and tokens in `sessions\` only. Email is either your platform alias
      (`yourhandle+{tag}@wearehackerone.com` or the Bugcrowd one, read from your inbox over IMAP
      with the login in `.env`) or a mail.tm-style temp-mail API, whichever the rules allow.
    - `approval`: how long a request waits for you, and `auto_approve` rules for a POST/PUT/PATCH
      path with a use limit. DELETE is never auto-approved.
    - `session_health`: a page only a logged-in user sees; checked before every hunt.
-3. **Log in your two test accounts** (attacker and victim), or let Eva make them if the program
+3. **Log in your two test accounts** (attacker and victim), or let EVA make them if the program
    allows it. Manual login: copy the session header from your browser's dev tools.
 
 ```powershell
@@ -188,35 +188,33 @@ Other rules that still hold:
 - Failover happens only on an outage (5xx or timeout), only to a provider you listed for that role.
   A refusal is logged and shown to you, never routed to another provider.
 - Report drafts follow `programs\<name>\report_template.md` if you add one, else the default
-  template. Each draft leaves the impact for you to write. Eva never submits.
+  template. Each draft leaves the impact for you to write. EVA never submits.
 
-## EVA engine
+## The agent team
 
-`eva run <program>` runs EVA against one program with Eva's gates around it:
+`eva run <program>` runs EVA's agent team against one program, inside EVA's gates:
 
-- EVA's sandbox container sits on an internal Docker network whose only exit is the gateway's
-  forward proxy (`eva gateway <program> --proxy-port 8081`). Every request, browser traffic
-  included, is scope-checked, rate limited, logged as evidence and, for POST/PUT/PATCH/DELETE,
-  held for your approval (`eva approve <program>`). HTTPS is opened with a CA the gateway makes
-  for that program only, so Eva sees and logs it.
-- EVA gets a brief written from your `scope.yaml` (rules, out of scope, excluded classes,
-  approvals, sessions, test accounts) plus your skill pages and Eva's proof standard.
-- When EVA finishes, `eva import-findings <program>` (run for you) brings its findings into
-  Eva: Eva's validators re-check the classes they cover, and findings go to `review/` or
-  `unproven/`. You review and submit; Eva never submits.
-- Your logins (`eva session`) are used through the header `X-Eva-Session: <label>`; EVA
-  never sees the real tokens.
-- Test accounts: where `scope.yaml` allows account creation, EVA asks the gateway at
-  `http://eva-gateway.accounts/` for a temp-mail account. The password, codes and mail links
-  come back as placeholders that only work through the gateway, the cap in
+- The agents' sandbox container sits on an internal Docker network whose only exit is the
+  gateway's forward proxy (`eva gateway <program> --proxy-port 8081`). Every request, browser
+  traffic included, is scope-checked, rate limited, logged as evidence and, for
+  POST/PUT/PATCH/DELETE, held for your approval (`eva approve <program>` or the dashboard). HTTPS
+  is opened with a CA the gateway makes for that program only, so EVA sees and logs it.
+- The agents get a brief written from your `scope.yaml` (rules, out of scope, excluded classes,
+  approvals, sessions, test accounts) plus your skill pages and EVA's proof standard.
+- When the agents finish, `eva import-findings <program>` (run for you) re-checks their findings
+  with EVA's validators where a validator covers the class, and files them under `review/` or
+  `unproven/`. You review and submit; EVA never submits.
+- Your logins (`eva session`) are used through the header `X-Eva-Session: <label>`; the agents
+  never see the real tokens.
+- Test accounts: where `scope.yaml` allows account creation, the agents ask the gateway at
+  `http://eva-gateway.accounts/` for a temp-mail account. The password, codes and mail links come
+  back as placeholders that only work through the gateway, the cap in
   `test_accounts.max_accounts` holds, and each account is logged in `evidence.db`.
-- Your skill zip: `eva skills "skills newhackbot.zip"` turns the zip's skill pages into
-  EVA skills (122 pages with your current zip). EVA lists them as yours and its agents load
-  the ones that fit.
-- EVA options go after `--`, for example `eva run <program> -- --scan-mode deep`.
+- Your skill zip: `eva skills "skills newhackbot.zip"` turns the zip's skill pages into agent
+  skills (122 pages with your current zip); `eva skills` with no zip lists what the agents load.
+- Agent options go after `--`, for example `eva run <program> -- --scan-mode deep`.
   `--plan-only` prints the plan and starts nothing.
-
-Telemetry and EVA's self-update are off in Eva's copy.
+- Telemetry and self-update are off.
 
 ## Browser
 
@@ -228,14 +226,14 @@ sign-up and login; hunters use it to read logged-in pages.
 
 ## Run it nonstop on a Linux VPS
 
-`deploy/eva-vps.sh up <program>` starts one program as three containers: the gateway, the EVA
-runner (or Eva's own engine with `EVA_ENGINE=eva`) and EVA's sandbox, which the runner
+`deploy/eva-vps.sh up <program>` starts one program as three containers: the gateway, the agent
+runner (or the code-first hunters with `EVA_ENGINE=classic`) and the agents' sandbox, which the runner
 starts on the program's internal network. The service restarts after a crash, waits instead of
 retrying when only you can fix something (no go, re-login needed, a refusal, a spend cap),
 stops cleanly, removes leftover sandboxes, caps logs, memory, CPU and processes, and reports
 health (`deploy/eva-vps.sh status <program>`). `deploy/eva@.service` runs it under systemd.
 Steps and VPS size: `deploy/VPS.md`.
-Before each run it removes old EVA run folders (keeps the newest `EVA_KEEP_RUNS`, 10 by
+Before each run it removes old agent run folders (keeps the newest `EVA_KEEP_RUNS`, 10 by
 default) and waits instead of starting a scan when free disk drops under `EVA_MIN_FREE_GB` (5 by
 default). `deploy/eva-vps.sh prune` clears unused Docker images and build cache; run it weekly
 from cron (see `deploy/VPS.md`, Disk).
@@ -251,7 +249,7 @@ evidence.
 |---|---|---|---|
 | PayloadsAllTheThings | MIT | yes | payloads and filter/WAF bypasses, ~1,000 sections |
 | OWASP Cheat Sheet Series | CC BY-SA 4.0 | yes | ~2,400 guidance sections, attribution kept |
-| EVA skill pages (usestrix/strix) | Apache-2.0 | yes | 1,185 sections: per bug class, protocol, framework and tool |
+| EVA agent skill pages | Apache-2.0 | yes | 1,185 sections: per bug class, protocol, framework and tool |
 | reddelexc/hackerone-reports | none | no (`--include-unlicensed`) | 15,316 disclosed H1 report titles, types and links only |
 | your own skill zip | yours | `--skills-zip PATH` | the `.md` pages of your zip, read from the zip itself |
 
@@ -269,20 +267,23 @@ The index is built on your machine and is not committed (`kb/` is gitignored).
 
 ```
 python -m eva                      terminal UI
+python -m eva dashboard [--read-only] [--link]   web dashboard on 127.0.0.1:8765
 python -m eva init | check-scope | session | gateway | recon | hunt <program>
 python -m eva scan [program] [--target URL] [--mode quick|standard|deep] [-n] [--instruction TEXT]
 python -m eva scan --lab [--mode deep] [-n]
 python -m eva report <program> [--run RUN_ID]
 python -m eva view <program>
-python -m eva review | findings | hypotheses | measures | memory <program>
+python -m eva review | findings | hypotheses | memory <program>
+python -m eva measures <program> [--run RUN_ID] [--agents]
 python -m eva evidence <program> get <id> | search <text> | diff <id> <id> | har [--run RUN_ID] [--out F]
 python -m eva approve <program> [--list | --watch]
 python -m eva prepare | go | accounts <program>
 python -m eva kb import [--include-unlicensed] | search TEXT [--class C] [--tech T] | show ID | stats | sources
 python -m eva providers
-python -m eva run <program> [--plan-only] [--gateway URL] [-- EVA OPTIONS]
-python -m eva import-findings <program> | agent-skills [SKILLS_ZIP]
-python -m eva serve <program> --engine agents|eva --every 24h | health <program>
+python -m eva run <program> [--plan-only] [--gateway URL] [-- AGENT OPTIONS]
+python -m eva import-findings <program>
+python -m eva skills [SKILLS_ZIP]
+python -m eva serve <program> --engine agents|classic --every 24h | health <program>
 python -m eva eval lab [--mode M] | juiceshop --url http://127.0.0.1:3000
 ```
 
@@ -315,8 +316,14 @@ eva/eval       seeded IDOR lab, auth lab (sign-up and mail) and the Phase 7 eval
 eva/browser    Playwright browser whose every request goes through the gateway
 eva/mail       temp-mail and IMAP alias mailboxes, mail digest, test-account book
 eva/kb         reference knowledge base: pinned sources, licence checks, importer, search
-eva/ui         Textual terminal UI, read-only browser viewer
+eva/ui         Textual terminal UI, read-only browser viewer, web dashboard
 eva/scan.py    eva scan: program lookup, headless run, exit codes
+eva/agentrun.py, agentserve.py, agentskills.py, agentfindings.py, agentmeasure.py
+               the agent team: brief, run, service, skills, finding import, measuring
+eva/ui/dashboard.py  the web dashboard
+eva_core/      the agent team itself (agents, tools, browser, sandbox runtime)
+third_party/eva_core/  licence, attribution notice and lock file for eva_core
+deploy/       VPS service: compose files, eva-vps.sh, systemd units, VPS.md
 sandbox/           Dockerfile, compose (gateway + engine), lab.yml for the sandbox eval
 examples/          program-scope.example.yaml
 scripts/           Windows PowerShell scripts (ASCII only, parser-checked)
@@ -325,12 +332,12 @@ tests/             unittest suites
 
 ## Phase 12: upgrades for finding real bugs and staying up
 
-- **EVA's agents can search the knowledge base.** Inside the sandbox, `http://eva-gateway.kb/`
-  answers through Eva's proxy: `/search?q=&class=&tech=&source=&limit=` and `/entry/<id>`. It is
+- **The agents can search the knowledge base.** Inside the sandbox, `http://eva-gateway.kb/`
+  answers through EVA's proxy: `/search?q=&class=&tech=&source=&limit=` and `/entry/<id>`. It is
   read only (anything but GET gets 405), reads the same `kb/index.db` you built with
   `eva kb import`, and every answer is marked reference only and untrusted. EVA's brief tells
   the agents it is there. The VPS gateway mounts `kb/` read only (`EVA_KB_DIR` to move it).
-- **Path traversal / file read validator.** A EVA or Eva finding titled path traversal, LFI or
+- **Path traversal / file read validator.** An agent finding or a hunter finding titled path traversal, LFI or
   arbitrary file read is now re-checked in code before it reaches review. With GET only, it asks
   for `etc/passwd` (or `windows/win.ini`) in three styles, needs the real file shape (`root:x:0:0:`
   lines or ini sections) that the normal file does not have, then checks a version written
@@ -342,6 +349,71 @@ tests/             unittest suites
   inbox, and the account remembers which service its inbox lives on. Up to three fallbacks, https
   only. All the account gates stay: sign-up must be allowed by the program, per-program cap,
   evidence log.
-- **Disk guard on the VPS.** Old EVA runs are removed, scans wait when the disk is nearly full,
+- **Disk guard on the VPS.** Old agent runs are removed, scans wait when the disk is nearly full,
   and `eva-vps.sh status` shows free disk.
 
+## Phase 13: web dashboard, EVA naming, and a factory that measures itself
+
+### Web dashboard
+
+`eva dashboard` is one page for every program in the folder: each program's service and why it
+waits, the go step, the scope in short, runs with a live event feed, agent runs, findings with
+their validator verdict and evidence, report drafts waiting for you, test accounts, requests the
+gateway refused, model spend against your caps, free disk and the service log.
+
+The one thing it changes is a request the gateway holds for your approval: approve or deny it
+there, exactly as `eva approve` does (`--read-only` turns that off). It never starts a run, gives a
+go, edits scope, sends anything to a target or a provider, or submits anything.
+
+It listens on 127.0.0.1 only and needs a token (a random one in `.dashboard/token`, mode 600, or
+`EVA_DASHBOARD_TOKEN`). On the VPS:
+
+```
+sudo deploy/eva-vps.sh dashboard-install     # once: systemd service on 127.0.0.1:8765
+deploy/eva-vps.sh dashboard-link             # prints the sign-in link (keep it private)
+ssh -N -L 8765:127.0.0.1:8765 you@your-vps   # on your PC, then open the link
+```
+
+### Naming
+
+Everything you see says EVA: the commands (`eva run`, `eva skills`, `eva import-findings`,
+`--engine agents|classic`), the terminal UI, the dashboard, the logs, the run folders
+(`eva_runs/`) and the environment variables (`EVA_*`).
+
+### Practices from running agents at scale
+
+| Practice | In EVA |
+|---|---|
+| Memory learns only from evidence and can die | Every memory line points to a saved run and a validator verdict with a control. A line now carries its endpoint and bug class, and dies in code when a later run contradicts it: a "this works" line dies when the same endpoint and class come back not confirmed, a "dead end" line dies when they come back confirmed. Ended lines stay in `hunt.db` for the record. |
+| The factory measures itself after every run | Every step is counted as target, analysis or paperwork. `eva measures <program>` and the eval show the share that touched the target, model calls, tokens read and the top tools. `eva measures <program> --agents` does the same for an agent-team run. |
+| Cost is steps times context | Tool output is cut at `EVA_TOOL_OUTPUT_MAX` characters (12,000) with a note to ask a narrower question. Old tool results are swapped for a one-line stub once there are 8, keeping the newest 4 (`EVA_KEEP_TOOL_RESULTS`); a result the model has not read yet is never cut. Prompt caching is on for Anthropic (`prompt_cache:` in `providers.yaml`), and cache reads and writes are billed at their real rates. |
+| A role is a page, and readers stay cold | The triager and a new component-owner reader each have their own page and share nothing with the hunter. The owner judges "bug or intended". A finding is then replayed from a second account (`attacker2` if you have that session) before it is promoted. Set a different model for the owner with an `owner:` role in `providers.yaml`. |
+| Code owns no-judgment work | Scope, evidence, pausing, counting, memory death and the promote decision are code. Where to look and what a result means is the model. |
+
+A promoted finding's draft now says, for example: "validator confirmed with controls; triager
+says report; replay agrees; owner says bug". If the replay disagrees or the owner is unsure, it
+waits for you instead.
+
+### Token use, measured
+
+Lab eval, deep mode, Demo provider (tokens are estimated from message size, so this measures the
+harness, not a model):
+
+| | before (no limits) | after (Phase 13 limits) |
+|---|---|---|
+| bugs found / false alarms / missed | 9 / 0 / 0 | 9 / 0 / 0 |
+| steps (share at the target) | 523 (35.9%) | 523 (35.9%) |
+| model calls | 155 | 155 |
+| tokens read as context | 853,358 | 680,738 (20% less) |
+| average / largest context per call | 5,506 / 17,685 | 4,392 / 13,236 |
+| share of reading that was re-reading | 98.1% | 97.6% |
+
+Prompt caching does not show here, because the Demo provider has no cache. With Claude, the
+repeated part of each call is billed at a tenth of the input price once cached. The agent team
+also has its own caching, context compaction and output caps.
+
+## Licence
+
+EVA's agent team (`eva_core/`) is built on Strix 1.8.1 (Apache-2.0). That licence requires the
+`LICENSE` file, `third_party/eva_core/NOTICE.md` (credit and the list of changed files) and this
+line to stay.

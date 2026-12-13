@@ -38,6 +38,8 @@ class CallResult:
     output_tokens: int
     cost_usd: float
     failovers: list[str] = field(default_factory=list)
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
 
     @property
     def stop_reason(self) -> str:
@@ -80,13 +82,14 @@ class Router:
                 key = "held-by-gateway"  # the gateway sets the real key
             if not key:
                 raise ProviderError(f"{name}: {spec.key_env} is not set in .env")
-            b = HttpMessagesClient(name, spec.base_url, key, spec.timeout_s, tunnel=self.tunnel)
+            b = HttpMessagesClient(name, spec.base_url, key, spec.timeout_s, tunnel=self.tunnel,
+                                   prompt_cache=spec.prompt_cache)
         self._backends[name] = b
         return b
 
     def chain_for(self, role: str, avoid_provider: str | None = None) -> list[RoleChoice]:
         chain = list(self.config.chain(role))
-        if avoid_provider and role == "triager" and self.config.triager_differs_from_hunter:
+        if avoid_provider and role in ("triager", "owner") and self.config.triager_differs_from_hunter:
             different = [c for c in chain if c.provider != avoid_provider]
             same = [c for c in chain if c.provider == avoid_provider]
             chain = different + same
@@ -124,9 +127,11 @@ class Router:
             usage = msg.get("usage") or {}
             tin = int(usage.get("input_tokens") or 0)
             tout = int(usage.get("output_tokens") or 0)
-            cost = spec.cost(tin, tout) if spec.kind != "demo" else 0.0
-            self.ledger.record(spec.name, choice.model, role, tin, tout, cost)
-            result = CallResult(role, spec.name, choice.model, msg, tin, tout, cost, failovers)
+            cread = int(usage.get("cache_read_input_tokens") or 0)
+            cwrite = int(usage.get("cache_creation_input_tokens") or 0)
+            cost = spec.cost(tin, tout, cread, cwrite) if spec.kind != "demo" else 0.0
+            self.ledger.record(spec.name, choice.model, role, tin + cread + cwrite, tout, cost)
+            result = CallResult(role, spec.name, choice.model, msg, tin, tout, cost, failovers, cread, cwrite)
             if result.stop_reason == "refusal":
                 details = msg.get("stop_details") or {}
                 detail = self.redactor.text(json.dumps(details) if details else "no details given")

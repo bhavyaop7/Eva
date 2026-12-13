@@ -139,9 +139,10 @@ def main(argv: list[str] | None = None) -> int:
     for name, hlp in (("review", "list report drafts waiting for you"), ("findings", "list promoted findings"),
                       ("hypotheses", "list the hypothesis registry"), ("memory", "show program memory")):
         sub.add_parser(name, help=hlp).add_argument("program")
-    s = sub.add_parser("measures", help="false positives, duplicates, cost per confirmed finding")
+    s = sub.add_parser("measures", help="false positives, cost per finding, steps by kind, tokens re-read")
     s.add_argument("program")
     s.add_argument("--run")
+    s.add_argument("--agents", action="store_true", help="the newest agent-team run (or --run eva_runs/<run>)")
     s = sub.add_parser("session", help="save a test account's login headers (hidden input, never printed)")
     s.add_argument("program")
     s.add_argument("label", choices=["attacker", "victim"])
@@ -371,6 +372,14 @@ def cmd_hypotheses(args) -> int:
 
 def cmd_measures(args) -> int:
     from .hunt.measures import measures
+    if args.agents:
+        from .agentmeasure import latest_run, measure
+        run_dir = args.run or latest_run(os.path.join(_program_dir(args), "agents"))
+        if not run_dir:
+            print("no agent run yet for this program", file=sys.stderr)
+            return 1
+        print(json.dumps({"run": os.path.basename(os.path.normpath(run_dir)), **measure(run_dir)}, indent=2))
+        return 0
     db = _db(args)
     if db is None:
         return 1
