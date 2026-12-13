@@ -1,0 +1,13 @@
+test_all_services_down (test_phase12_mail_fallback.MailFallback.test_all_services_down) ... 
+    all down: {'ok': False, 'error': 'no mail service made an inbox (127.0.0.1: mail API GET /domains failed: <urlopen error [Errno 111] Connection refused>; 127.0.0.1: mail API GET /domains failed: <urlopen error [Errno 111] Connection refused>)', 'account_id': 'acc_c2aef72b3a2f'}
+ok
+test_first_service_down_second_used (test_phase12_mail_fallback.MailFallback.test_first_service_down_second_used) ... 
+    new account with the first service down: {'ok': True, 'mail_service': '127.0.0.1', 'accounts_used': '1 of 2'}
+    inbox read from the service that made it: True 1 message(s)
+ok
+test_scope_checks (test_phase12_mail_fallback.MailFallback.test_scope_checks) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 2.070s
+
+OK

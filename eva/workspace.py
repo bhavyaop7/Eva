@@ -107,6 +107,8 @@ test_accounts:
     # Or a mail.tm-style temp-mail API, only if the program allows it:
     # mode: temp_mail
     # temp_mail_api: "https://api.mail.tm"
+    # temp_mail_fallback: ["https://api.mail.gw"]   (same API; used if the first is down)
+    # Some sites refuse temp-mail domains; platform_alias works there.
 
 # POST, PUT, PATCH and DELETE wait for you (eva approve <program>).
 # auto_approve lets a listed POST/PUT/PATCH path through a set number of

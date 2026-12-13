@@ -167,6 +167,8 @@ class MailConfig:
     imap_password_env: str = "EVA_IMAP_PASSWORD"
     imap_folder: str = "INBOX"
     temp_mail_api: str = ""  # temp_mail / lab: base URL of a mail.tm-style API
+    # temp_mail / lab: more mail.tm-style APIs, tried in order when making an inbox fails
+    temp_mail_fallback: list = field(default_factory=list)
 
 
 @dataclass
@@ -429,7 +431,7 @@ def _test_accounts(obj) -> TestAccounts:
             raise ScopeError(f"test_accounts.{k} must start with /")
     em = obj.get("email") or {}
     ekeys = {"mode", "alias", "imap_host", "imap_port", "imap_user_env", "imap_password_env", "imap_folder",
-             "temp_mail_api"}
+             "temp_mail_api", "temp_mail_fallback"}
     if not isinstance(em, dict) or set(em) - ekeys:
         raise ScopeError(f"test_accounts.email takes {sorted(ekeys)}")
     mc = MailConfig(mode=str(em.get("mode", "none")), alias=str(em.get("alias") or ""),
@@ -438,6 +440,12 @@ def _test_accounts(obj) -> TestAccounts:
                     imap_password_env=str(em.get("imap_password_env") or "EVA_IMAP_PASSWORD"),
                     imap_folder=str(em.get("imap_folder") or "INBOX"),
                     temp_mail_api=str(em.get("temp_mail_api") or "").rstrip("/"))
+    fb = em.get("temp_mail_fallback") or []
+    if isinstance(fb, str):
+        fb = [fb]
+    if not isinstance(fb, list) or len(fb) > 3 or not all(isinstance(x, str) for x in fb):
+        raise ScopeError("test_accounts.email.temp_mail_fallback is a list of up to 3 base URLs")
+    mc.temp_mail_fallback = [x.rstrip("/") for x in fb]
     if mc.mode not in MAIL_MODES:
         raise ScopeError(f"test_accounts.email.mode must be one of {list(MAIL_MODES)}")
     if mc.mode == "platform_alias":
@@ -451,6 +459,9 @@ def _test_accounts(obj) -> TestAccounts:
             raise ScopeError("temp_mail needs temp_mail_api, the base URL of a mail.tm-style API")
         if mc.mode == "temp_mail" and not mc.temp_mail_api.startswith("https://"):
             raise ScopeError("temp_mail_api must be https (lab mode may use http on this machine)")
+        for x in mc.temp_mail_fallback:
+            if not x.startswith("https://" if mc.mode == "temp_mail" else ("https://", "http://")):
+                raise ScopeError("temp_mail_fallback entries must be https base URLs")
     if ta.create_allowed and mc.mode == "none":
         raise ScopeError("test_accounts.create_allowed is true but email.mode is none; pick platform_alias or "
                          "temp_mail, whichever the program's rules allow")

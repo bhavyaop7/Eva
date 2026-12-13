@@ -16,6 +16,7 @@ import secrets
 import sqlite3
 import threading
 import time
+from urllib.parse import urlsplit
 
 from .client import ImapAlias, MailError, MailTmApi, alias_address, random_password
 from .digest import digest
@@ -73,6 +74,28 @@ class AccountBook:
                              self.env.get(mail.imap_password_env, ""), mail.imap_folder or "INBOX")
         raise MailError("test_accounts.email.mode is none")
 
+    def _new_temp_inbox(self) -> dict:
+        """The first mail service that makes an inbox: temp_mail_api, then each fallback.
+        The account remembers which one, so its inbox is read from the same place."""
+        mail = self.cfg.email
+        errors = []
+        for base in [mail.temp_mail_api, *mail.temp_mail_fallback]:
+            try:
+                creds = MailTmApi(base, mail.mode).new_inbox()
+            except MailError as exc:
+                errors.append(f"{urlsplit(base).hostname}: {exc}")
+                continue
+            creds["api_base"] = base
+            return creds
+        raise MailError("no mail service made an inbox (" + "; ".join(errors) + ")")
+
+    def _inbox_backend(self, creds: dict):
+        mail = self.cfg.email
+        base = creds.get("api_base")
+        if mail.mode in ("temp_mail", "lab") and base in [mail.temp_mail_api, *mail.temp_mail_fallback]:
+            return MailTmApi(base, mail.mode)
+        return self._backend()
+
     def count(self) -> int:
         with self._lock:
             return self._db.execute("SELECT COUNT(*) FROM accounts WHERE program = ?",
@@ -104,6 +127,8 @@ class AccountBook:
         try:
             if self.cfg.email.mode == "platform_alias":
                 creds = {"address": alias_address(self.cfg.email.alias)}
+            elif self.cfg.email.mode in ("temp_mail", "lab"):
+                creds = self._new_temp_inbox()
             else:
                 creds = self._backend().new_inbox()
         except MailError as exc:
@@ -123,6 +148,7 @@ class AccountBook:
                              (creds["address"], "inbox ready", aid))
             self._db.commit()
         return {"ok": True, "account_id": aid, "email": creds["address"], "password": ph,
+                **({"mail_service": urlsplit(creds["api_base"]).hostname} if creds.get("api_base") else {}),
                 "note": "password is a placeholder; the gateway fills in the real one on in-scope requests only",
                 "accounts_used": f"{self.count()} of {self.cfg.max_accounts}"}
 
@@ -131,7 +157,7 @@ class AccountBook:
         if creds is None:
             return {"ok": False, "error": f"unknown account {aid!r}"}
         try:
-            msgs = self._backend().messages(creds)
+            msgs = self._inbox_backend(creds).messages(creds)
         except MailError as exc:
             return {"ok": False, "error": str(exc)}
         return {"ok": True, "account_id": aid, "messages": [digest(m, self.vault, self.in_scope) for m in msgs]}
