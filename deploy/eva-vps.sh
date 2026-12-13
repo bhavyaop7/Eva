@@ -8,6 +8,8 @@
 #   deploy/eva-vps.sh status <program>      containers, health and the service state
 #   deploy/eva-vps.sh logs   <program>      follow the scan log
 #   deploy/eva-vps.sh prune                 free disk: unused image layers and old build cache
+#   sudo deploy/eva-vps.sh dashboard-install  run the web dashboard as a service on 127.0.0.1:8765
+#   deploy/eva-vps.sh dashboard-link        print the dashboard sign-in link (holds your token)
 #   deploy/eva-vps.sh up|down <program>     what eva@.service runs; you normally use start/stop
 #
 # Engine: EVA_ENGINE=strix (default: Strix scans, deploy/docker-compose.strix.yml) or
@@ -87,6 +89,23 @@ case "$cmd" in
     systemctl daemon-reload
     echo "installed (engine: $EVA_ENGINE). Next: deploy/eva-vps.sh start <program>"
     ;;
+  dashboard-install)
+    if [ "$(id -u)" -ne 0 ]; then echo "run dashboard-install with sudo"; exit 1; fi
+    [ -x .venv/bin/python ] || { echo "make the venv first (deploy/VPS.md, step 3)"; exit 1; }
+    owner="${SUDO_USER:-$(stat -c %U programs)}"
+    mkdir -p .dashboard && chown "$owner": .dashboard && chmod 700 .dashboard
+    sudo -u "$owner" .venv/bin/python -m eva --root "$repo" dashboard --link >/dev/null
+    sed -e "s#/opt/eva#$repo#g" -e "s#EVA_USER#$owner#g" deploy/eva-dashboard.service \
+      > /etc/systemd/system/eva-dashboard.service
+    systemctl daemon-reload
+    systemctl enable --now eva-dashboard
+    echo "dashboard running on 127.0.0.1:8765 as $owner (not reachable from the internet)."
+    echo "From your computer: ssh -N -L 8765:127.0.0.1:8765 $owner@<vps>"
+    echo "Then open the link from: deploy/eva-vps.sh dashboard-link"
+    ;;
+  dashboard-link)
+    .venv/bin/python -m eva --root "$repo" dashboard --link
+    ;;
   up)
     need_program "${2:-}"
     remove_sandboxes "$2"
@@ -129,5 +148,5 @@ case "$cmd" in
     compose "$2" logs -f --tail 100 "$svc"
     ;;
   *)
-    sed -n '2,20p' "$0"; exit 2 ;;
+    sed -n '2,22p' "$0"; exit 2 ;;
 esac

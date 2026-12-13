@@ -13,6 +13,7 @@
                        [--gateway URL | --local-lab | --lab]
     python -m eva report <program> [--run RUN_ID]     write report.md/.html again for a run
     python -m eva view <program> [--port N]           read-only browser view of runs, on 127.0.0.1
+    python -m eva dashboard [--port 8765]  web dashboard for every program (127.0.0.1, token)
     python -m eva review <program>        drafts waiting for you (nothing is ever submitted)
     python -m eva findings <program>
     python -m eva hypotheses <program>
@@ -179,6 +180,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("program")
     s.add_argument("--port", type=int, default=0, help="default: a free port")
     s.add_argument("--host", default="127.0.0.1", help="must be a loopback address")
+    s = sub.add_parser("dashboard", help="web dashboard for every program, on 127.0.0.1 with a token")
+    s.add_argument("--port", type=int, default=int(os.environ.get("EVA_DASHBOARD_PORT", "8765")),
+                   help="default 8765 (EVA_DASHBOARD_PORT)")
+    s.add_argument("--host", default="127.0.0.1", help="must be a loopback address")
+    s.add_argument("--allow-host", action="append", default=[],
+                   help="extra Host name to accept, for your own reverse proxy with its own login")
+    s.add_argument("--read-only", action="store_true", help="no approve or deny buttons")
+    s.add_argument("--link", action="store_true", help="print the sign-in link and exit")
+    s.add_argument("--quiet", action="store_true", help="do not print the link (for systemd: the token stays out of the journal)")
     s = sub.add_parser("eval", help="Phase 7 eval against local labs only")
     s.add_argument("kind", choices=["lab", "juiceshop"])
     s.add_argument("--mode", choices=["quick", "standard", "deep"], default="deep")
@@ -539,6 +549,37 @@ def cmd_report(args) -> int:
     return 0
 
 
+def cmd_dashboard(args) -> int:
+    from .ui.dashboard import Dashboard, DashboardRefused, load_or_create_token
+    root = _root(args)
+    if args.link:
+        try:
+            tok = load_or_create_token(root)
+        except DashboardRefused as exc:
+            print(f"REFUSED: {exc}", file=sys.stderr)
+            return 2
+        print(f"http://127.0.0.1:{args.port}/?token={tok}")
+        return 0
+    try:
+        d = Dashboard(root, host=args.host, port=args.port, allow_hosts=args.allow_host, read_only=args.read_only)
+    except (DashboardRefused, OSError) as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
+    print(f"Eva dashboard on 127.0.0.1:{d.port} ({'read only' if args.read_only else 'approvals on'})", flush=True)
+    if not args.quiet:
+        print("Open this link (it holds your dashboard token; keep it private):", flush=True)
+        print(d.url, flush=True)
+    else:
+        print("link: python -m eva dashboard --link", flush=True)
+    try:
+        d.server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        d.server.server_close()
+    return 0
+
+
 def cmd_view(args) -> int:
     from .ui.view import Viewer, ViewerRefused
     try:
@@ -601,7 +642,7 @@ def cmd_session(args) -> int:
 _COMMANDS = {"approve": None, "prepare": None, "go": None, "accounts": None, "session": cmd_session, "recon": cmd_recon, "hunt": cmd_hunt, "review": cmd_review, "findings": cmd_findings,
              "hypotheses": cmd_hypotheses, "measures": cmd_measures, "memory": cmd_memory,
              "providers": cmd_providers, "eval": cmd_eval, "tui": cmd_tui, "scan": cmd_scan,
-             "report": cmd_report, "view": cmd_view}
+             "report": cmd_report, "view": cmd_view, "dashboard": cmd_dashboard}
 
 
 if __name__ == "__main__":

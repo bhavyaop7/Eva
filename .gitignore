@@ -26,3 +26,4 @@ providers.yaml
 programs/*/strix/
 programs/*/toolbox/
 programs/*/service/
+/.dashboard/

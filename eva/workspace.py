@@ -145,6 +145,7 @@ spend.db
 providers.yaml
 __pycache__/
 *.pyc
+.dashboard/
 """
 
 

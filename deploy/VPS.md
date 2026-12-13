@@ -88,6 +88,33 @@ unless you approved them, and Strix is told so in its brief. Findings wait for y
 `programs/<program>/review/` (confirmed by Eva) and `programs/<program>/unproven/` (Strix said so,
 Eva could not confirm). Nothing is submitted.
 
+## Dashboard
+
+One web dashboard shows every program: service state and why it waits, the go step, Eva's runs
+with a live feed, findings with the validator's verdict and evidence, report drafts, test
+accounts, requests the gateway refused, model spend against your caps, free disk and the log.
+You can approve or deny a request the gateway is holding, as `eva approve` does. It cannot give a
+go, change scope, start a scan or submit anything.
+
+```
+sudo deploy/eva-vps.sh dashboard-install    # once: a systemd service on 127.0.0.1:8765
+deploy/eva-vps.sh dashboard-link            # the sign-in link (holds your token; keep it private)
+```
+
+It listens on 127.0.0.1 only, so the internet cannot reach it. From your Windows computer open
+a tunnel in PowerShell and leave it open:
+
+```
+ssh -N -L 8765:127.0.0.1:8765 you@your-vps
+```
+
+then open the link in your browser. The link signs you in once and sets a cookie for 12 hours.
+The token lives in `.dashboard/token` (mode 600); delete that file and restart the service
+(`sudo systemctl restart eva-dashboard`) to get a new one, or set `EVA_DASHBOARD_TOKEN`.
+Run it read only with `--read-only` in `/etc/systemd/system/eva-dashboard.service`.
+If you put your own reverse proxy with its own login in front of it, add `--allow-host your.name`;
+the token is still needed.
+
 ## Disk
 
 `deploy/eva-vps.sh status <program>` shows free disk space. Strix's sandbox image is about

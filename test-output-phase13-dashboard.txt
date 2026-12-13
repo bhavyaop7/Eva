@@ -1,0 +1,26 @@
+test_approve_needs_csrf_and_same_origin (test_phase13_dashboard.DashboardTests.test_approve_needs_csrf_and_same_origin) ... 
+    no csrf / wrong csrf / other Origin / null Origin / no cookie: 403; still pending; with all checks: approved; second decision: 409 not recorded: apr_77f1c386e9ed is approved, not pending
+ok
+test_bad_names_and_paths (test_phase13_dashboard.DashboardTests.test_bad_names_and_paths) ... ok
+test_binds_to_this_machine_only (test_phase13_dashboard.DashboardTests.test_binds_to_this_machine_only) ... 
+    0.0.0.0 refused
+ok
+test_logout (test_phase13_dashboard.DashboardTests.test_logout) ... ok
+test_pages_show_everything_and_escape_target_text (test_phase13_dashboard.DashboardTests.test_pages_show_everything_and_escape_target_text) ... 
+    9 pages: 200, no raw script tag, CSP script-src 'self'; overview: {'approvals': 1, 'promoted': 1, 'drafts': 1, 'accounts': 1} spend: {'claude': {'today': 0.42, 'week': 0.42, 'calls_today': 1, 'cap': 5.0}}
+ok
+test_read_only_has_no_buttons_and_refuses (test_phase13_dashboard.DashboardTests.test_read_only_has_no_buttons_and_refuses) ... ok
+test_token_needed_and_rate_limited (test_phase13_dashboard.DashboardTests.test_token_needed_and_rate_limited) ... 
+    no token: sign-in page, api 401; 11th try after 10 wrong tokens: 429
+ok
+test_wrong_host_refused (test_phase13_dashboard.DashboardTests.test_wrong_host_refused) ... 
+    other Host names: 403; localhost and an allowed reverse-proxy name: ok
+ok
+test_token_file_is_private_and_reused (test_phase13_dashboard.TokenAndCli.test_token_file_is_private_and_reused) ... 
+    token file mode 0o600 ; --link prints the link; short env token refused
+ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 5.235s
+
+OK

@@ -1,0 +1,27 @@
+# systemd unit: Eva's web dashboard for every program, on 127.0.0.1 only.
+# Installed by deploy/eva-vps.sh dashboard-install (it replaces /opt/eva with your repo path and
+# EVA_USER with the owner of programs/). Reach it from your computer through an SSH tunnel:
+#   ssh -N -L 8765:127.0.0.1:8765 you@your-vps     then open the link from eva-vps.sh dashboard-link
+[Unit]
+Description=Eva web dashboard (127.0.0.1 only)
+After=network-online.target
+
+[Service]
+Type=simple
+User=EVA_USER
+WorkingDirectory=/opt/eva
+Environment=PYTHONUNBUFFERED=1
+# --quiet keeps the token out of the journal; get the link with eva-vps.sh dashboard-link
+ExecStart=/opt/eva/.venv/bin/python -m eva --root /opt/eva dashboard --port 8765 --quiet
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/eva/programs /opt/eva/.dashboard
+MemoryMax=512M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target
