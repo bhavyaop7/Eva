@@ -565,3 +565,69 @@ OK
   (`bash -n` syntax check only).
 - A reboot. Docker's restart policy and the systemd unit should bring the program back; untested.
 - Weeks of uptime: the longest run here was a few minutes. Memory growth over many scans is unmeasured.
+
+## Phase 11: Strix 1.8.1 as Eva's engine, inside Eva's gates
+
+You chose Strix's stack. Strix 1.8.1 (usestrix/strix, Apache-2.0) is in `strix/`, taken from your
+`strix-main.zip`, which matched upstream Strix 1.8.1 file for file. Commit ecf0d0e holds it
+unchanged; every later Eva edit to it is marked and listed in `third_party/strix/NOTICE.md`.
+
+### What was built
+
+- Eva's edits to Strix: the sandbox can only join an internal Docker network (Strix refuses
+  `bridge` or any network with an internet route), the sandbox trusts the gateway's CA and
+  sends its proxy traffic to the gateway, and telemetry and the self-update check are off.
+  Sandbox memory, CPU and process limits, capped logs and `STRIX_SKILLS_DIR` are Strix's own
+  settings, which Eva sets.
+- Gateway forward proxy (`eva/scope/proxy.py`): the sandbox's only exit. Plain HTTP and CONNECT
+  are scope-checked; HTTPS is opened with a per-program CA so every request goes through
+  `gateway.request` (scope, rate limit, approvals, evidence, sessions, placeholders).
+- `eva strix <program>`: writes Strix's brief from scope.yaml, starts Strix with the gateway as
+  its proxy, and imports its findings (`eva strix-import`) into Eva's validators.
+- Test accounts for Strix: the gateway answers `http://eva-gateway.accounts/` (new account,
+  inbox digest, mark), with the same switch, cap and evidence log as Eva's own accounts.
+- Your skill zip as Strix skills (`eva strix-skills ZIP`) and Eva's proof standard as a Strix
+  skill every reporting agent loads.
+- VPS: `deploy/docker-compose.strix.yml`, `deploy/eva-vps.sh install|up|down|start|stop|status|logs`,
+  `deploy/eva@.service`, `deploy/VPS.md`. `eva serve --engine strix` restarts Strix runs on a
+  schedule and waits when only you can fix something.
+
+### Results (raw files in the repo)
+
+```
+test_phase11_accounts_proxy   Ran 4 tests  OK   (test-output-phase11-accounts-proxy.txt)
+    POST /new: 200, password EVASECRET_ placeholder
+    sign-up through the proxy: 201 (auto-approved by scope.yaml), real password reached the lab
+    inbox digest: 1 in-scope link placeholder, code as placeholder, 2 links dropped
+    follow mail link placeholder: 200 verified
+    log in: Set-Cookie seen by the tool: sid=EVASECRET_...
+    /api/me with the cookie placeholder: 200
+    evidence.db accounts: one row, active, attacker
+    real secrets found outside sessions/: []
+    third /new: 403 account cap reached; /new when not allowed: 403
+test_phase11_strixskills      Ran 4 tests  OK   (Strix's own loader lists the pages)
+test_phase11_strixserve       Ran 5 tests  OK
+test_phase11_strix_docker     Ran 1 test   OK   (test-output-phase11-strix-docker.txt)
+    14 of 14 bypass checks pass from Strix's network: no direct internet, no gateway API,
+    out-of-scope hosts and IPs refused, CONNECT to out-of-scope refused, POST held for approval
+    Strix refuses to put its sandbox on 'bridge'
+    after SIGKILL: restart count 0 -> 1; eva-vps.sh down removes a leftover sandbox
+Strix's own test suite (with Eva's edits): 2968 passed, 4 skipped, 3 xfailed
+PowerShell parser (real pwsh, all 11 scripts): 0 parse errors
+Full Eva suite: Ran 258 tests, OK (skipped=1)   (test-output-phase11-full-suite.txt)
+```
+
+With your real zip, `eva strix-skills` wrote 122 skill pages (53 cut to fit, full text given to
+the sandbox as files), and Strix's loader validated and loaded them.
+
+### Not verified (Phase 11)
+
+- A real Strix scan. Strix's sandbox image (ghcr.io/usestrix/strix-sandbox:1.4.2) cannot be
+  downloaded on this build machine, so Strix's agents, browser and tools never ran end to end
+  here. The Docker test proves the network lock and the service, with the runner backing off
+  because the image is missing. On your VPS, `deploy/eva-vps.sh install` pulls it.
+- Strix's Caido proxy inside the sandbox talking upstream through Eva's proxy: untested for the
+  same reason.
+- A real temp-mail service (mail.tm and similar). Tested against the lab's mail.tm-style API only.
+- A real VPS, systemd, a reboot, and weeks of uptime (as in Phase 10 part 3).
+- Real model calls with your keys.

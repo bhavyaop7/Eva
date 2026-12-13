@@ -4,13 +4,13 @@ A bug bounty harness for programs that have confirmed you may test them, and for
 Deterministic code owns scope, evidence, budgets and pass/fail. Model agents only decide where to
 look and what a result means. A human (you) reviews and submits everything; Eva never submits.
 
-Status: **Phases 1 to 9 built.** Phase 9 made real programs first class (out-of-scope lists,
-program rules, user agent, an approval step for POST/PUT/PATCH/DELETE, a go step tied to your
-scope.yaml), added a real browser that goes through the scope gateway, test accounts with
-temp-mail or platform-alias email, 27 more skill pages and a reference knowledge base. What runs with no API key today is the whole pipeline on the
-offline Demo provider (scripted agents). Real providers (Claude, DeepSeek, GLM) are wired in but
-have not been called with a real key yet. See `VERIFICATION.md` for exactly what is tested and what
-is not, especially on Windows.
+Status: **Phases 1 to 11 built.** Phase 11 put Strix 1.8.1 (usestrix/strix, Apache-2.0, kept
+unchanged in `strix/` apart from marked Eva edits, see `third_party/strix/NOTICE.md`) under Eva as its main
+engine: Strix's agents, browser, terminal, Python and proxy tools run in Strix's own sandbox, and
+that sandbox's only way out is Eva's gateway. Eva keeps scope, approvals, the go step, test
+accounts, evidence, validators and review. Eva's own pipeline (Phases 1 to 10) still works with
+`--engine eva`. Real providers (Claude, DeepSeek, GLM) are wired in but have not been called with a
+real key yet, and no real Strix scan has run yet (see `VERIFICATION.md`).
 
 ```
 you -- terminal UI / command line
@@ -190,6 +190,34 @@ Other rules that still hold:
 - Report drafts follow `programs\<name>\report_template.md` if you add one, else the default
   template. Each draft leaves the impact for you to write. Eva never submits.
 
+## Strix engine
+
+`eva strix <program>` runs Strix against one program with Eva's gates around it:
+
+- Strix's sandbox container sits on an internal Docker network whose only exit is the gateway's
+  forward proxy (`eva gateway <program> --proxy-port 8081`). Every request, browser traffic
+  included, is scope-checked, rate limited, logged as evidence and, for POST/PUT/PATCH/DELETE,
+  held for your approval (`eva approve <program>`). HTTPS is opened with a CA the gateway makes
+  for that program only, so Eva sees and logs it.
+- Strix gets a brief written from your `scope.yaml` (rules, out of scope, excluded classes,
+  approvals, sessions, test accounts) plus your skill pages and Eva's proof standard.
+- When Strix finishes, `eva strix-import <program>` (run for you) brings its findings into
+  Eva: Eva's validators re-check the classes they cover, and findings go to `review/` or
+  `unproven/`. You review and submit; Eva never submits.
+- Your logins (`eva session`) are used through the header `X-Eva-Session: <label>`; Strix
+  never sees the real tokens.
+- Test accounts: where `scope.yaml` allows account creation, Strix asks the gateway at
+  `http://eva-gateway.accounts/` for a temp-mail account. The password, codes and mail links
+  come back as placeholders that only work through the gateway, the cap in
+  `test_accounts.max_accounts` holds, and each account is logged in `evidence.db`.
+- Your skill zip: `eva strix-skills "skills newhackbot.zip"` turns the zip's skill pages into
+  Strix skills (122 pages with your current zip). Strix lists them as yours and its agents load
+  the ones that fit.
+- Strix options go after `--`, for example `eva strix <program> -- --scan-mode deep`.
+  `--plan-only` prints the plan and starts nothing.
+
+Telemetry and Strix's self-update are off in Eva's copy.
+
 ## Browser
 
 The engine image includes Playwright's Chromium (build with `EVA_BROWSER=0` to leave it out).
@@ -200,11 +228,13 @@ sign-up and login; hunters use it to read logged-in pages.
 
 ## Run it nonstop on a Linux VPS
 
-`eva serve <program> --every 24h` keeps scanning one program on a schedule with the same gates,
-waits (instead of retrying) when only you can fix something (no go, re-login needed, a refusal,
-a spend cap), stops cleanly on SIGTERM and writes a heartbeat that `eva health <program>` reads.
-`deploy/` has the compose file (restart policy, health checks, memory and CPU limits, capped logs),
-a systemd unit and `deploy/eva-vps.sh`. Steps: `deploy/VPS.md`.
+`deploy/eva-vps.sh up <program>` starts one program as three containers: the gateway, the Strix
+runner (or Eva's own engine with `EVA_ENGINE=eva`) and Strix's sandbox, which the runner
+starts on the program's internal network. The service restarts after a crash, waits instead of
+retrying when only you can fix something (no go, re-login needed, a refusal, a spend cap),
+stops cleanly, removes leftover sandboxes, caps logs, memory, CPU and processes, and reports
+health (`deploy/eva-vps.sh status <program>`). `deploy/eva@.service` runs it under systemd.
+Steps and VPS size: `deploy/VPS.md`.
 
 ## Knowledge base
 
@@ -246,6 +276,9 @@ python -m eva approve <program> [--list | --watch]
 python -m eva prepare | go | accounts <program>
 python -m eva kb import [--include-unlicensed] | search TEXT [--class C] [--tech T] | show ID | stats | sources
 python -m eva providers
+python -m eva strix <program> [--plan-only] [--gateway URL] [-- STRIX OPTIONS]
+python -m eva strix-import <program> | strix-skills [SKILLS_ZIP]
+python -m eva serve <program> --engine strix|eva --every 24h | health <program>
 python -m eva eval lab [--mode M] | juiceshop --url http://127.0.0.1:3000
 ```
 

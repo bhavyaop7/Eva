@@ -227,7 +227,10 @@ class NothingSubmits(unittest.TestCase):
                    # run_eval.py: creates the two lab accounts on a loopback-only lab (require_local refuses others).
                    os.path.join("eva", "eval", "run_eval.py"),
                    # mail/client.py: the mailbox API or IMAP host from scope.yaml; runs inside the gateway only.
-                   os.path.join("eva", "mail", "client.py")}
+                   os.path.join("eva", "mail", "client.py"),
+                   # scope/proxy.py: the gateway's own forward proxy for Strix's sandbox; it accepts the
+                   # sandbox's connections and sends every upstream request through gateway.request.
+                   os.path.join("eva", "scope", "proxy.py")}
         net = re.compile(r"urlopen|HTTPConnection|HTTPSConnection|socket\.|requests\.|http\.client|smtplib")
         offenders = []
         for base, _, files in os.walk(os.path.join(helpers.ROOT, "eva")):

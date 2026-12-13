@@ -25,6 +25,6 @@ test_sandbox_cannot_bypass_gateway_and_runner_service (test_phase11_strix_docker
 ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 202.303s
+Ran 1 test in 202.214s
 
 OK
