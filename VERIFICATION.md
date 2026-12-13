@@ -631,3 +631,41 @@ the sandbox as files), and Strix's loader validated and loaded them.
 - A real temp-mail service (mail.tm and similar). Tested against the lab's mail.tm-style API only.
 - A real VPS, systemd, a reboot, and weeks of uptime (as in Phase 10 part 3).
 - Real model calls with your keys.
+
+## Phase 12: KB for Strix, path traversal validator, temp-mail fallback, disk guard
+
+What was built:
+- `eva/kb/lookup.py` and the gateway host `eva-gateway.kb`: Strix's agents search `kb/index.db`
+  through Eva's proxy, read only (non-GET gets 405), every answer marked reference only.
+- Path traversal / file read validator in `eva/hunt/validator.py` (GET only, negative controls:
+  normal file must not match, a differently written path must also work, a made-up file at the
+  same depth must not). Lab bug `/download` plus traps `/view`, `/attach`, `/manual`.
+- `temp_mail_fallback` in scope.yaml (up to 3, https only); the account keeps the service its
+  inbox was made on.
+- `eva/housekeeping.py`: keeps the newest `EVA_KEEP_STRIX_RUNS` Strix run folders, waits instead
+  of scanning when free disk is under `EVA_MIN_FREE_GB`; `deploy/eva-vps.sh prune` and status disk line.
+
+Results (raw output in the files named):
+
+```
+test_phase12_traversal       Ran 4 tests  OK   (test-output-phase12-traversal.txt)
+    /download confirmed; /view, /attach, /manual not confirmed
+test_phase12_kb_proxy        Ran 4 tests  OK   (test-output-phase12-kb-proxy.txt)
+test_phase12_mail_fallback   Ran 3 tests  OK   (test-output-phase12-mail-fallback.txt)
+test_phase12_housekeeping    Ran 3 tests  OK   (test-output-phase12-housekeeping.txt)
+test_phase11_strix_docker    Ran 1 test   OK   (test-output-phase12-strix-docker.txt, images rebuilt)
+docker compose config (strix and vps files): valid
+Full Eva suite: Ran 272 tests, OK (skipped=1)   (test-output-phase12-full-suite.txt)
+```
+
+Strix's own code and the PowerShell scripts did not change in this phase, so their suites were
+not re-run.
+
+### Not verified (Phase 12)
+
+- The KB endpoint inside the Docker stack with a real `kb/index.db` mounted. Tested through the
+  proxy in-process; the Docker test proves the gateway starts with the new mount, not a search.
+- The path traversal validator against a real site. Lab bug and lab traps only.
+- mail.gw or any real second mail service. The fallback is tested with two lab mail APIs, one down.
+- The disk guard on a real full disk. Tested with a fake disk reading.
+- Everything still listed under Phase 11: a real Strix scan, a real VPS, real model calls.

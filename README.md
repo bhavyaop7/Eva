@@ -4,7 +4,7 @@ A bug bounty harness for programs that have confirmed you may test them, and for
 Deterministic code owns scope, evidence, budgets and pass/fail. Model agents only decide where to
 look and what a result means. A human (you) reviews and submits everything; Eva never submits.
 
-Status: **Phases 1 to 11 built.** Phase 11 put Strix 1.8.1 (usestrix/strix, Apache-2.0, kept
+Status: **Phases 1 to 12 built.** Phase 11 put Strix 1.8.1 (usestrix/strix, Apache-2.0, kept
 unchanged in `strix/` apart from marked Eva edits, see `third_party/strix/NOTICE.md`) under Eva as its main
 engine: Strix's agents, browser, terminal, Python and proxy tools run in Strix's own sandbox, and
 that sandbox's only way out is Eva's gateway. Eva keeps scope, approvals, the go step, test
@@ -235,6 +235,10 @@ retrying when only you can fix something (no go, re-login needed, a refusal, a s
 stops cleanly, removes leftover sandboxes, caps logs, memory, CPU and processes, and reports
 health (`deploy/eva-vps.sh status <program>`). `deploy/eva@.service` runs it under systemd.
 Steps and VPS size: `deploy/VPS.md`.
+Before each run it removes old Strix run folders (keeps the newest `EVA_KEEP_STRIX_RUNS`, 10 by
+default) and waits instead of starting a scan when free disk drops under `EVA_MIN_FREE_GB` (5 by
+default). `deploy/eva-vps.sh prune` clears unused Docker images and build cache; run it weekly
+from cron (see `deploy/VPS.md`, Disk).
 
 ## Knowledge base
 
@@ -318,3 +322,26 @@ examples/          program-scope.example.yaml
 scripts/           Windows PowerShell scripts (ASCII only, parser-checked)
 tests/             unittest suites
 ```
+
+## Phase 12: upgrades for finding real bugs and staying up
+
+- **Strix's agents can search the knowledge base.** Inside the sandbox, `http://eva-gateway.kb/`
+  answers through Eva's proxy: `/search?q=&class=&tech=&source=&limit=` and `/entry/<id>`. It is
+  read only (anything but GET gets 405), reads the same `kb/index.db` you built with
+  `eva kb import`, and every answer is marked reference only and untrusted. Strix's brief tells
+  the agents it is there. The VPS gateway mounts `kb/` read only (`EVA_KB_DIR` to move it).
+- **Path traversal / file read validator.** A Strix or Eva finding titled path traversal, LFI or
+  arbitrary file read is now re-checked in code before it reaches review. With GET only, it asks
+  for `etc/passwd` (or `windows/win.ini`) in three styles, needs the real file shape (`root:x:0:0:`
+  lines or ini sections) that the normal file does not have, then checks a version written
+  differently (`etc/./passwd`) also works and a made-up file at the same depth does not. A page
+  that always shows sample passwd text, or strips the path, is rejected. Tested against a new lab
+  bug and three lab traps.
+- **Temp mail falls back to a second service.** `email: {mode: temp_mail, temp_mail_fallback:
+  [https://api.mail.gw]}` in scope.yaml: when the first service is down, the next one makes the
+  inbox, and the account remembers which service its inbox lives on. Up to three fallbacks, https
+  only. All the account gates stay: sign-up must be allowed by the program, per-program cap,
+  evidence log.
+- **Disk guard on the VPS.** Old Strix runs are removed, scans wait when the disk is nearly full,
+  and `eva-vps.sh status` shows free disk.
+
