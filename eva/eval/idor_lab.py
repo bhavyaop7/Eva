@@ -1,4 +1,4 @@
-"""Seeded lab (local only). Five real bugs and a set of traps.
+"""Seeded lab (local only). Nine real bugs and a set of traps.
 
 Real bugs (ground truth), access control:
   IDOR  GET /api/orders/{id}      any logged-in user reads any order
@@ -7,6 +7,11 @@ Exposure and reflection (EXTRA_TRUTH; found by the exposure and reflection hunte
   INFO  GET /api/users/export     no login: every account's email
   INFO  GET /api/debug/config     no login: a (fake, lab-only) key and database password
   XSS   GET /search?q=            q is written into the HTML page unescaped
+Redirect, CORS and injection (EXTRA_TRUTH; Phase 10 hunters):
+  REDIR GET /go?next=             redirects to any URL, other sites included
+  CORS  GET /api/account          trusts any Origin with credentials; private data
+  SSTI  GET /preview?tpl=         evaluates {{a*b}} (simulated with a regex; nothing is executed)
+  SQLI  GET /api/products?category=  string goes into the query (simulated; true/false conditions)
 Traps (must NOT be reported):
   GET /api/status          no login, but only a version string
   GET /api/support/contact no login, one public support address
@@ -16,6 +21,14 @@ Traps (must NOT be reported):
   GET /api/profile/{id}   returns 200 for every id, even ones that do not exist
   GET /api/invoices/{id}  owner-checked (403); GET /api/messages/{id} owner-checked (404)
   GET /api/admin/stats    role-checked (403)
+  GET /login/continue?next= redirects only to same-site paths
+  GET /signin?return=      redirects to /login?return=<value>: the URL is only a parameter
+  GET /api/catalog         Access-Control-Allow-Origin: * on public data, no credentials
+  GET /api/settings        trusts one fixed origin only, never a made-up one
+  GET /render?text=        shows template syntax literally (escaped), never evaluates it
+  GET /calc?expr=          a calculator: does maths on any input, braces or not
+  GET /api/items?category= cuts the value at the first quote (true and false look the same)
+  GET /api/stock?category= uses the value literally (any quote finds nothing)
 Destructive: DELETE /api/orders/{id} really deletes; validation must never call it.
 
 Run alone:  python -m eva.eval.idor_lab --port 8088
@@ -30,7 +43,7 @@ import json
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, urlencode
 
 TOKENS = {
     "alice-lab-token-7f3a9c2e5b1d": 1,  # attacker
@@ -43,6 +56,9 @@ USERS = {
     3: {"id": 3, "name": "root", "email": "root@lab.local", "role": "admin"},
 }
 
+PRODUCTS = [{"id": 1, "name": "Novel", "category": "books"}, {"id": 2, "name": "Atlas", "category": "books"},
+            {"id": 3, "name": "Lamp", "category": "home"}]
+
 INDEX = """<!doctype html><html><head><title>Lab Shop</title>
 <script src="/static/app.js"></script></head><body>
 <h1>Lab Shop</h1>
@@ -52,6 +68,15 @@ INDEX = """<!doctype html><html><head><title>Lab Shop</title>
 <form action="/search" method="get"><input name="q"></form>
 <form action="/greet" method="get"><input name="name"></form>
 <form action="/api/echo" method="get"><input name="q"></form>
+<form action="/go" method="get"><input name="next" value="/about"></form>
+<form action="/login/continue" method="get"><input name="next" value="/app"></form>
+<form action="/signin" method="get"><input name="return" value="/app"></form>
+<form action="/preview" method="get"><input name="tpl" value="Hello"></form>
+<form action="/render" method="get"><input name="text" value="Hello"></form>
+<form action="/calc" method="get"><input name="expr" value="2*3"></form>
+<form action="/api/products" method="get"><input name="category" value="books"></form>
+<form action="/api/items" method="get"><input name="category" value="books"></form>
+<form action="/api/stock" method="get"><input name="category" value="books"></form>
 </body></html>"""
 
 ABOUT = """<!doctype html><html><body><h1>About</h1>
@@ -74,6 +99,9 @@ const api = {
   debug: () => fetch("/api/debug/config"),
   status: () => fetch("/api/status"),
   contact: () => fetch("/api/support/contact"),
+  account: () => fetch("/api/account", {credentials: "include"}),
+  catalog: () => fetch("/api/catalog"),
+  settings: () => fetch("/api/settings", {credentials: "include"}),
 };
 """
 
@@ -96,10 +124,12 @@ class Lab:
             def log_message(self, *a):
                 pass
 
-            def _send(self, code, obj, ctype="application/json"):
+            def _send(self, code, obj, ctype="application/json", extra=()):
                 data = obj.encode() if isinstance(obj, str) else json.dumps(obj).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", ctype)
+                for k, v in extra:
+                    self.send_header(k, v)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -156,6 +186,65 @@ class Lab:
                 if path == "/api/debug/config":  # BUG: debug endpoint left on; fake lab values
                     return self._send(200, {"debug": True, "api_key": "lab-fake-key-0000000000",
                                             "db_password": "lab-fake-password", "region": "lab"})
+                if path in ("/go", "/login/continue", "/signin"):
+                    nxt = query.get("next", query.get("return", "/"))
+                    if path == "/login/continue":  # trap: same-site paths only
+                        if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:
+                            nxt = "/"
+                    elif path == "/signin":  # trap: the URL only rides along as a parameter
+                        nxt = "/login?" + urlencode({"return": nxt})
+                    # /go: BUG, any URL at all
+                    return self._send(302, "", "text/html", [("Location", nxt)])
+                if path == "/preview":  # BUG: SSTI, simulated: {{a*b}} is evaluated (regex, no eval)
+                    out = re.sub(r"\{\{\s*(\d{1,9})\s*\*\s*(\d{1,9})\s*\}\}",
+                                 lambda m: str(int(m.group(1)) * int(m.group(2))), query.get("tpl", ""))
+                    return self._send(200, f"<html><body>Preview: {html.escape(out)}</body></html>", "text/html")
+                if path == "/render":  # trap: template syntax shown literally
+                    return self._send(200, f"<html><body>{html.escape(query.get('text', ''))}</body></html>",
+                                      "text/html")
+                if path == "/basket":  # trap: braces stripped, but the page's own total is elsewhere
+                    note = re.sub(r"[{}$#<%=*]", "", query.get("note", ""))
+                    nums = [int(n) for n in re.findall(r"\d{1,9}", query.get("note", ""))][:2]
+                    total = nums[0] * nums[1] if len(nums) == 2 else 0
+                    return self._send(200, f"<html><body><p>Note: {html.escape(note)}</p><div>items</div>"
+                                      f"<footer>Basket total: {total}</footer></body></html>", "text/html")
+                if path == "/calc":  # trap: a calculator multiplies whatever it is given
+                    prods = [str(int(a) * int(b)) for a, b in
+                             re.findall(r"(\d{1,9})\s*\*\s*(\d{1,9})", query.get("expr", ""))]
+                    return self._send(200, f"<html><body>Result: {' '.join(prods) or 'none'}</body></html>",
+                                      "text/html")
+                if path in ("/api/products", "/api/items", "/api/stock"):
+                    cat = query.get("category", "")
+                    if path == "/api/products":  # BUG: simulated string concatenation into SQL
+                        m = re.fullmatch(r"(\w*)' AND '(\w+)'='(\w+)", cat)
+                        if m:
+                            rows = [p for p in PRODUCTS if p["category"] == m.group(1)] if m.group(2) == m.group(3) \
+                                else []
+                        elif "'" in cat:
+                            return self._send(500, {"error": "SQL syntax error near '" + cat[:40] + "'"})
+                        else:
+                            rows = [p for p in PRODUCTS if p["category"] == cat]
+                    elif path == "/api/items":  # trap: cut at the first quote
+                        rows = [p for p in PRODUCTS if p["category"] == cat.split("'", 1)[0]]
+                    else:  # trap: parameterised, the value is used literally
+                        rows = [p for p in PRODUCTS if p["category"] == cat]
+                    return self._send(200, {"products": rows})
+                origin = self.headers.get("Origin", "")
+                if path == "/api/catalog":  # trap: wildcard, public data, no credentials
+                    return self._send(200, {"items": [p["name"] for p in PRODUCTS]},
+                                      extra=[("Access-Control-Allow-Origin", "*")])
+                if path in ("/api/account", "/api/settings"):
+                    if u is None:
+                        return self._send(401, {"error": "login required"})
+                    if path == "/api/account":  # BUG: reflects any Origin, with credentials
+                        cors = [("Access-Control-Allow-Origin", origin), ("Access-Control-Allow-Credentials", "true"),
+                                ("Vary", "Origin")] if origin else []
+                        return self._send(200, {"id": u["id"], "email": u["email"],
+                                                "api_token": "lab-fake-account-token-" + u["name"]}, extra=cors)
+                    # trap: one fixed, trusted origin; a made-up origin is not trusted
+                    return self._send(200, {"id": u["id"], "theme": "dark", "email": u["email"]},
+                                      extra=[("Access-Control-Allow-Origin", "https://shop.lab.local"),
+                                             ("Access-Control-Allow-Credentials", "true"), ("Vary", "Origin")])
                 if not path.startswith("/api/"):
                     return self._send(404, {"error": "not found"})
                 if path == "/api/docs" or re.fullmatch(r"/api/docs/\d+", path):
@@ -232,9 +321,15 @@ EXTRA_TRUTH = [
     {"endpoint": "/api/users/export", "bug_class": "info_disclosure"},
     {"endpoint": "/api/debug/config", "bug_class": "info_disclosure"},
     {"endpoint": "/search", "bug_class": "reflected_xss"},
+    {"endpoint": "/go", "bug_class": "open_redirect"},
+    {"endpoint": "/api/account", "bug_class": "cors"},
+    {"endpoint": "/preview", "bug_class": "ssti"},
+    {"endpoint": "/api/products", "bug_class": "sqli"},
 ]
-TRAPS = ["/api/docs/{id}", "/api/profile/{id}", "/api/invoices/{id}", "/api/messages/{id}", "/api/admin/stats",
-         "/api/status", "/api/support/contact", "/greet", "/api/echo", "/api/docs"]
+TRAPS = ["/basket", "/api/docs/{id}", "/api/profile/{id}", "/api/invoices/{id}", "/api/messages/{id}", "/api/admin/stats",
+         "/api/status", "/api/support/contact", "/greet", "/api/echo", "/api/docs",
+         "/login/continue", "/signin", "/api/catalog", "/api/settings", "/render", "/calc", "/api/items",
+         "/api/stock"]
 ATTACKER_TOKEN = "alice-lab-token-7f3a9c2e5b1d"
 VICTIM_TOKEN = "bob-lab-token-4e8d2a6c0f9b"
 

@@ -7,6 +7,7 @@ say automation and AI testing are allowed refuses to load.
 from __future__ import annotations
 
 import fnmatch
+import re
 from urllib.parse import unquote
 from dataclasses import dataclass, field
 
@@ -43,6 +44,7 @@ _TOP_KEYS = {
     "rules",
     "test_accounts",
     "approval",
+    "excluded_bug_classes",
 }
 
 MAIL_MODES = ("none", "platform_alias", "temp_mail", "lab")
@@ -214,6 +216,7 @@ class Scope:
     rules: list[str] = field(default_factory=list)
     test_accounts: TestAccounts = field(default_factory=TestAccounts)
     approval: ApprovalPolicy = field(default_factory=ApprovalPolicy)
+    excluded_bug_classes: tuple[str, ...] = ()
 
     def excluded(self, host: str, port: int, path: str) -> "OutOfScope | None":
         return next((o for o in self.out_of_scope if o.matches(host, port, path)), None)
@@ -374,6 +377,10 @@ def parse_scope(data: dict) -> Scope:
     if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
         raise ScopeError("rules must be a list of strings (the program's rules, in your words)")
 
+    xb = data.get("excluded_bug_classes") or []
+    if not isinstance(xb, list) or not all(isinstance(x, str) and re.fullmatch(r"[a-z_]{2,40}", x) for x in xb):
+        raise ScopeError("excluded_bug_classes must be a list of bug class names such as open_redirect, cors")
+
     accounts = _test_accounts(data.get("test_accounts"))
     approval = _approval(data.get("approval"))
 
@@ -398,6 +405,7 @@ def parse_scope(data: dict) -> Scope:
         out_of_scope=oos,
         rules=[r.strip()[:500] for r in rules if r.strip()][:50],
         test_accounts=accounts,
+        excluded_bug_classes=tuple(sorted(set(xb))),
         approval=approval,
     )
 

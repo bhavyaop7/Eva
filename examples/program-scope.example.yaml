@@ -6,6 +6,9 @@
 
 program: example-corp
 automation_allowed: true        # the policy allows automated testing
+# Bug classes the program says it does not accept (Eva skips them). Names: open_redirect, cors,
+# ssti, sqli, reflected_xss, idor, bola, bfla, info_disclosure.
+excluded_bug_classes: [open_redirect]
 ai_testing_allowed: true        # the policy allows AI-assisted testing
 report_channel: "HackerOne: hackerone.com/example-corp"
 rewards: {critical: 5000, high: 2000, medium: 500, low: 100}

@@ -16,6 +16,26 @@ Reflected input: send a fresh marker with a harmless <b> tag in the named
 parameter; confirmed only if it comes back raw in an HTML response; control:
 the same request without the parameter must not contain the marker.
 
+Open redirect: put a made-up foreign URL (a fresh random host under
+example.com) in the named parameter; confirmed only if the response sends the
+browser to that host (a 3xx Location, a Refresh header or a meta refresh).
+The gateway never follows redirects, so nothing reaches that host. Control:
+the same request without the parameter must not go there. A URL that only
+rides along inside a same-site address is not an open redirect.
+CORS: send the request as the attacker with a made-up Origin; confirmed only
+if the response trusts that exact origin, allows credentials, holds private
+data, and the same request without a login does not get that data. A
+wildcard (*) or a fixed trusted origin is not a finding.
+SSTI: send arithmetic in template syntax with fresh random numbers;
+confirmed only if the product comes back and the literal is gone, twice with
+fresh numbers. Control: the same arithmetic without template syntax must not
+be computed (a calculator is not a template engine).
+SQL injection (boolean): with the parameter's normal value as the baseline
+(asked twice; it must be stable), append a condition that is true and one
+that is false. Confirmed only if true matches the baseline and false does
+not, twice with fresh values. Control: a made-up value must not match the
+baseline. Probes are read-only: no stacked queries, no comments, no writes.
+
 Only GET, HEAD and OPTIONS are replayed. Anything else is not sent and comes
 back as needs_approval.
 """
@@ -26,7 +46,8 @@ import json
 import re
 import secrets
 import uuid
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from html import escape as html_escape
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from ..recon.pipeline import template
 
@@ -35,6 +56,9 @@ NONEXISTENT_INT = "987654321"
 MASK = "[REDACTED]"
 PRIVATE_KEYS = re.compile(r"pass(word)?(_?hash)?|hash|secret|api_?key|token|ssn|card_?number|cvv|private|"
                           r"dsn|connection_?string|db_?url|database_?url", re.I)
+META_REFRESH = re.compile(r"<meta[^>]+http-equiv\s*=\s*['\"]?refresh[^>]*url\s*=\s*['\"]?([^'\">;]+)", re.I)
+# Template syntaxes tried in order, each with arithmetic only (no functions, no objects).
+TEMPLATE_SYNTAX = (("{{", "}}"), ("${", "}"), ("<%=", "%>"), ("#{", "}"), ("*{", "}"))
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
@@ -81,6 +105,10 @@ def with_param(path: str, name: str, value: str | None) -> str:
     if value is not None:
         q.append((name, value))
     return urlunsplit(("", "", p.path, urlencode(q), ""))
+
+
+def query_names(path: str) -> list[str]:
+    return [k for k, _ in parse_qsl(urlsplit(path).query, keep_blank_values=True)]
 
 
 def _json(body):
@@ -130,17 +158,25 @@ class Validator:
         self.recon = {e["endpoint"]: e for e in (recon_endpoints or [])}
         self.events = events
 
-    def _get(self, method: str, path: str, session: str | None) -> dict:
-        r = self.egress.request({"method": method, "url": self.base + path, "session": session})
+    def _get(self, method: str, path: str, session: str | None, headers: dict | None = None) -> dict:
+        spec = {"method": method, "url": self.base + path, "session": session}
+        if headers:
+            spec["headers"] = dict(headers)
+        r = self.egress.request(spec)
         out = {"path": path, "session": session or "none", "status": r.get("status"),
-               "evidence_id": r.get("evidence_id"), "ok": bool(r.get("ok"))}
+               "evidence_id": r.get("evidence_id"), "ok": bool(r.get("ok")), "headers": []}
         if not r.get("ok"):
             out["refused"] = r.get("reason") or r.get("error")
             out["body"] = None
         else:
             ev = self.egress.evidence(r["evidence_id"]) or {}
             out["body"] = ev.get("resp_body")
+            out["headers"] = list(ev.get("resp_headers") or [])
         return out
+
+    @staticmethod
+    def _header(r: dict, name: str) -> str:
+        return next((str(v) for k, v in r.get("headers") or [] if str(k).lower() == name), "")
 
     @staticmethod
     def _2xx(r: dict) -> bool:
@@ -162,6 +198,16 @@ class Validator:
             return self._reflection(cand, method, path, str(poc.get("parameter") or ""))
         if cand["bug_class"] == "bfla":
             return self._bfla(cand, method, path)
+        param = str(poc.get("parameter") or "")
+        session = "attacker" if poc.get("session") == "attacker" else None
+        if cand["bug_class"] == "open_redirect":
+            return self._redirect(cand, method, path, param, session)
+        if cand["bug_class"] == "cors":
+            return self._cors(cand, method, path)
+        if cand["bug_class"] == "ssti":
+            return self._ssti(cand, method, path, param, session)
+        if cand["bug_class"] == "sqli":
+            return self._sqli(cand, method, path, param, session)
         return self._done(cand, "not_reproduced", False, [], f"no validator for {cand['bug_class']}")
 
     def _idor(self, cand, method, path):
@@ -255,6 +301,194 @@ class Validator:
             return self._done(cand, "inconclusive", False, checks, "the marker shows up without the parameter too")
         return self._done(cand, "confirmed", True, checks,
                           f"a fresh marker with a raw <b> tag in {param} comes back unescaped in an HTML page")
+
+    # ---- open redirect -------------------------------------------------
+    def _redirect_target(self, r: dict) -> str:
+        """Where a response sends the browser: Location on a 3xx, a Refresh
+        header, or a meta refresh in an HTML body. Empty: nowhere."""
+        st = r.get("status") or 0
+        if 300 <= st < 400 and self._header(r, "location"):
+            return self._header(r, "location")
+        refresh = self._header(r, "refresh")
+        m = re.search(r"url\s*=\s*['\"]?([^'\";]+)", refresh, re.I)
+        if m:
+            return m.group(1).strip()
+        m = META_REFRESH.search(r.get("body") or "")
+        if m:
+            return m.group(1).strip()
+        return ""
+
+    def _lands_on(self, path: str, target: str) -> str:
+        if not target:
+            return ""
+        t = target.strip().replace("\\", "/")
+        return (urlsplit(urljoin(self.base + path, t)).hostname or "").lower()
+
+    def _redirect(self, cand, method, path, param, session):
+        if not param or param not in query_names(path):
+            return self._done(cand, "not_reproduced", False, [], "PoC names no query parameter to test")
+        host = f"eva{secrets.token_hex(4)}.example.com"
+        probe = self._get(method, with_param(path, param, f"https://{host}/eva"), session)
+        bare = self._get(method, with_param(path, param, None), session)
+        checks = [("made_up_site", probe), ("without_parameter", bare)]
+        target = self._redirect_target(probe)
+        lands = self._lands_on(path, target)
+        control_ok = self._lands_on(path, self._redirect_target(bare)) != host
+        if not probe.get("ok"):
+            return self._done(cand, "not_reproduced", control_ok, checks, f"the probe was not sent: {probe.get('refused')}")
+        if not target:
+            return self._done(cand, "not_reproduced", control_ok, checks,
+                              f"no redirect (status {probe.get('status')})")
+        if lands != host:
+            own = (urlsplit(self.base).hostname or "").lower()
+            if host in target:
+                why = "redirects, but stays on the same site; the made-up URL is only part of the address"
+            elif lands in ("", own):
+                why = "redirects only within the site, not to the made-up site"
+            else:
+                why = f"redirects to {lands}, not to the made-up site"
+            return self._done(cand, "same_site_only", control_ok, checks, why)
+        if not control_ok:
+            return self._done(cand, "inconclusive", False, checks, "goes to the made-up site without the parameter too")
+        return self._done(cand, "confirmed", True, checks,
+                          f"a made-up site in {param} becomes the redirect target ({probe.get('status')}); "
+                          "without the parameter it does not go there")
+
+    # ---- CORS ----------------------------------------------------------
+    def _cors(self, cand, method, path):
+        origin = f"https://eva{secrets.token_hex(4)}.example.com"
+        a = self._get(method, path, "attacker", {"Origin": origin})
+        p = self._get(method, path, None, {"Origin": origin})
+        checks = [("attacker_made_up_origin", a), ("no_login_made_up_origin", p)]
+        acao = self._header(a, "access-control-allow-origin").strip()
+        acac = self._header(a, "access-control-allow-credentials").strip().lower()
+        control_ok = not (self._2xx(p) and same_body(p.get("body"), a.get("body")))
+        if not self._2xx(a) or payload_empty(a.get("body")):
+            return self._done(cand, "not_reproduced", control_ok, checks, f"the attacker got {a.get('status')}")
+        if acao == "*":
+            return self._done(cand, "wildcard_only", control_ok, checks,
+                              "Access-Control-Allow-Origin is *; browsers send no login with *, so only public "
+                              "data can be read")
+        if acao != origin:
+            return self._done(cand, "not_reproduced", control_ok, checks,
+                              f"a made-up origin is not trusted (Access-Control-Allow-Origin: {acao or 'absent'})")
+        if acac != "true":
+            return self._done(cand, "no_credentials", control_ok, checks,
+                              "the origin is reflected but credentials are not allowed; a logged-in user's data "
+                              "cannot be read cross-site")
+        signals = sensitive_signals(a.get("body"))
+        if not signals:
+            return self._done(cand, "not_sensitive", control_ok, checks,
+                              "any origin is trusted with credentials, but code found nothing private in the response")
+        if not control_ok:
+            return self._done(cand, "public_object", False, checks,
+                              "the same data is served without a login; it is public")
+        return self._done(cand, "confirmed", True, checks,
+                          "a made-up origin is trusted with credentials and the response holds private data "
+                          f"({'; '.join(signals)}) that a logged-out request does not get. Real impact needs a "
+                          "login the browser sends by itself (cookies); check that before you submit")
+
+    # ---- SSTI ----------------------------------------------------------
+    def _ssti(self, cand, method, path, param, session):
+        if not param or param not in query_names(path):
+            return self._done(cand, "not_reproduced", False, [], "PoC names no query parameter to test")
+        checks = []
+        # Reflection census: where does an inert marker land? A computed result only counts if it
+        # lands in the same place (same bytes before it), so a number that happens to be elsewhere
+        # on the page cannot pass.
+        marker = "eva" + secrets.token_hex(4)
+        census = self._get(method, with_param(path, param, marker), session)
+        checks.append(("marker_census", census))
+        cbody = census.get("body") or ""
+        at = cbody.find(marker)
+        before = cbody[max(0, at - 24):at] if at >= 0 else None
+
+        def landed(body, value):
+            if before is None or not before:
+                return value in body
+            return (before + value) in body
+
+        def probe(open_, close, name):
+            a, b = secrets.randbelow(9000) + 1000, secrets.randbelow(9000) + 1000
+            lit = f"{open_}{a}*{b}{close}"
+            r = self._get(method, with_param(path, param, lit), session)
+            checks.append((name, r))
+            body = r.get("body") or ""
+            return self._2xx(r) and landed(body, str(a * b)) and lit not in body and html_escape(lit) not in body
+
+        syntax = next((s for s in TEMPLATE_SYNTAX if probe(s[0], s[1], f"template_{s[0]}")), None)
+        e, f = secrets.randbelow(9000) + 1000, secrets.randbelow(9000) + 1000
+        plain = self._get(method, with_param(path, param, f"{e}*{f}"), session)
+        checks.append(("no_template_syntax", plain))
+        control_ok = str(e * f) not in (plain.get("body") or "")
+        if syntax is None:
+            return self._done(cand, "not_reproduced", control_ok, checks,
+                              "no template syntax was evaluated; the probes came back literally or not at all")
+        if not probe(syntax[0], syntax[1], "fresh_numbers"):
+            return self._done(cand, "inconclusive", control_ok, checks,
+                              "the first probe was computed but a second with fresh numbers was not")
+        if not control_ok:
+            return self._done(cand, "not_template", False, checks,
+                              "the page computes arithmetic without template syntax too; it is a calculator, "
+                              "not a template engine")
+        return self._done(cand, "confirmed", True, checks,
+                          f"{syntax[0]}a*b{syntax[1]} in {param} is evaluated (twice, fresh random numbers); "
+                          "the same arithmetic without template syntax is not")
+
+    # ---- SQL injection (boolean) ----------------------------------------
+    def _sqli(self, cand, method, path, param, session):
+        names = query_names(path)
+        if not param or param not in names:
+            return self._done(cand, "not_reproduced", False, [], "PoC names no query parameter to test")
+        base = next((v for k, v in parse_qsl(urlsplit(path).query, keep_blank_values=True) if k == param), "")
+        base = re.split(r"'| AND ", base, maxsplit=1, flags=re.I)[0].strip()  # a PoC may carry its own probe
+        if not base or not re.fullmatch(r"[\w.@ -]{1,80}", base):
+            return self._done(cand, "not_reproduced", False, [],
+                              f"{param} needs its normal value in the PoC (letters, digits) as the baseline")
+        checks = []
+
+        def get(value, name):
+            r = self._get(method, with_param(path, param, value), session)
+            checks.append((name, r))
+            return r
+
+        b1, b2 = get(base, "baseline"), get(base, "baseline_again")
+        junk = get(base + "zz" + secrets.token_hex(3), "made_up_value")
+        control_ok = not same_body(junk.get("body"), b1.get("body"))
+        if not self._2xx(b1) or payload_empty(b1.get("body")):
+            return self._done(cand, "not_reproduced", control_ok, checks, "the baseline returns no data")
+        if not (self._2xx(b2) and same_body(b1.get("body"), b2.get("body"))):
+            return self._done(cand, "inconclusive", control_ok, checks,
+                              "the page changes between two identical requests; a true/false test cannot be read")
+
+        def pair(kind, n):
+            if kind == "string":
+                w = secrets.token_hex(3)
+                return f"{base}' AND '{w}'='{w}", f"{base}' AND '{w}'='{w}x"
+            k = secrets.randbelow(900) + 100
+            return f"{base} AND {k}={k}", f"{base} AND {k}={k + 1}"
+
+        kinds = ["string"] + (["number"] if base.isdigit() else [])
+        for kind in kinds:
+            hits = 0
+            for n in range(2):
+                tv, fv = pair(kind, n)
+                t, fr = get(tv, f"{kind}_true_{n + 1}"), get(fv, f"{kind}_false_{n + 1}")
+                if self._2xx(t) and same_body(t.get("body"), b1.get("body")) \
+                        and not same_body(fr.get("body"), b1.get("body")):
+                    hits += 1
+                else:
+                    break
+            if hits == 2:
+                if not control_ok:
+                    return self._done(cand, "inconclusive", False, checks,
+                                      "a made-up value gets the baseline too; the parameter may be ignored")
+                return self._done(cand, "confirmed", True, checks,
+                                  f"in {param}, an appended true condition ({kind}) matches the baseline and a false "
+                                  "one does not, twice with fresh values; a made-up value does not match the baseline")
+        return self._done(cand, "not_reproduced", control_ok, checks,
+                          "true and false conditions do not split the response (the value is likely escaped, cut "
+                          "or used literally)")
 
     def _done(self, cand, verdict, control_ok, checks, reason) -> dict:
         res = {"candidate_id": cand.get("id"), "verdict": verdict, "control_ok": bool(control_ok),

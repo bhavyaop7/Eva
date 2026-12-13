@@ -108,7 +108,11 @@ def check_sessions(ctx: HuntContext, budget: RunBudget | None = None, events: Ev
 
 
 DEATH = {"bfla": "{e} refuses a normal user", "info_disclosure": "{e} needs a login or stops holding private data",
-         "reflected_xss": "{e} escapes the parameter"}
+         "reflected_xss": "{e} escapes the parameter",
+         "open_redirect": "{e} stops redirecting to other sites",
+         "cors": "{e} stops trusting made-up origins with credentials",
+         "ssti": "{e} stops evaluating template syntax in the parameter",
+         "sqli": "{e} answers a true and a false condition the same way"}
 GATE_COVERAGE = {"promoted": "reported", "rejected": "ruled_out", "needs_human": "needs_follow_up"}
 
 
@@ -126,6 +130,8 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
     unknown = [a for a in agent_names if a not in registry.HUNTERS]
     if unknown:
         raise registry.UnknownMode(f"unknown hunters {unknown}; have {sorted(registry.HUNTERS)}")
+    agent_names, excluded_agents = registry.allowed_agents(agent_names,
+                                                           getattr(ctx.scope, "excluded_bug_classes", ()))
     if control is not None:
         ctx = HuntContext(ctx.program_dir, ctx.scope, _Controlled(ctx.egress, control), ctx.router, ctx.base_url,
                           ctx.redactor)
@@ -162,6 +168,9 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
                 mode=mode or "custom", agents=list(agent_names),
                 your_notes=[n[:500] for n in (notes or [])[-10:]])
     coord = agent("coordinator", "code", None)
+    for name in excluded_agents:
+        agent_done(agent(name, "model", coord), "skipped",
+                   note="the program does not accept these bug classes (scope.yaml excluded_bug_classes)")
     status, reason = "done", ""
     browser = None
     if browser_enabled():
@@ -207,7 +216,7 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
 
         # 3. hunters, one at a time, each with a share of the model-call budget
         memory = Memory(db, ctx.program_dir, ctx.redactor)
-        share = math.ceil(limits.max_model_calls / len(agent_names))
+        share = math.ceil(limits.max_model_calls / max(1, len(agent_names)))
         out_of_budget = False
         for i, name in enumerate(agent_names):
             spec = registry.HUNTERS[name]
@@ -219,13 +228,22 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
                 continue
             tools = hunter_mod.HunterTools(egress=ctx.egress, db=db, run_id=run_id, program_dir=ctx.program_dir,
                                            base_url=ctx.base_url, budget=budget, events=events,
-                                           memory_text=memory.text(), spec=spec, agent_id=aid)
+                                           memory_text=memory.text(), spec=spec, agent_id=aid,
+                                           excluded_bug_classes=getattr(ctx.scope, "excluded_bug_classes", ()))
             hunter_tools = tools.tools() + (browser.tools() if browser is not None else [])
             loop = AgentLoop(ctx.router, "hunter", registry.page(spec), hunter_tools, steps=steps, events=events,
                              before_call=budget.before_model_call, after_call=spent, max_turns=turns)
             brief = (f"Agent: {name}\nProgram: {ctx.scope.program}. Target base: {ctx.base_url}. "
                      f"Sessions: attacker, victim, none. Your job: {spec.title}. "
                      f"Recon found {len(endpoints)} endpoints. Start with read_recon.")
+            rules = list(getattr(ctx.scope, "rules", []) or [])
+            excluded = getattr(ctx.scope, "excluded_bug_classes", ()) or ()
+            if rules or excluded:
+                brief += "\n\nProgram rules (from scope.yaml, written by the operator):\n" + "\n".join(
+                    "- " + ctx.redactor.text(r)[:500] for r in rules[:30])
+                if excluded:
+                    brief += ("\n- Bug classes the program does not accept (submit_candidate refuses them): "
+                              + ", ".join(excluded))
             if notes:
                 brief += ("\n\nNotes from the operator (the human you work for; scope and budgets still apply):\n"
                           + "\n".join("- " + ctx.redactor.text(n)[:500] for n in notes[-10:]))

@@ -24,6 +24,11 @@ COVERAGE_OUTCOMES = ["no_issue_found", "ruled_out", "not_applicable", "needs_fol
 HYP_COVERAGE = {"supported": "needs_follow_up", "disproved": "no_issue_found", "inconclusive": "needs_follow_up"}
 SAFE = {"GET", "HEAD", "OPTIONS"}
 BODY_CHARS = 3000
+# Response headers a hunter sees (besides content type): redirect and CORS
+# facts. Never cookies or anything credential-shaped.
+SHOWN_HEADERS = {"location", "vary", "refresh"}
+# Bug classes whose PoC must name the query parameter under test.
+PARAM_CLASSES = {"reflected_xss", "open_redirect", "ssti", "sqli"}
 RECON_KINDS = ["endpoints", "forms", "js_files", "out_of_scope", "summary", "accounts", "memory"]
 
 
@@ -40,7 +45,8 @@ def page() -> str:
 class HunterTools:
     def __init__(self, *, egress, db: HuntDB, run_id: str, program_dir: str, base_url: str,
                  budget: RunBudget, events: EventBus | None = None, memory_text: str = "",
-                 spec: registry.AgentSpec | None = None, agent_id: str = "hunter") -> None:
+                 spec: registry.AgentSpec | None = None, agent_id: str = "hunter",
+                 excluded_bug_classes=()) -> None:
         self.egress = egress
         self.db = db
         self.run_id = run_id
@@ -51,7 +57,8 @@ class HunterTools:
         self.memory_text = memory_text
         self.cap = budget.limits.calls_per_hypothesis
         self.spec = spec or registry.HUNTERS["access_control"]
-        self.bug_classes = list(self.spec.bug_classes)
+        self.excluded = set(excluded_bug_classes or ())
+        self.bug_classes = [c for c in self.spec.bug_classes if c not in self.excluded] or list(self.spec.bug_classes)
         self.agent_id = agent_id
         self.approval_wait = 600.0  # seconds; never longer than scope.yaml approval.timeout_seconds
         self.approval_poll = 2.0
@@ -185,6 +192,10 @@ class HunterTools:
             out["body"] = body[:BODY_CHARS]
             out["body_truncated"] = bool(r.get("body_truncated")) or len(body) > BODY_CHARS
             out["content_type"] = next((v for k, v in r.get("headers", []) if k.lower() == "content-type"), "")
+            shown = [(k, str(v)[:200]) for k, v in r.get("headers", []) if k.lower() in SHOWN_HEADERS
+                     or k.lower().startswith("access-control-")]
+            if shown:
+                out["headers"] = shown[:12]
         out["calls_used"] = f"{calls} of {self.cap}"
         if calls >= 0.8 * self.cap:
             out["warning"] = f"{hyp['id']} has used {calls} of {self.cap} calls; conclude it soon"
@@ -239,11 +250,13 @@ class HunterTools:
             problems.append("severity_reason is missing or too short")
         if inp.get("bug_class") not in self.bug_classes:
             problems.append(f"this hunter submits {self.bug_classes} only")
+        if inp.get("bug_class") in self.excluded:
+            problems.append(f"the program does not accept {inp.get('bug_class')} reports (scope.yaml)")
         param = inp.get("parameter")
-        if inp.get("bug_class") == "reflected_xss":
+        if inp.get("bug_class") in PARAM_CLASSES:
             names = [k for k, _ in parse_qsl(urlsplit(str(poc.get("path", ""))).query, keep_blank_values=True)]
             if not param or param not in names:
-                problems.append("reflected_xss needs parameter, the name of a query parameter in the PoC path")
+                problems.append(f"{inp.get('bug_class')} needs parameter, the name of a query parameter in the PoC path")
         endpoint = endpoint_of(inp["endpoint"])
         if problems:
             reason = "; ".join(problems)

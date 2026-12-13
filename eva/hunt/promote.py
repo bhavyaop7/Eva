@@ -20,6 +20,20 @@ STEPS = {
     "reflected_xss": "1. Open `{path}` in a browser (no login needed unless noted).\n"
                      "2. The value of `{param}` is written into the HTML page without escaping.\n"
                      "3. The validator proved it with a harmless <b> marker; no script was sent.",
+    "open_redirect": "1. Open `{path}` in a browser, with `{param}` set to a site you control.\n"
+                     "2. The site redirects the browser to that other site.\n"
+                     "3. The validator proved it with a made-up host it never contacted (redirects are not followed).",
+    "cors": "1. Log in as the attacker account in a browser.\n"
+            "2. From a page on another origin, fetch `{method} {path}` with credentials included.\n"
+            "3. The response trusts that origin with credentials and holds the user's private data.\n"
+            "4. Check the site logs users in with cookies; a token in a header is not sent cross-site.",
+    "ssti": "1. Send `{method} {path}` with `{param}` set to arithmetic in template syntax.\n"
+            "2. The page shows the computed result instead of the text.\n"
+            "3. The validator used random numbers only; no code beyond arithmetic was sent.",
+    "sqli": "1. Send `{method} {path}` with `{param}` at its normal value, then with a true and a false "
+            "condition appended.\n"
+            "2. The true condition gives the normal page and the false one does not.\n"
+            "3. The validator sent read-only conditions only; no data was changed or extracted.",
 }
 STEPS["bola"] = STEPS["idor"]
 

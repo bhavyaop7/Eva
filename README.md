@@ -52,16 +52,19 @@ powershell -ExecutionPolicy Bypass -File scripts\scan.ps1 -Lab -Mode quick -Head
 
 `-Lab` starts the seeded lab on this machine (no Docker) and scans it: session check, recon,
 hunters, code validator, cold triager, gates, then `report.md` and `report.html` in
-`programs\eval-idor-lab\runs\<run>\`. With the Demo provider it finds all five seeded bugs and
-rejects the five traps.
+`programs\eval-idor-lab\runs\<run>\`. With the Demo provider in `deep` mode it finds all nine seeded bugs and
+rejects every trap.
 
 | mode | hunters | share of the scope.yaml budget |
 |---|---|---|
 | `quick` | access control (IDOR, BOLA, BFLA) | about a third |
 | `standard` | access control, exposure (private data without a login), reflection (reflected XSS) | about two thirds |
-| `deep` | the same three | all of it |
+| `deep` | those three plus open redirect, CORS and injection (SSTI, boolean SQL injection) | all of it |
 
-A mode only picks hunters and a share of the budget; `scope.yaml` stays the ceiling. Hunters run
+A mode only picks hunters and a share of the budget; `scope.yaml` stays the ceiling. If the
+program does not accept some bug classes, list them under `excluded_bug_classes:` in `scope.yaml`
+(for example `[open_redirect, cors]`): hunters for only those classes are skipped and no
+candidate of an excluded class is accepted. Hunters run
 one after another and split the run's model calls. `-Headless` exit codes: 0 finished with nothing
 promoted, 1 findings waiting for your review, 2 refused before starting, 3 the run did not finish.
 `-Instruction "text"` adds a note to each hunter's brief; it cannot change scope, budgets or gates.
@@ -247,7 +250,8 @@ eva/evidence   evidence.db (SQLite), IDs ev_000001..., identity diff, HAR export
 eva/sessions   session headers by label
 eva/providers  providers.yaml, .env, Messages API client, router, spend caps, Demo provider
 eva/recon      deterministic recon through the gateway
-eva/agents     agent loop, hunters (access control, exposure, reflection) and triager, each with its
+eva/agents     agent loop, hunters (access control, exposure, reflection, redirect, cors,
+               injection) and triager, each with its
                own page; registry of hunters and scan modes; skills/ (short pages a hunter can load)
 eva/hunt       orchestrator, hypothesis registry, coverage, validator, gates, memory, budgets,
                measures, run report

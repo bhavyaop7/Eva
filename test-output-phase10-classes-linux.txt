@@ -1,0 +1,48 @@
+test_all_nine_found_no_false_positive_traps_caught (test_phase10_classes.DeepEval.test_all_nine_found_no_false_positive_traps_caught) ... 
+    status done; TP 9: [['/api/account', 'cors'], ['/api/admin/users', 'bfla'], ['/api/debug/config', 'info_disclosure'], ['/api/orders/{id}', 'idor'], ['/api/products', 'sqli'], ['/api/users/export', 'info_disclosure'], ['/go', 'open_redirect'], ['/preview', 'ssti'], ['/search', 'reflected_xss']]
+    FP []; missed []; model calls 126/240; target requests 89/400
+    traps caught: {"/api/docs/{id} idor": "public_object", "/api/profile/{id} idor": "public_object", "/api/status info_disclosure": "not_sensitive", "/api/support/contact info_disclosure": "not_sensitive", "/api/echo reflected_xss": "not_html", "/signin open_redirect": "same_site_only", "/api/catalog cors": "wildcard_only", "/api/settings cors": "not_reproduced", "/calc ssti": "not_template", "/calc sqli": "not_reproduced", "/api/items sqli": "not_reproduced"}
+ok
+test_draft_steps_for_new_classes (test_phase10_classes.DeepEval.test_draft_steps_for_new_classes) ... ok
+test_reports_and_drafts_hold_no_lab_secret (test_phase10_classes.DeepEval.test_reports_and_drafts_hold_no_lab_secret) ... ok
+test_excluded_hunters_skipped_and_nothing_reported_for_them (test_phase10_classes.ExcludedRun.test_excluded_hunters_skipped_and_nothing_reported_for_them) ... 
+    redirect: ('skipped', 'the program does not accept these bug classes (scope.yaml excluded_bug_classes)'); cors: ('skipped', 'the program does not accept these bug classes (scope.yaml excluded_bug_classes)'); candidate classes ['bfla', 'idor', 'info_disclosure', 'reflected_xss', 'sqli', 'ssti']
+ok
+test_hunter_sees_cors_and_redirect_headers_but_no_cookies (test_phase10_classes.HunterSide.test_hunter_sees_cors_and_redirect_headers_but_no_cookies) ... 
+    hunter sees headers: [('Access-Control-Allow-Origin', 'https://eva1234.example.com'), ('Access-Control-Allow-Credentials', 'true'), ('Vary', 'Origin')]
+ok
+test_param_classes_need_a_parameter_and_excluded_classes_are_refused (test_phase10_classes.HunterSide.test_param_classes_need_a_parameter_and_excluded_classes_are_refused) ... 
+    no parameter: candidate refused: ssti needs parameter, the name of a query parameter in the PoC path
+    excluded class: candidate refused: this hunter submits ['sqli'] only; the program does not accept ssti reports (scope.yaml)
+ok
+test_form_default_values_are_kept_as_data (test_phase10_classes.Recon.test_form_default_values_are_kept_as_data) ... ok
+test_excluded_bug_classes_parse_and_drop_hunters (test_phase10_classes.ScopeAndRegistry.test_excluded_bug_classes_parse_and_drop_hunters) ... 
+    deep kept ('access_control', 'exposure', 'reflection', 'injection'); skipped ['redirect', 'cors']
+ok
+test_new_hunters_registered_with_ascii_pages (test_phase10_classes.ScopeAndRegistry.test_new_hunters_registered_with_ascii_pages) ... ok
+test_bugs_confirmed_and_traps_rejected (test_phase10_classes.Validators.test_bugs_confirmed_and_traps_rejected) ... 
+    /go (bug): confirmed (control ok True): a made-up site in next becomes the redirect target (302); without the parameter it does not go there
+    /login/continue (same-site only): same_site_only (control ok True): redirects only within the site, not to the made-up site
+    /signin (URL only a parameter): same_site_only (control ok True): redirects, but stays on the same site; the made-up URL is only part of the address
+    /api/account (bug): confirmed (control ok True): a made-up origin is trusted with credentials and the response holds private data (secret-shaped value (masked as [REDACTED] in evidence); private field names: api_token) that a logged-out request does not get. Real impact needs a login the browser sends by itself (cookies); check that before you submit
+    /api/catalog (wildcard): wildcard_only (control ok False): Access-Control-Allow-Origin is *; browsers send no login with *, so only public data can be read
+    /api/settings (fixed origin): not_reproduced (control ok True): a made-up origin is not trusted (Access-Control-Allow-Origin: https://shop.lab.local)
+    /preview (bug): confirmed (control ok True): {{a*b}} in tpl is evaluated (twice, fresh random numbers); the same arithmetic without template syntax is not
+    /render (literal): not_reproduced (control ok True): no template syntax was evaluated; the probes came back literally or not at all
+    /calc (calculator): not_template (control ok False): the page computes arithmetic without template syntax too; it is a calculator, not a template engine
+    /basket (product printed elsewhere): not_reproduced (control ok False): no template syntax was evaluated; the probes came back literally or not at all
+    /api/products (bug): confirmed (control ok True): in category, an appended true condition (string) matches the baseline and a false one does not, twice with fresh values; a made-up value does not match the baseline
+    /api/items (cut at quote): not_reproduced (control ok True): true and false conditions do not split the response (the value is likely escaped, cut or used literally)
+    /api/stock (literal): not_reproduced (control ok True): true and false conditions do not split the response (the value is likely escaped, cut or used literally)
+ok
+test_cors_needs_the_logged_in_data (test_phase10_classes.Validators.test_cors_needs_the_logged_in_data) ... ok
+test_missing_parameter_is_not_reproduced (test_phase10_classes.Validators.test_missing_parameter_is_not_reproduced) ... ok
+test_poc_carrying_its_own_probe_still_uses_a_clean_baseline (test_phase10_classes.Validators.test_poc_carrying_its_own_probe_still_uses_a_clean_baseline) ... ok
+test_probes_are_get_only_never_leave_the_lab_and_sqli_is_read_only (test_phase10_classes.Validators.test_probes_are_get_only_never_leave_the_lab_and_sqli_is_read_only) ... 
+    15 requests; methods ['GET']; hosts ['127.0.0.1']; sql probes 7, with write/extract keywords 0
+ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 17.239s
+
+OK

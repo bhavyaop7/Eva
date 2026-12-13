@@ -73,7 +73,10 @@ class _Links(HTMLParser):
             self._form = {"action": a.get("action") or "", "method": (a.get("method") or "get").upper(), "inputs": []}
             self.forms.append(self._form)
         elif tag in ("input", "select", "textarea") and self._form is not None and a.get("name"):
-            self._form["inputs"].append({"name": a["name"], "type": a.get("type", tag)})
+            field_ = {"name": a["name"], "type": a.get("type", tag)}
+            if a.get("value"):
+                field_["value"] = str(a["value"])[:200]  # the form's default value (target content: data only)
+            self._form["inputs"].append(field_)
         elif tag in ("iframe", "frame") and a.get("src"):
             self.links.append(a["src"])
 

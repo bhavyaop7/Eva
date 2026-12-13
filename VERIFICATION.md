@@ -445,3 +445,54 @@ default import: {'payloadsallthethings': 5, 'owasp-cheatsheets': 1} skipped: {'h
 - `eva kb import` cloning over the network: the index above was built with `--from` on checkouts
   already made at the pinned commits; the git clone path ran only against a local test repo.
 - Real model providers: still no run with a real key.
+
+## Phase 10 part 1: four more bug classes (open redirect, CORS, SSTI, boolean SQL injection)
+
+New hunters `redirect`, `cors` and `injection` (deep mode), each with its own page and skills, and a
+code validator per class with a negative control. Every validator probe is a GET to the program's
+own host; the redirect probe uses a made-up host under example.com that is never contacted; the
+SQL probe uses only read-only true/false conditions. `scope.yaml` can list
+`excluded_bug_classes`; hunters for only those classes are skipped and candidates of those classes
+are refused. The lab gained four seeded bugs and nine traps for these classes.
+
+Run on Linux (Python 3.13, Demo provider, no network):
+
+```
+python -m unittest -v test_phase10_classes      (from tests/)
+Ran 14 tests in 17.239s
+
+OK
+```
+
+Validator verdicts from that run (raw: `test-output-phase10-classes-linux.txt`):
+
+```
+/go (bug): confirmed (control ok True)
+/login/continue (same-site only): same_site_only (control ok True)
+/signin (URL only a parameter): same_site_only (control ok True)
+/api/account (bug): confirmed (control ok True)
+/api/catalog (wildcard): wildcard_only (control ok False)
+/api/settings (fixed origin): not_reproduced (control ok True)
+/preview (bug): confirmed (control ok True)
+/render (literal): not_reproduced (control ok True)
+/calc (calculator): not_template (control ok False)
+/basket (product printed elsewhere): not_reproduced (control ok False)
+/api/products (bug): confirmed (control ok True)
+/api/items (cut at quote): not_reproduced (control ok True)
+/api/stock (literal): not_reproduced (control ok True)
+```
+
+`python -m eva eval lab` (deep, Demo provider): status done, 9 true positives (cors, bfla,
+info_disclosure x2, idor, sqli, open_redirect, ssti, reflected_xss), false positives [], missed [],
+11 candidates rejected by the validator or triager, 8.1 s.
+
+Full suite before the Docker run: `Ran 204 tests in 148.327s OK (skipped=5)` with
+`EVA_SKIP_BUILD=1 -W error::ResourceWarning` (the skips are the Docker and Chromium tests).
+
+### Not verified (part 1)
+
+- Real targets. These validators have run only against the seeded lab.
+- The SSTI check knows five template syntaxes (`{{ }}`, `${ }`, `<%= %>`, `#{ }`, `*{ }`); an
+  engine that needs another syntax is reported as not reproduced.
+- The SQL check is boolean only (no time-based, error-based or UNION checks), on query parameters
+  only. The CORS check does not test the `null` origin or preflight.

@@ -213,13 +213,13 @@ class DeepScan(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.root, ignore_errors=True)
 
-    def test_deep_scan_finds_all_five_with_no_false_positive(self):
+    def test_deep_scan_finds_every_seeded_bug_with_no_false_positive(self):
         r = self.r
         print(f"\n    status {r['status']}; agents {r['agents']}; TP {r['true_positives']}; FP "
               f"{r['false_positives']}; missed {r['missed']}; model calls "
               f"{r['budget']['model_calls']}/{r['budget']['max_model_calls']}")
         self.assertEqual(r["status"], "done")
-        self.assertEqual(len(r["true_positives"]), 5)
+        self.assertEqual(len(r["true_positives"]), len(E.truth_for("lab", registry.mode_agents("deep"))))
         self.assertEqual(r["false_positives"], [])
         self.assertEqual(r["missed"], [])
 
@@ -246,7 +246,8 @@ class DeepScan(unittest.TestCase):
         for n in ("coordinator", "recon", "access_control", "exposure", "reflection", "validator", "triager"):
             self.assertIn(n, kinds)
         self.assertTrue(all(a["status"] != "running" for a in agents))
-        self.assertEqual(sum(1 for c in cov if c["outcome"] == "reported"), 5)
+        self.assertEqual(sum(1 for c in cov if c["outcome"] == "reported"),
+                         len(E.truth_for("lab", registry.mode_agents("deep"))))
 
     def test_no_lab_secret_anywhere_outside_sessions(self):
         hits = []

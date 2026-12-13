@@ -32,13 +32,19 @@ HUNTERS: dict[str, AgentSpec] = {
                           ("info_disclosure",), ("info_disclosure", "false_positives")),
     "reflection": AgentSpec("reflection", "reflected input in HTML (XSS markers, GET only)", "hunter_reflection.md",
                             ("reflected_xss",), ("reflected_xss", "false_positives")),
+    "redirect": AgentSpec("redirect", "open redirects in redirect parameters (GET only, never followed)",
+                          "hunter_redirect.md", ("open_redirect",), ("open_redirect", "false_positives")),
+    "cors": AgentSpec("cors", "CORS that trusts any origin with credentials on private data (GET only)",
+                      "hunter_cors.md", ("cors",), ("cors", "false_positives")),
+    "injection": AgentSpec("injection", "template and SQL injection proven with read-only probes (GET only)",
+                           "hunter_injection.md", ("ssti", "sqli"), ("ssti", "sqli", "false_positives")),
 }
 
 # mode -> (hunters, share of the scope.yaml budget). scope.yaml is always the ceiling.
 MODES: dict[str, tuple[tuple[str, ...], float]] = {
     "quick": (("access_control",), 0.34),
     "standard": (("access_control", "exposure", "reflection"), 0.67),
-    "deep": (("access_control", "exposure", "reflection"), 1.0),
+    "deep": (("access_control", "exposure", "reflection", "redirect", "cors", "injection"), 1.0),
 }
 DEFAULT_AGENTS = ("access_control",)
 
@@ -66,6 +72,16 @@ def scaled_budget(budget, mode: str | None):
         budget, max_model_calls=max(1, math.floor(budget.max_model_calls * share)),
         max_target_requests=max(1, math.floor(budget.max_target_requests * share)),
         max_cost_usd=round(budget.max_cost_usd * share, 4))
+
+
+def allowed_agents(agents, excluded) -> tuple[tuple[str, ...], list[str]]:
+    """Drop hunters whose every bug class the program excludes (scope.yaml
+    excluded_bug_classes). Returns (kept, skipped)."""
+    excluded = set(excluded or ())
+    kept, skipped = [], []
+    for a in agents:
+        (skipped if excluded and set(HUNTERS[a].bug_classes) <= excluded else kept).append(a)
+    return tuple(kept), skipped
 
 
 def page(spec: AgentSpec) -> str:
