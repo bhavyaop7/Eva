@@ -15,11 +15,11 @@ Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=/opt/eva
 Environment=EVA_PROGRAM=%i
-EnvironmentFile=-/opt/eva/deploy/vps.env
-EnvironmentFile=-/opt/eva/deploy/%i.env
-ExecStart=/usr/bin/docker compose -p eva-%i -f deploy/docker-compose.vps.yml up -d --wait
-ExecStop=/usr/bin/docker compose -p eva-%i -f deploy/docker-compose.vps.yml stop -t 60
-ExecReload=/usr/bin/docker compose -p eva-%i -f deploy/docker-compose.vps.yml up -d --wait
+# eva-vps.sh picks the compose file from EVA_ENGINE (strix or eva) and removes any Strix
+# sandbox container a crash left behind.
+ExecStart=/opt/eva/deploy/eva-vps.sh up %i
+ExecStop=/opt/eva/deploy/eva-vps.sh down %i
+ExecReload=/opt/eva/deploy/eva-vps.sh up %i
 TimeoutStartSec=900
 TimeoutStopSec=120
 

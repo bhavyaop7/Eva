@@ -25,6 +25,7 @@
 # Settings (environment or deploy/vps.env): EVA_PROGRAM (required), EVA_EVERY (24h),
 # EVA_MAX_RUNS_PER_DAY (2), EVA_RECHECK (30m), EVA_STRIX_ARGS ("" e.g. "--scan-mode deep"),
 # EVA_TOOLS_SUBNET (172.31.250.0/24), EVA_STRIX_MEM (2g), EVA_GATEWAY_MEM (512m),
+# EVA_SANDBOX_MEM (4g), EVA_SANDBOX_CPUS (2), EVA_SANDBOX_PIDS (2048) for Strix's sandbox,
 # EVA_DOCKER_GID (group id of /var/run/docker.sock on the host), STRIX_IMAGE.
 
 name: eva-strix
@@ -92,6 +93,10 @@ services:
       EVA_STRIX_ARGS: "${EVA_STRIX_ARGS:-}"
       STRIX_IMAGE: "${STRIX_IMAGE:-ghcr.io/usestrix/strix-sandbox:1.4.2}"
       STRIX_TELEMETRY: "0"
+      # Limits for the sandbox container Strix starts (read by strix/runtime/docker_client.py)
+      STRIX_SANDBOX_MEM_LIMIT: "${EVA_SANDBOX_MEM:-4g}"
+      STRIX_SANDBOX_CPUS: "${EVA_SANDBOX_CPUS:-2}"
+      STRIX_SANDBOX_PIDS_LIMIT: "${EVA_SANDBOX_PIDS:-2048}"
     volumes:
       - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
       - "/var/run/docker.sock:/var/run/docker.sock"

@@ -7,6 +7,7 @@
   the tools network and refuses Docker's default bridge, against the real Docker.
 - The runner service turns healthy, survives SIGKILL (restart policy) and keeps its
   schedule state.
+- deploy/eva-vps.sh down stops the services and removes a sandbox container left behind.
 Strix's real sandbox image cannot be pulled in the workspace this was written in, so a
 full Strix scan is NOT part of this test.
 """
@@ -66,7 +67,7 @@ class StrixDeployment(unittest.TestCase):
                         STRIX_IMAGE="eva-strix-test/not-pulled:none")
 
     def tearDown(self):
-        subprocess.run(["docker", "rm", "-f", "eva-toolbox-probe"], capture_output=True)
+        subprocess.run(["docker", "rm", "-f", "eva-toolbox-probe", "eva-leftover-sandbox"], capture_output=True)
         subprocess.run(self.compose(["down", "-v", "--remove-orphans", "-t", "5"]), env=self.env,
                        capture_output=True, cwd=tempfile.gettempdir())
         subprocess.run(["sudo", "-n", "chown", "-R", f"{os.getuid()}:{os.getgid()}", self.root], capture_output=True)
@@ -171,6 +172,24 @@ class StrixDeployment(unittest.TestCase):
         self.assertGreater(after, before)
         log = self.sh(["logs", "--no-color", "strix"]).stdout
         self.assertNotIn("sk-ant-test", log)
+
+        # 4. deploy/eva-vps.sh down (what eva@.service runs on stop): the services stop and a
+        #    sandbox container that a scan left on the tools network is removed
+        subprocess.run(["docker", "run", "-d", "--name", "eva-leftover-sandbox", "--network", NET,
+                        "--entrypoint", "python", "eva:dev", "-c", "import time; time.sleep(600)"],
+                       capture_output=True, check=True, env=self.env)
+        down = subprocess.run(["bash", os.path.join(ROOT, "deploy", "eva-vps.sh"), "down", PROGRAM],
+                              env=dict(self.env, EVA_COMPOSE_PROJECT=PROJECT, EVA_ENGINE="strix"),
+                              capture_output=True, text=True, timeout=300)
+        print("    eva-vps.sh down:", down.returncode, down.stderr.strip()[-300:])
+        self.assertEqual(down.returncode, 0, down.stdout + down.stderr)
+        left = subprocess.run(["docker", "ps", "-a", "-q", "--filter", "name=eva-leftover-sandbox"],
+                              capture_output=True, text=True).stdout.strip()
+        running = self.sh(["ps", "-q", "--status", "running", "strix", "gateway"]).stdout.strip()
+        print(f"    after down: leftover sandbox {'still there' if left else 'removed'}; "
+              f"strix/gateway running: {'yes' if running else 'no'}")
+        self.assertEqual(left, "")
+        self.assertEqual(running, "")
 
 
 if __name__ == "__main__":

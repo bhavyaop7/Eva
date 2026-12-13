@@ -17,9 +17,14 @@ test_sandbox_cannot_bypass_gateway_and_runner_service (test_phase11_strix_docker
     inside the runner: {"api": true, "internet": "blocked", "tools_net": {"network": "eva-strix-eval-idor-lab-tools"}, "bridge": "refused: Eva refuses network 'bridge': it is not an internal network, so the sandbox could reach the internet without the gateway"} 
     runner health healthy; service backing_off: Strix exited with code 1: Strix finished with code 1; bringing its findings into Eva
     after SIGKILL: restart count 0 -> 1
+    eva-vps.sh down: 0 Container evastrixtest-strix-1 Stopping 
+ Container evastrixtest-strix-1 Stopped 
+ Container evastrixtest-gateway-1 Stopping 
+ Container evastrixtest-gateway-1 Stopped
+    after down: leftover sandbox removed; strix/gateway running: no
 ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 32.190s
+Ran 1 test in 202.303s
 
 OK

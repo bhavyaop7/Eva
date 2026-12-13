@@ -107,6 +107,8 @@ def run(rt: StrixRuntime, control, log, extra_args: list[str] | None = None, pyt
                 _signal(proc, signal.SIGKILL)
         time.sleep(0.5)
     reader.join(timeout=5)
+    if proc.stdout is not None:
+        proc.stdout.close()
     code = proc.returncode
     text = "\n".join(tail)
     m = re.search(r"(\d+) Strix report\(s\); (\d+) validated", text)

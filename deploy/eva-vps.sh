@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # eva-vps.sh - run Eva as a service on a Linux VPS (Ubuntu 22.04/24.04 or Debian 12).
 #
-#   sudo deploy/eva-vps.sh install          check Docker, build the image, install eva@.service
+#   sudo deploy/eva-vps.sh install          check Docker, build the images, pull Strix's sandbox,
+#                                           install eva@.service
 #   deploy/eva-vps.sh start  <program>      start (and enable at boot) the service for a program
-#   deploy/eva-vps.sh stop   <program>      stop it (the current scan stops at its next checkpoint)
+#   deploy/eva-vps.sh stop   <program>      stop it (the current scan gets 60 s to stop and save)
 #   deploy/eva-vps.sh status <program>      containers, health and the service state
-#   deploy/eva-vps.sh logs   <program>      follow the engine log
+#   deploy/eva-vps.sh logs   <program>      follow the scan log
+#   deploy/eva-vps.sh up|down <program>     what eva@.service runs; you normally use start/stop
+#
+# Engine: EVA_ENGINE=strix (default: Strix scans, deploy/docker-compose.strix.yml) or
+# EVA_ENGINE=eva (Eva's own hunters, deploy/docker-compose.vps.yml), set in deploy/vps.env
+# or deploy/<program>.env.
 #
 # Before start: the program folder exists (eva init), you saved both logins
 # (eva session <program> attacker / victim), reviewed `eva prepare <program>` and gave
@@ -14,12 +20,41 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(dirname "$here")"
 cd "$repo"
-compose() { docker compose -p "eva-$1" -f deploy/docker-compose.vps.yml "${@:2}"; }
+
+load_env() {
+  set -a
+  if [ -f deploy/vps.env ]; then . deploy/vps.env; fi
+  if [ -n "${1:-}" ] && [ -f "deploy/$1.env" ]; then . "deploy/$1.env"; fi
+  set +a
+  EVA_ENGINE="${EVA_ENGINE:-strix}"
+  case "$EVA_ENGINE" in
+    strix) file=deploy/docker-compose.strix.yml; svc=strix ;;
+    eva) file=deploy/docker-compose.vps.yml; svc=engine ;;
+    *) echo "EVA_ENGINE must be strix or eva, not $EVA_ENGINE"; exit 2 ;;
+  esac
+  if [ "$EVA_ENGINE" = strix ] && [ -z "${EVA_DOCKER_GID:-}" ] && [ -S /var/run/docker.sock ]; then
+    EVA_DOCKER_GID="$(stat -c %g /var/run/docker.sock)"
+    export EVA_DOCKER_GID
+  fi
+}
+# EVA_PROGRAMS_DIR / EVA_COMPOSE_PROJECT: other locations, used by the tests
+compose() { EVA_PROGRAM="$1" docker compose -p "${EVA_COMPOSE_PROJECT:-eva-$1}" -f "$file" "${@:2}"; }
 need_program() {
   if [ -z "${1:-}" ]; then echo "usage: $0 $cmd <program>"; exit 2; fi
   if ! [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]]; then echo "program names are lower-case letters, digits and -"; exit 2; fi
-  if [ ! -f "programs/$1/scope.yaml" ]; then echo "programs/$1/scope.yaml not found (python3 -m eva init $1)"; exit 1; fi
+  load_env "$1"
+  pdir="${EVA_PROGRAMS_DIR:-$repo/programs}/$1"
+  if [ ! -f "$pdir/scope.yaml" ]; then echo "$pdir/scope.yaml not found (python3 -m eva init $1)"; exit 1; fi
 }
+# Strix's sandbox containers are started by the strix service, not by compose, so compose
+# does not remove them. Remove any left on this program's tools network.
+remove_sandboxes() {
+  local net="eva-strix-$1-tools"
+  docker network inspect "$net" >/dev/null 2>&1 || return 0
+  docker ps -a --filter "network=$net" --format '{{.ID}} {{.Label "com.docker.compose.project"}}' \
+    | awk '$2 == "" {print $1}' | xargs -r docker rm -f >/dev/null
+}
+
 cmd="${1:-}"
 case "$cmd" in
   install)
@@ -39,16 +74,32 @@ case "$cmd" in
     mkdir -p programs kb
     chown "$owner": programs kb .env 2>/dev/null || true
     grep -q '^EVA_UID=' deploy/vps.env || printf 'EVA_UID=%s\nEVA_GID=%s\n' "$(id -u "$owner")" "$(id -g "$owner")" >> deploy/vps.env
-    set -a; . deploy/vps.env; set +a
+    load_env
     EVA_PROGRAM=build docker compose -f deploy/docker-compose.vps.yml build gateway
+    if [ "$EVA_ENGINE" = strix ]; then
+      EVA_PROGRAM=build docker compose -f deploy/docker-compose.strix.yml build strix
+      echo "pulling Strix's sandbox image (Kali tools, Caido, Chromium; several GB)"
+      docker pull "${STRIX_IMAGE:-ghcr.io/usestrix/strix-sandbox:1.4.2}"
+    fi
+    chmod +x deploy/eva-vps.sh
     sed "s#/opt/eva#$repo#g" deploy/eva@.service > /etc/systemd/system/eva@.service
     systemctl daemon-reload
-    echo "installed. Next: deploy/eva-vps.sh start <program>"
+    echo "installed (engine: $EVA_ENGINE). Next: deploy/eva-vps.sh start <program>"
+    ;;
+  up)
+    need_program "${2:-}"
+    remove_sandboxes "$2"
+    compose "$2" up -d --wait
+    ;;
+  down)
+    need_program "${2:-}"
+    compose "$2" stop -t 90
+    remove_sandboxes "$2"
     ;;
   start)
     need_program "${2:-}"
     for label in attacker victim; do
-      [ -f "programs/$2/sessions/$label.json" ] || echo "note: no $label login saved yet (python3 -m eva session $2 $label)"
+      [ -f "$pdir/sessions/$label.json" ] || echo "note: no $label login saved yet (python3 -m eva session $2 $label)"
     done
     sudo systemctl enable --now "eva@$2"
     compose "$2" ps
@@ -59,14 +110,15 @@ case "$cmd" in
     ;;
   status)
     need_program "${2:-}"
+    echo "engine: $EVA_ENGINE"
     compose "$2" ps
-    compose "$2" exec -T engine python -m eva --root /data health "$2" || true
-    if [ -f "programs/$2/service/state.json" ]; then cat "programs/$2/service/state.json"; echo; fi
+    compose "$2" exec -T "$svc" python -m eva --root /data health "$2" || true
+    if [ -f "$pdir/service/state.json" ]; then cat "$pdir/service/state.json"; echo; fi
     ;;
   logs)
     need_program "${2:-}"
-    compose "$2" logs -f --tail 100 engine
+    compose "$2" logs -f --tail 100 "$svc"
     ;;
   *)
-    sed -n '2,15p' "$0"; exit 2 ;;
+    sed -n '2,19p' "$0"; exit 2 ;;
 esac

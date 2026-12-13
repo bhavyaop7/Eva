@@ -1,0 +1,19 @@
+test_build_needs_gateway (test_phase11_strixserve.StrixServeRun.test_build_needs_gateway) ... ok
+test_classify_maps_statuses (test_phase11_strixserve.StrixServeRun.test_classify_maps_statuses) ...     classify done -> ('ok', 'x')
+    classify refused -> ('wait_you', 'x')
+    classify stopped -> ('retry', 'x')
+    classify error -> ('retry', 'x')
+ok
+test_done_counts_and_args (test_phase11_strixserve.StrixServeRun.test_done_counts_and_args) ...     {"run_id": "strix-1797148733", "measures": {"promoted": 1, "strix_reports": 3}, "report": "/tmp/tmp1nw3w7h_/programs/demo/review", "status": "done", "reason": "Strix scan finished: 3 report(s), 1 validated by Eva"}
+ok
+test_refused_cap_crash (test_phase11_strixserve.StrixServeRun.test_refused_cap_crash) ...     refused {"status": "refused", "reason": "refused: the gateway has no go for this program"}
+    cap {"status": "error", "reason": "provider spend cap reached (daily cap in providers.yaml)"}
+    crash {"status": "error", "reason": "Strix exited with code 3: Traceback: boom"}
+ok
+test_stop_reaches_the_scan (test_phase11_strixserve.StrixServeRun.test_stop_reaches_the_scan) ...     stop: {"status": "stopped", "reason": "stopped by you"} after 1.5s
+ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.911s
+
+OK
