@@ -91,6 +91,8 @@ services:
       HOME: /tmp
       EVA_GATEWAY: "http://eva-api:8080"
       EVA_GATEWAY_PROXY: "eva-proxy:8081"
+      EVA_KEEP_STRIX_RUNS: "${EVA_KEEP_STRIX_RUNS:-10}"
+      EVA_MIN_FREE_GB: "${EVA_MIN_FREE_GB:-5}"
       EVA_TOOLS_NETWORK: "eva-strix-${EVA_PROGRAM}-tools"
       EVA_STRIX_ARGS: "${EVA_STRIX_ARGS:-}"
       STRIX_IMAGE: "${STRIX_IMAGE:-ghcr.io/usestrix/strix-sandbox:1.4.2}"

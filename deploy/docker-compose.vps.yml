@@ -69,6 +69,7 @@ services:
     environment:
       EVA_GATEWAY: "http://gateway:8080"
       HOME: /tmp
+      EVA_MIN_FREE_GB: "${EVA_MIN_FREE_GB:-5}"
     volumes:
       - "${EVA_PROGRAMS_DIR:-../programs}/${EVA_PROGRAM}:/data/programs/${EVA_PROGRAM}"
       - "${EVA_KB_DIR:-../kb}:/data/kb:ro"

@@ -11,7 +11,9 @@ budgets and spend caps. What the service adds is staying up:
   and carries on once you have fixed it;
 - a clean stop on SIGTERM/SIGINT (the current scan stops at its next checkpoint);
 - recovery after a crash or restart: a run that was cut off is recorded, then the schedule goes on;
-- a size-capped log (service/serve.log, 5 x 5 MB) through the redacting logger.
+- a size-capped log (service/serve.log, 5 x 5 MB) through the redacting logger;
+- housekeeping before each scan: old raw Strix runs are removed (EVA_KEEP_STRIX_RUNS) and
+  a scan waits while the data disk has less than EVA_MIN_FREE_GB free.
 """
 
 from __future__ import annotations
@@ -84,13 +86,14 @@ class Service:
     def __init__(self, root: str, program: str, *, every_s: int, mode: str | None = None,
                  max_runs_per_day: int = 4, recheck_s: int = 1800, gateway_url: str | None = None,
                  local_lab: bool = False, target: str | None = None, build=None, run=None,
-                 clock=time.time, sleep=time.sleep, stream=None) -> None:
+                 clock=time.time, sleep=time.sleep, stream=None, disk_usage=None) -> None:
         self.root, self.program = root, program
         self.program_dir = os.path.join(root, "programs", program)
         self.every_s, self.mode, self.recheck_s = max(60, int(every_s)), mode, max(30, int(recheck_s))
         self.max_runs_per_day = max(1, int(max_runs_per_day))
         self.gateway_url, self.local_lab, self.target = gateway_url, local_lab, target
         self._build, self._run = build, run
+        self._disk_usage = disk_usage
         self.clock, self._sleep = clock, sleep
         self.stop_event = threading.Event()
         self.control = None
@@ -242,6 +245,19 @@ class Service:
             if self._runs_today() >= self.max_runs_per_day:
                 self._save(status="waiting", reason=f"{self.max_runs_per_day} runs today already (cap)")
                 self._wait(_seconds_to_next_day(self.clock()) + 5, "daily run cap reached")
+                continue
+            from . import housekeeping
+            try:
+                removed, low = housekeeping.check(self.program_dir, usage=self._disk_usage)
+            except OSError as exc:
+                removed, low = [], None
+                self.log.warning("housekeeping failed: %s", exc)
+            if removed:
+                self.log.info("removed %d old Strix run folder(s): %s", len(removed), ", ".join(removed))
+            if low:
+                self._save(status="waiting_for_you", reason=low[:300])
+                self.log.warning("waiting for you: %s", low)
+                self._wait(self.recheck_s, "re-checking free disk space")
                 continue
             self._save(status="running", reason="", current_run_started=_iso(self.clock()))
             self.log.info("scan starting")

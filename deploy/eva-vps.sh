@@ -7,6 +7,7 @@
 #   deploy/eva-vps.sh stop   <program>      stop it (the current scan gets 60 s to stop and save)
 #   deploy/eva-vps.sh status <program>      containers, health and the service state
 #   deploy/eva-vps.sh logs   <program>      follow the scan log
+#   deploy/eva-vps.sh prune                 free disk: unused image layers and old build cache
 #   deploy/eva-vps.sh up|down <program>     what eva@.service runs; you normally use start/stop
 #
 # Engine: EVA_ENGINE=strix (default: Strix scans, deploy/docker-compose.strix.yml) or
@@ -114,11 +115,19 @@ case "$cmd" in
     compose "$2" ps
     compose "$2" exec -T "$svc" python -m eva --root /data health "$2" || true
     if [ -f "$pdir/service/state.json" ]; then cat "$pdir/service/state.json"; echo; fi
+    df -h "$pdir" | tail -1 | awk '{print "disk: " $4 " free of " $2 " (" $5 " used)"}'
+    ;;
+  prune)
+    # Only untagged image layers and build cache older than a week; images in use, volumes
+    # and your programs/ folder are never touched.
+    docker image prune -f
+    docker builder prune -f --filter until=168h
+    df -h "$repo" | tail -1 | awk '{print "disk: " $4 " free of " $2}'
     ;;
   logs)
     need_program "${2:-}"
     compose "$2" logs -f --tail 100 "$svc"
     ;;
   *)
-    sed -n '2,19p' "$0"; exit 2 ;;
+    sed -n '2,20p' "$0"; exit 2 ;;
 esac

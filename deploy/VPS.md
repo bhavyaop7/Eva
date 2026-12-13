@@ -62,6 +62,9 @@ deploy/eva-vps.sh start acme
 - `EVA_ENGINE` strix or eva; `EVA_STRIX_ARGS` (for example `--scan-mode deep`)
 - `EVA_EVERY` time between scans, `EVA_MAX_RUNS_PER_DAY`, `EVA_RECHECK`
 - `EVA_STRIX_MEM`, `EVA_SANDBOX_MEM`, `EVA_SANDBOX_CPUS` limits
+- `EVA_KEEP_STRIX_RUNS` (10): raw Strix run folders kept; older ones are removed before each
+  scan (their findings are already in Eva's database and `review/`)
+- `EVA_MIN_FREE_GB` (5): a scan waits while the data disk has less free space than this
 - `EVA_TOOLS_SUBNET`: a second program on the same VPS needs a different subnet, for example
   `EVA_TOOLS_SUBNET=172.31.249.0/24` in `deploy/<second-program>.env`.
 
@@ -76,12 +79,21 @@ every 30 minutes (`EVA_RECHECK`) when:
 - there is no go, or `scope.yaml` changed since your go: run `eva prepare` and `eva go` again;
 - a login died ("re-login needed"): run `eva session <program> <label>` again;
 - a provider refused: you see it in the log and in `service/state.json`; it is not routed elsewhere;
-- a spend cap was reached: it waits for the next UTC day.
+- a spend cap was reached: it waits for the next UTC day;
+- the data disk is nearly full (below `EVA_MIN_FREE_GB`): free space, for example with
+  `deploy/eva-vps.sh prune`, which removes unused image layers and old build cache only.
 
 Strix's own requests that change state (POST, PUT, DELETE and the like) are refused by the gateway
 unless you approved them, and Strix is told so in its brief. Findings wait for you in
 `programs/<program>/review/` (confirmed by Eva) and `programs/<program>/unproven/` (Strix said so,
 Eva could not confirm). Nothing is submitted.
+
+## Disk
+
+`deploy/eva-vps.sh status <program>` shows free disk space. Strix's sandbox image is about
+10 GB; each scan adds evidence and a run folder. A weekly prune keeps old image layers from
+piling up after updates: `sudo crontab -e` and add
+`0 4 * * 0 /opt/eva/deploy/eva-vps.sh prune`.
 
 ## Updating
 

@@ -1,0 +1,13 @@
+test_keeps_the_newest_runs_and_leaves_links_alone (test_phase12_housekeeping.Housekeeping.test_keeps_the_newest_runs_and_leaves_links_alone) ... 
+    removed: ['run-02', 'run-01', 'run-00'] | left: ['a-link', 'run-03', 'run-04', 'run-05']
+ok
+test_low_disk_waits_then_runs_once_space_is_back (test_phase12_housekeeping.Housekeeping.test_low_disk_waits_then_runs_once_space_is_back) ... 
+    with 1.2 GB free: disk nearly full: 1.2 GB free where Eva keeps its data, and a scan needs 5 GB (EVA_MIN_FREE_GB). Free some space; Eva carries on by itself.
+    waits: ['re-checking free disk space', 'next scheduled scan'] | scans run: 1
+ok
+test_no_runs_yet (test_phase12_housekeeping.Housekeeping.test_no_runs_yet) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.016s
+
+OK
