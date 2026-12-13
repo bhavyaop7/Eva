@@ -62,8 +62,8 @@ _DROP = {
 class _PinnedHTTPS(http.client.HTTPSConnection):
     """HTTPS to a pre-checked IP, with SNI and certificate check for the hostname."""
 
-    def __init__(self, ip: str, port: int, hostname: str, timeout: float) -> None:
-        super().__init__(hostname, port, timeout=timeout, context=ssl.create_default_context())
+    def __init__(self, ip: str, port: int, hostname: str, timeout: float, cafile: str | None = None) -> None:
+        super().__init__(hostname, port, timeout=timeout, context=ssl.create_default_context(cafile=cafile))
         self._ip = ip
         self._hostname = hostname
 
@@ -75,8 +75,11 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 class Gateway:
     def __init__(self, scope: Scope, program_dir: str, redactor: Redactor | None = None,
                  clock=time.monotonic, sleep=time.sleep, providers=None, providers_raw: dict | None = None,
-                 keys: dict[str, str] | None = None, env: dict[str, str] | None = None) -> None:
+                 keys: dict[str, str] | None = None, env: dict[str, str] | None = None,
+                 upstream_cafile: str | None = None) -> None:
         self.scope = scope
+        # Tests only: trust a lab's own CA for upstream HTTPS. None means the system store.
+        self.upstream_cafile = upstream_cafile
         self.providers = providers  # ProvidersConfig for the provider tunnel, or None
         self.providers_raw = providers_raw  # the same, as plain data for the engine (no secrets in it)
         self.keys = keys or {}  # provider keys from .env; injected by the tunnel, never sent to the engine
@@ -208,7 +211,7 @@ class Gateway:
         started = time.monotonic()
         try:
             if d.scheme == "https":
-                conn = _PinnedHTTPS(ip, d.port, d.host, TIMEOUT)
+                conn = _PinnedHTTPS(ip, d.port, d.host, TIMEOUT, self.upstream_cafile)
             else:
                 conn = http.client.HTTPConnection(ip, d.port, timeout=TIMEOUT)
             conn.putrequest(method, target, skip_host=True, skip_accept_encoding=True)
@@ -404,10 +407,29 @@ class Gateway:
             self.log.removeHandler(h)
 
 
-def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0) -> ThreadingHTTPServer:
+def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0, deny_from=()) -> ThreadingHTTPServer:
+    """deny_from: networks (e.g. the toolbox's Docker subnet) that may not use this API.
+    The toolbox gets only the proxy listener; it never reaches /v1/request, the provider
+    tunnel, mail or session saving."""
+    denied = [ipaddress.ip_network(n, strict=False) for n in deny_from]
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "eva-gateway"
         sys_version = ""
+
+        def handle(self):
+            try:
+                peer = ipaddress.ip_address(self.client_address[0])
+            except ValueError:
+                peer = None
+            if peer is not None and any(peer in n for n in denied):
+                gw.log.info("API connection from %s refused (toolbox network)", peer)
+                try:
+                    self.wfile.write(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+                except OSError:
+                    pass
+                return
+            super().handle()
 
         def log_message(self, fmt, *args):  # route through the redacting logger
             gw.log.info("http %s", fmt % args)
