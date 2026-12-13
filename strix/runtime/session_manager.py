@@ -283,11 +283,18 @@ async def _resolve_extra_file_archive(
 async def _bootstrap_or_fall_back(
     session: Any, *, host_url: str, container_url: str, upstream: str | None
 ) -> Any:
+    from strix.runtime import eva_gateway  # Eva change
+
     try:
-        return await bootstrap_caido(session, host_url=host_url, container_url=container_url)
+        client = await bootstrap_caido(session, host_url=host_url, container_url=container_url)
     except Exception:
         await _start_pass_through(session, upstream)
+        if eva_gateway.enabled():  # Eva change: the pass-through relays to the gateway; check it
+            await eva_gateway.prepare(session, None)
         raise
+    if eva_gateway.enabled():  # Eva change: Caido's upstream is the gateway
+        await eva_gateway.prepare(session, client)
+    return client
 
 
 async def _start_pass_through(session: Any, upstream: str | None) -> None:

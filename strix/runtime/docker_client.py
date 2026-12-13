@@ -66,6 +66,36 @@ def _apply_sandbox_network(create_kwargs: dict[str, Any]) -> None:
         create_kwargs.pop("ports", None)
 
 
+class SandboxNetworkLockError(RuntimeError):
+    """Eva: the sandbox would have had a way out other than the Eva gateway."""
+
+
+def _eva_lock_network(docker_client: Any, create_kwargs: dict[str, Any]) -> None:
+    """Eva change: the sandbox runs only on an internal Docker network whose one exit
+    is the Eva gateway (forward proxy with scope checks). No published ports, no
+    host-gateway alias, no other network. There is no switch to turn this off."""
+    network = _sandbox_network()
+    if not network:
+        raise SandboxNetworkLockError(
+            f"Eva refuses to start a sandbox without {_SANDBOX_NETWORK_ENV}: set it to the "
+            "internal network whose only exit is the Eva gateway (eva strix sets this up)."
+        )
+    try:
+        net = docker_client.networks.get(network)
+    except docker_errors.NotFound as exc:
+        raise SandboxNetworkLockError(f"Eva: sandbox network {network!r} does not exist") from exc
+    attrs = getattr(net, "attrs", {}) or {}
+    if attrs.get("Internal") is not True:
+        raise SandboxNetworkLockError(
+            f"Eva refuses network {network!r}: it is not an internal network, so the sandbox "
+            "could reach the internet without the gateway."
+        )
+    create_kwargs["network"] = network
+    create_kwargs.pop("network_mode", None)
+    create_kwargs.pop("ports", None)
+    create_kwargs.pop("extra_hosts", None)
+
+
 _SANDBOX_DEVICES_ENV = "STRIX_DOCKER_SANDBOX_DEVICES"
 
 
@@ -260,6 +290,7 @@ class StrixDockerSandboxClient(DockerSandboxClient):
         extra_hosts["host.docker.internal"] = "host-gateway"
 
         _apply_sandbox_network(create_kwargs)
+        _eva_lock_network(self.docker_client, create_kwargs)  # Eva change
         _apply_sandbox_devices(create_kwargs)
         _apply_resource_limits(create_kwargs)
         _apply_log_limits(create_kwargs)

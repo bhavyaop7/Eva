@@ -221,7 +221,9 @@ class RuntimeSettings(BaseSettings):
 class TelemetrySettings(BaseSettings):
     model_config = _BASE_CONFIG
 
-    enabled: bool = Field(default=True, alias="STRIX_TELEMETRY")
+    # Eva change: off unless you turn it on (STRIX_TELEMETRY=1). Eva's runner also
+    # has no route to the internet, so events could not be sent anyway.
+    enabled: bool = Field(default=False, alias="STRIX_TELEMETRY")
     run_record_timings: bool = Field(default=False, alias="STRIX_RUN_RECORD_TIMINGS")
 
 

@@ -46,7 +46,9 @@ _background_thread: threading.Thread | None = None
 
 
 def _is_disabled() -> bool:
-    return bool(os.environ.get("STRIX_NO_UPDATE_CHECK")) or any(
+    # Eva change: always off. An update from upstream Strix would replace Eva's
+    # changes (the sandbox network lock among them), so Eva never checks or installs one.
+    return True or bool(os.environ.get("STRIX_NO_UPDATE_CHECK")) or any(
         os.environ.get(key)
         for key in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "BUILDKITE", "CIRCLECI")
     )

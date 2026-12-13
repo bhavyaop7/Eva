@@ -37,6 +37,7 @@ def test_is_newer(latest: str, current: str, expected: bool) -> None:
     assert update_check._is_newer(latest, current) is expected
 
 
+@pytest.mark.skip(reason="Eva change: the update check is always off")
 def test_get_available_update_from_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     update_check._CACHE_PATH.write_text(
         json.dumps({"latest_version": "9.9.9", "checked_at": time.time()})
@@ -93,6 +94,7 @@ def test_background_check_skipped_when_fresh(monkeypatch: pytest.MonkeyPatch) ->
     assert called is False
 
 
+@pytest.mark.skip(reason="Eva change: the update check is always off")
 def test_background_check_runs_when_stale(monkeypatch: pytest.MonkeyPatch) -> None:
     update_check._CACHE_PATH.write_text(
         json.dumps({"latest_version": "1.0.0", "checked_at": time.time() - 2 * 24 * 60 * 60})
@@ -105,6 +107,7 @@ def test_background_check_runs_when_stale(monkeypatch: pytest.MonkeyPatch) -> No
     assert cache["latest_version"] == "1.2.3"
 
 
+@pytest.mark.skip(reason="Eva change: the update check is always off")
 def test_skipped_version_suppresses_update(monkeypatch: pytest.MonkeyPatch) -> None:
     update_check._CACHE_PATH.write_text(
         json.dumps({"latest_version": "9.9.9", "checked_at": time.time()})
@@ -115,6 +118,7 @@ def test_skipped_version_suppresses_update(monkeypatch: pytest.MonkeyPatch) -> N
     assert update_check.get_available_update(respect_skip=False) == "9.9.9"
 
 
+@pytest.mark.skip(reason="Eva change: the update check is always off")
 def test_newer_release_overrides_skipped_version(monkeypatch: pytest.MonkeyPatch) -> None:
     update_check._CACHE_PATH.write_text(
         json.dumps(
@@ -223,3 +227,11 @@ def test_self_update_uses_linux_arm64_release(monkeypatch: pytest.MonkeyPatch) -
 
     assert update_check.self_update(Console(file=io.StringIO()), version="1.1.0") is True
     assert requested_update == [("1.1.0", "linux-arm64")]
+
+
+def test_eva_update_check_is_always_off(monkeypatch):
+    """Eva change: no update check or self-update, whatever the environment says."""
+    from strix.interface import update_check
+    for key in ("STRIX_NO_UPDATE_CHECK", "CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(key, raising=False)
+    assert update_check._is_disabled() is True

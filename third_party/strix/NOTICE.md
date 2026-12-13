@@ -15,4 +15,17 @@ licensed under the Apache License 2.0 (third_party/strix/LICENSE, also strix/LIC
 
 ## Changes Eva makes to Strix's files
 
-(kept up to date by each commit that changes a file under strix/)
+(kept up to date by each commit that changes a file under strix/; each changed line is marked "Eva change")
+
+- strix/runtime/docker_client.py: a sandbox starts only on the internal Docker network named by
+  STRIX_DOCKER_SANDBOX_NETWORK, with no published ports, no host network and no extra hosts. There is
+  no switch to turn this off (SandboxNetworkLockError otherwise).
+- strix/runtime/eva_gateway.py (new file): installs the gateway's CA in the sandbox, points Caido's
+  upstream proxy (or the pass-through relay) at the gateway, and checks the gateway answers before the
+  scan starts.
+- strix/runtime/session_manager.py: calls eva_gateway.prepare after the proxy bootstrap.
+- strix/core/runner.py: proxy_upstream defaults to EVA_GATEWAY_PROXY.
+- strix/interface/update_check.py: the update check and self-update are always off.
+- strix/config/settings.py: telemetry defaults to off.
+- strix/telemetry/posthog.py, strix/telemetry/scarf.py: telemetry is never sent, whatever the settings.
+- tests_strix/: tests for the above; four update-check tests are skipped with the reason.

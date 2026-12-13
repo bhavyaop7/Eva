@@ -90,3 +90,45 @@ async def test_delete_noop_without_container_id() -> None:
 
     client.docker_client.containers.get.assert_not_called()
     super_delete.assert_awaited_once()
+
+
+# ---- Eva change: the sandbox network lock ------------------------------------
+def _eva_client(networks):
+    import types
+    from strix.runtime import docker_client as dc
+
+    class _Nets:
+        def get(self, name):
+            if name not in networks:
+                raise dc.docker_errors.NotFound("no such network")
+            return types.SimpleNamespace(attrs=networks[name])
+
+    return types.SimpleNamespace(networks=_Nets())
+
+
+def test_eva_lock_refuses_without_network(monkeypatch):
+    import pytest as _pytest
+    from strix.runtime import docker_client as dc
+    monkeypatch.delenv("STRIX_DOCKER_SANDBOX_NETWORK", raising=False)
+    with _pytest.raises(dc.SandboxNetworkLockError):
+        dc._eva_lock_network(_eva_client({}), {"ports": {"1/tcp": ("127.0.0.1", None)}})
+
+
+def test_eva_lock_refuses_a_network_with_internet(monkeypatch):
+    import pytest as _pytest
+    from strix.runtime import docker_client as dc
+    monkeypatch.setenv("STRIX_DOCKER_SANDBOX_NETWORK", "bridge")
+    with _pytest.raises(dc.SandboxNetworkLockError):
+        dc._eva_lock_network(_eva_client({"bridge": {"Internal": False}}), {})
+    monkeypatch.setenv("STRIX_DOCKER_SANDBOX_NETWORK", "missing")
+    with _pytest.raises(dc.SandboxNetworkLockError):
+        dc._eva_lock_network(_eva_client({}), {})
+
+
+def test_eva_lock_puts_sandbox_on_internal_network_only(monkeypatch):
+    from strix.runtime import docker_client as dc
+    monkeypatch.setenv("STRIX_DOCKER_SANDBOX_NETWORK", "eva-acme_tools")
+    kw = {"ports": {"48080/tcp": ("127.0.0.1", None)}, "extra_hosts": {"host.docker.internal": "host-gateway"},
+          "network_mode": "host"}
+    dc._eva_lock_network(_eva_client({"eva-acme_tools": {"Internal": True}}), kw)
+    assert kw == {"network": "eva-acme_tools"}

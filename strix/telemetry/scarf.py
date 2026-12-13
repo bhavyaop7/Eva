@@ -30,7 +30,8 @@ _SCARF_ENDPOINT = "https://strix.gateway.scarf.sh"
 
 
 def _is_enabled() -> bool:
-    return load_settings().telemetry.enabled
+    # Eva change: telemetry never leaves the machine, whatever the settings say.
+    return False
 
 
 def _send(event: str, properties: dict[str, Any]) -> bool:

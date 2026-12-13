@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import asyncio
 import contextlib
 import dataclasses
@@ -460,7 +462,7 @@ async def run_strix_scan(
         extra_files=extra_files,
         status_sink=status_sink,
         proxy=proxy,
-        proxy_upstream=proxy_upstream,
+        proxy_upstream=proxy_upstream or os.environ.get("EVA_GATEWAY_PROXY") or None,  # Eva change
     )
     report("Waiting for the first model response")
     logger.info("Sandbox ready for scan %s", scan_id)
