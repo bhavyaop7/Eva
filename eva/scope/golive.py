@@ -1,4 +1,9 @@
-"""The go step before the first live request (prompt 4 of your prompt pack).
+"""The go step before the first live request.
+
+Since Phase 15 the default is `start: auto` in scope.yaml: the scope file you
+wrote is your go, and a hunt starts as soon as you start it (no `eva go`, no
+lab eval first). Hosts outside scope.yaml are still refused in code. With
+`start: go` the older two-step flow below applies.
 
 `eva prepare <program>` shows the scope, rules, budgets and approval policy
 without touching the target. `eva go <program>` (run by you, on your machine)
@@ -7,8 +12,6 @@ you reviewed. The gateway refuses every request to a public address until that
 file exists and matches the scope.yaml it loaded. Change scope.yaml and you
 must run `eva go` again. The engine container cannot see or write .gateway/.
 
-`eva go` also refuses until the local lab eval has passed in this folder
-("no live program until the eval passes").
 """
 
 from __future__ import annotations
@@ -27,12 +30,15 @@ def scope_sha256(scope_path: str) -> str:
 
 
 class GoGate:
-    def __init__(self, private_dir: str, scope_hash: str) -> None:
+    def __init__(self, private_dir: str, scope_hash: str, auto: bool = False) -> None:
         self.path = os.path.join(private_dir, GO_FILE)
         self.scope_hash = scope_hash
+        self.auto = auto
         self._cache: tuple[float, bool] | None = None
 
     def live_allowed(self) -> tuple[bool, str]:
+        if self.auto:
+            return True, "scope.yaml is your go (start: auto)"
         try:
             mtime = os.path.getmtime(self.path)
         except OSError:

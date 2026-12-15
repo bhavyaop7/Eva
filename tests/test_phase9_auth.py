@@ -27,6 +27,8 @@ def auth_scope(lab, **over):
         session_health={"path": "/api/me", "expect_status": 200, "must_contain": "email"},
         budget={"max_model_calls": 60, "max_target_requests": 150, "max_cost_usd": 1.0, "calls_per_hypothesis": 8})
     s.update(over)
+    # These tests cover the ask-first mode; own_objects (the default) has its own tests in test_phase15.
+    s["approval"] = {**s.get("approval", {}), "writes": "ask"}
     return s
 
 
@@ -170,7 +172,7 @@ class Approvals(unittest.TestCase):
 
 class GoStep(unittest.TestCase):
     def test_no_request_to_a_public_address_without_your_go(self):
-        sc = helpers.base_scope(hosts=["shop.example.com"], allow_private_addresses=False)
+        sc = helpers.base_scope(hosts=["shop.example.com"], allow_private_addresses=False, start="go")
         pdir = helpers.make_program(sc)
         gw = Gateway(parse_scope(sc), pdir)
         real = gwmod.resolve_checked
@@ -204,7 +206,7 @@ class GoStep(unittest.TestCase):
         print("\n    after editing scope.yaml:", why)
         self.assertFalse(ok)
 
-    def test_go_needs_a_passing_lab_eval(self):
+    def test_lab_eval_result_is_read(self):
         root = helpers.tempfile.mkdtemp()
         self.assertFalse(eval_passed(root)[0])
         os.makedirs(os.path.join(root, "programs", "eval-idor-lab"))

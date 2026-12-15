@@ -74,6 +74,7 @@ def collect(program_dir: str, run_id: str, db) -> dict:
         "unproven": [c for c in cands if c["status"] == "unproven"],
         "agents": agents, "coverage": coverage,
         "not_covered": [e for e in endpoints if e not in covered],
+        "assets": _assets(program_dir),
         "hypotheses": db.hypotheses(run_id),
         "refusals": _refusals(program_dir, run.get("started"), run.get("ended")),
     }
@@ -137,6 +138,12 @@ def markdown(d: dict) -> str:
     L += ["", f"Endpoints from recon that no hunter looked at ({len(d['not_covered'])}): "
           + (", ".join(_md(e, 120) for e in d["not_covered"][:60]) or "none")
           + (" ..." if len(d["not_covered"]) > 60 else ""), ""]
+    if d.get("assets"):
+        L += [f"## Asset checklist ({len(d['assets'])} hosts)", "",
+              "Covered means the gateway's evidence log has an answer from the host. Pending hosts go first next run.",
+              "", "| host | state | from | why |", "|---|---|---|---|"]
+        L += ["| " + " | ".join(_md(x, 160).replace("|", "/") for x in _asset_row(a)) + " |" for a in d["assets"]]
+        L.append("")
     b, m = d["budget"], d["measures"]
     L += ["## Budget and measures", "",
           f"- model calls {b.get('model_calls')}/{b.get('max_model_calls')}, target requests "
@@ -208,6 +215,9 @@ def html_page(d: dict) -> str:
           ("surface", "risk area", "outcome", "by", "note"))
     P.append(f"<p>Endpoints from recon that no hunter looked at ({len(d['not_covered'])}): "
              + (", ".join(f"<code>{_h(e, 120)}</code>" for e in d["not_covered"][:60]) or "none") + "</p>")
+    if d.get("assets"):
+        table(f"Asset checklist ({len(d['assets'])} hosts)",
+              [_asset_row(a) for a in d["assets"]], ("host", "state", "from", "why"))
     b, m = d["budget"], d["measures"]
     P.append("<h2>Budget and measures</h2><ul>"
              f"<li>model calls {_h(b.get('model_calls'))}/{_h(b.get('max_model_calls'))}, target requests "
@@ -222,6 +232,21 @@ def html_page(d: dict) -> str:
              f"{_h(d['refusals'] if d['refusals'] is not None else 'not readable here')}</li></ul>")
     P.append("</body></html>")
     return "\n".join(P)
+
+
+def _assets(program_dir: str) -> list[dict]:
+    """Every host on the asset checklist with its state (eva/assets.py)."""
+    try:
+        from .. import assets
+
+        return assets.table(program_dir)
+    except (OSError, ValueError):
+        return []
+
+
+def _asset_row(a: dict) -> tuple:
+    why = a.get("reason") or (f"{a.get('answered', 0)} answered request(s)" if a.get("status") == "covered" else "")
+    return (a["host"], a.get("status", "pending"), ", ".join(a.get("sources", [])), why)
 
 
 def write(program_dir: str, run_id: str, db, redactor=None) -> dict:

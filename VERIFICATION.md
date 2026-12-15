@@ -762,3 +762,62 @@ the repo.
 - The dashboard scope editor in a real browser; tested with HTTP requests.
 - `EVA_DISK_GUARDS` with real Windows drive letters; tested with a stand-in for free space.
 - Everything still listed under earlier phases.
+
+## Phase 15: P1/P2 focus, fewer duplicates, live control, test accounts, report drafts
+
+Built:
+
+- Hunts start on their own once scope.yaml is saved (`start: auto`, the default). Hosts outside
+  the scope file are still blocked by the gateway. Data-changing requests follow
+  `approval.writes`: `own_objects` (default) lets writes through only when the path or JSON id
+  fields name EVA's own test accounts or objects they created, and holds anything else (other
+  people's ids, or any email address that is not one of EVA's accounts) with a logged reason;
+  `ask` keeps the old per-request approval. Nothing prompts.
+- Asset checklist (`eva assets`): every in-scope host and subdomain (scope file plus
+  Certificate Transparency for wildcards) gets a row; code ticks it only when the evidence log
+  shows real requests to it, and the hunt report lists anything left with a reason.
+- Live control of a running scan: `eva live`, `eva say`, `eva pause`, `eva resume`, `eva stop`,
+  and a Live panel in the dashboard (eva_core/interface/control.py, listed in NOTICE.md).
+- Two test accounts made by EVA (`eva accounts --create`): temp-mail sign-up, verification
+  link from the mailbox, sessions saved in sessions/. The browser path drives real Chromium
+  through Playwright (CDP); a plain-HTTP form driver is the fallback.
+- Two-account permission matrix (`eva matrix`) over every captured endpoint, feeding the
+  IDOR/BOLA validator.
+- Duplicate avoidance: surface watcher (`eva surface`, new or changed endpoints and JS since the
+  last run), duplicate-risk score per finding (`eva duprisk`), chain builder (`eva chains`).
+- Report drafts (`eva draft`, and buttons on the dashboard): a full draft per finding from the
+  saved evidence, with curl steps that hide session values and a NOT VALIDATED banner when the
+  validator has not confirmed it. EVA never submits.
+- Lab, eval and demo commands are hidden from the product; test fixtures stay for the tests.
+
+Review fixes made during this phase: a numeric id such as `1` no longer counts as EVA's own
+just because it appears somewhere in an EVA response (it must sit under an id-like JSON key);
+writes carrying an email address that is not one of EVA's test accounts are held. Nine older
+tests were updated for the new defaults (writes default, auto start wording, draft text).
+
+Results (raw output in the files named):
+
+```
+Phase 15 tests                accounts 19, assets 10, chains 5, live 8, matrix 4, reports 5,
+                              surface 11, eva_core control 3: all pass (inside the runs below)
+Full EVA suite                Ran 377 tests OK (skipped=2)   (test-output-phase15-full-suite.txt)
+Docker: sandbox hunt, gateway bypass (with planted-bypass control), agents stack bypass, VPS
+                              Ran 6 tests   OK   (test-output-phase15-docker.txt, images rebuilt)
+eva_core suite                2968 passed, 4 skipped, 3 xfailed (run in this workspace)
+PowerShell ASCII + parser     all 11 script files ok   (test-output-phase15-pscheck.txt)
+```
+
+The first Docker run had one error: the bypass test tried to rebuild the image itself, and
+this workspace's network needs a proxy certificate that only the build script adds. The images
+were built by that script from the current code, and the rerun used them (EVA_SKIP_BUILD=1),
+the same way as Phase 14.
+
+### Not verified (Phase 15)
+
+- Account creation in real Chromium: Chromium cannot run in this workspace. The HTTP form
+  driver and the temp-mail verification flow are tested against the local auth lab.
+- The Certificate Transparency lookup against the live crt.sh service (tested with a stand-in).
+- The dashboard in a real browser (tested with HTTP requests, including CSRF checks).
+- Real model runs on a live program, so whether these features find more P1/P2 bugs is unproven.
+- A Windows run of the new commands.
+- Everything still listed under earlier phases.

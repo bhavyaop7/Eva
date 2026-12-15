@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import urllib.parse
 
@@ -237,4 +238,32 @@ def import_run(program_dir: str, scope, db, run_dir: str, *, make_validator=None
                 json.dump(record, fh, indent=2)
         res.update(status=status, reason=reason)
     db.end_run(run_id, "imported", f"{len(reports)} agent reports", {"imported_at": time.time()})
+    _score_dup_risk(program_dir, scope, db, out)
+    try:  # the asset checklist: which hosts this run reached (eva/assets.py)
+        from . import assets
+
+        assets.refresh(program_dir)
+    except (OSError, ValueError) as exc:
+        print(f"asset list not updated: {exc}", file=sys.stderr)
     return out
+
+
+def _score_dup_risk(program_dir: str, scope, db, out: list[dict]) -> None:
+    """Phase 15: put a duplicate-risk estimate on every candidate (eva/duprisk.py)."""
+    from . import duprisk
+    from .kb.lookup import kb_path
+
+    try:
+        from . import chains
+
+        found = chains.build(db, program_dir)
+        chains.save(program_dir, found)
+        scores = {r["id"]: r for r in duprisk.score_all(db, scope.program, program_dir, kb_path(program_dir),
+                                                        chain_ids=chains.candidate_ids(found))}
+    except (OSError, ValueError) as exc:  # an estimate never blocks an import
+        print(f"duplicate risk not scored: {exc}", file=sys.stderr)
+        return
+    for res in out:
+        r = scores.get(res.get("candidate_id"))
+        if r:
+            res["dup_risk"] = f"{r['level']} ({r['score']})"

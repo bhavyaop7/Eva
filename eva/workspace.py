@@ -140,6 +140,12 @@ programs/*/accounts.yaml
 programs/*/eval.json
 programs/*/spend.db
 programs/*/events.jsonl
+programs/*/assets.json
+programs/*/surface/
+programs/*/drafts/
+programs/*/eva/
+programs/*/toolbox/
+programs/*/service/
 /kb/
 spend.db
 providers.yaml

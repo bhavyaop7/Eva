@@ -118,6 +118,27 @@ DEATH = {"bfla": "{e} refuses a normal user", "info_disclosure": "{e} needs a lo
 GATE_COVERAGE = {"promoted": "reported", "rejected": "ruled_out", "needs_human": "needs_follow_up"}
 
 
+def _asset_seeds(ctx: HuntContext, events) -> list[str]:
+    """The base URL first, then every in-scope host on the asset list that this run
+    should reach (never covered first; the rest carry to the next run)."""
+    base = ctx.base_url.rstrip("/") + "/"
+    try:
+        from .. import assets
+
+        assets.sync_scope(ctx.program_dir, ctx.scope)
+        assets.refresh(ctx.program_dir)
+        seen = {assets._key(base)}
+        out = [base]
+        for url in assets.next_targets(ctx.program_dir):
+            if assets._key(url) not in seen:
+                seen.add(assets._key(url))
+                out.append(url)
+        return out
+    except Exception as exc:  # noqa: BLE001 - the checklist never breaks a run
+        events.emit("assets_error", error=ctx.redactor.text(str(exc))[:300])
+        return [base]
+
+
 def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | None = None,
              recon_seeds: list[str] | None = None, control: HuntControl | None = None,
              notes: list[str] | None = None, agents: list[str] | tuple[str, ...] | None = None,
@@ -185,6 +206,18 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
             have = set(ctx.egress.session_labels())
             missing = tuple(l for l in ROLES_NEEDED if l not in have)
             if missing:
+                # Code first (no model spend): sign up, verify and log in through the gateway.
+                from ..accountmaker import ensure_accounts
+                made = ensure_accounts(ctx.egress, ctx.scope, ctx.base_url, events=events,
+                                       say=lambda m: events.emit("accounts_step", text=m[:300]))
+                if made is not None:
+                    events.emit("accounts_done", ok=made["ok"], made=made["made"], stopped=made.get("stopped", ""),
+                                failed=made.get("failed", {}), driver=made.get("driver", ""))
+                have = set(ctx.egress.session_labels())
+                missing = tuple(l for l in ROLES_NEEDED if l not in have)
+                if made is not None and made.get("stopped"):
+                    missing = ()  # a CAPTCHA, a terms box or the cap: the agent would hit the same wall
+            if missing:
                 sid = agent("account_setup", "model", coord)
                 tools = account_setup.AccountSetupTools(egress=ctx.egress, scope=ctx.scope, base_url=ctx.base_url,
                                                         budget=budget, events=events, agent_id=sid, needed=missing)
@@ -207,7 +240,7 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
         if not os.path.exists(os.path.join(recon_dir, "endpoints.json")):
             rid = agent("recon", "code", coord)
             events.emit("recon_start")
-            summary = run_recon(ctx.egress, ctx.scope, recon_dir, recon_seeds or [ctx.base_url.rstrip("/") + "/"],
+            summary = run_recon(ctx.egress, ctx.scope, recon_dir, recon_seeds or _asset_seeds(ctx, events),
                                 session="attacker")
             for _ in range(summary.get("requests", 0)):
                 steps.record("target", "recon", tool="recon")
@@ -215,6 +248,16 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
             agent_done(rid, "done", note=f"{summary.get('endpoints')} endpoints")
         with open(os.path.join(recon_dir, "endpoints.json"), encoding="utf-8") as fh:
             endpoints = json.load(fh)
+
+        # New and changed surface since the last map goes first in every brief (eva/surface.py).
+        from .. import surface
+
+        try:
+            sdiff = surface.update(ctx.program_dir)
+            events.emit("surface_done", **sdiff.get("counts", {}), baseline=sdiff.get("baseline"))
+        except (OSError, ValueError) as exc:  # a broken map never stops a hunt
+            events.emit("surface_error", error=ctx.redactor.text(str(exc))[:300])
+        surface_text = surface.section(ctx.program_dir)
 
         # 3. hunters, one at a time, each with a share of the model-call budget
         memory = Memory(db, ctx.program_dir, ctx.redactor)
@@ -246,6 +289,8 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
                 if excluded:
                     brief += ("\n- Bug classes the program does not accept (submit_candidate refuses them): "
                               + ", ".join(excluded))
+            if surface_text:
+                brief += "\n" + surface_text
             if notes:
                 brief += ("\n\nNotes from the operator (the human you work for; scope and budgets still apply):\n"
                           + "\n".join("- " + ctx.redactor.text(n)[:500] for n in notes[-10:]))
@@ -258,6 +303,35 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
                 status, reason, out_of_budget = "budget", str(exc), True
                 events.emit("budget_stop", reason=str(exc), agent=name)
                 agent_done(aid, "budget", stop="budget", note=str(exc))
+
+        # 3b. permission matrix (code, no model): every object the victim read, tried as the
+        # attacker. What EVA's validator confirms joins this run's candidates for the full gates.
+        try:
+            labels = set(ctx.egress.session_labels()) if hasattr(ctx.egress, "session_labels") else set()
+        except Exception:  # noqa: BLE001
+            labels = set()
+        if {"attacker", "victim"} <= labels and not out_of_budget:
+            from .. import authz_matrix
+
+            mid = agent("permission_matrix", "code", coord)
+            try:
+                found = authz_matrix.screen(ctx.program_dir, ctx.scope,
+                                            lambda base: Validator(ctx.egress, base, endpoints, None), db=db,
+                                            limit=int(os.environ.get("EVA_MATRIX_LIMIT") or 20))
+                from urllib.parse import urlsplit
+
+                bu = urlsplit(ctx.base_url)
+                base_origin = f"{bu.scheme}://{bu.netloc}"
+                found = [c for c in found if c["origin"] == base_origin]  # the gates replay on the base URL
+                for c in found:
+                    cid = db.add_candidate(run_id, {**c, "endpoint": c["short"], "hypothesis_id": None})
+                    events.emit("candidate", candidate_id=cid, endpoint=c["endpoint"], bug_class="idor",
+                                source="permission_matrix")
+                agent_done(mid, "done", note=f"{len(found)} confirmed by code, sent to the gates")
+            except BudgetExceeded as exc:
+                agent_done(mid, "budget", stop="budget", note=str(exc))
+            except Exception as exc:  # noqa: BLE001 - the matrix never loses the run
+                agent_done(mid, "error", note=ctx.redactor.text(str(exc))[:300])
 
         # 4-6. validate, triage, gate: every candidate of this run, fresh context
         vid = agent("validator", "code", coord)
@@ -349,9 +423,31 @@ def run_hunt(ctx: HuntContext, *, run_id: str | None = None, events: EventBus | 
         if a["status"] == "running" and a["id"] != coord:
             db.end_agent(a["id"], status if status != "done" else "done", note=reason[:300])
     db.end_agent(coord, status, note=reason[:300])
+    try:
+        from .. import assets
+
+        asset_counts = assets.refresh(ctx.program_dir)
+        events.emit("assets_done", counts=asset_counts)
+    except Exception as exc:  # noqa: BLE001 - the checklist never breaks a run
+        asset_counts = {}
+        events.emit("assets_error", error=ctx.redactor.text(str(exc))[:300])
+    try:  # duplicate-risk estimate on every candidate (eva/duprisk.py); never loses the run
+        from .. import duprisk
+        from ..kb.lookup import kb_path
+
+        from .. import chains
+
+        found_chains = chains.build(db, ctx.program_dir)
+        chains.save(ctx.program_dir, found_chains)
+        if found_chains:
+            events.emit("chains", count=len(found_chains), titles=[c["title"] for c in found_chains[:5]])
+        duprisk.score_all(db, ctx.scope.program, ctx.program_dir, kb_path(ctx.program_dir),
+                          chain_ids=chains.candidate_ids(found_chains))
+    except Exception as exc:  # noqa: BLE001
+        events.emit("duprisk_error", error=ctx.redactor.text(str(exc))[:300])
     m = measures(db, run_id)
     summary = {"run_id": run_id, "status": status, "reason": reason, "mode": mode or "custom",
-               "agents": list(agent_names), "budget": budget.snapshot(), "measures": m,
+               "agents": list(agent_names), "budget": budget.snapshot(), "measures": m, "assets": asset_counts,
                "candidates": [{k: c[k] for k in ("id", "endpoint", "bug_class", "status")}
                               for c in db.candidates(run_id)]}
     db.end_run(run_id, status, reason, summary)

@@ -66,6 +66,20 @@ def scope_targets(scope: Scope) -> list[str]:
     return out
 
 
+def _asset_targets(program_dir: str, scope: Scope) -> list[str]:
+    """The asset list's next hosts, as URLs with the same scheme rules as scope_targets."""
+    from . import assets
+
+    by_key = {}
+    for url in scope_targets(scope):
+        by_key[assets._key(url)] = url
+    out = []
+    for url in assets.next_targets(program_dir):
+        key = assets._key(url)
+        out.append(by_key.get(key, url))
+    return out
+
+
 def check_targets(scope: Scope, targets: list[str]) -> None:
     for t in targets:
         url = t if re.match(r"^https?://", t) else f"https://{t}/"
@@ -110,16 +124,27 @@ def brief(scope: Scope, sessions: list[str]) -> str:
     if scope.excluded_bug_classes:
         lines += ["", "## Bug classes the program does not accept (do not test or report)",
                   "- " + ", ".join(scope.excluded_bug_classes)]
-    lines += [
-        "",
-        "## State-changing requests",
-        f"Methods {', '.join(sorted(scope.need_approval)) or 'none'} wait for the human's approval. The first",
-        "attempt returns 403 with X-Eva-Approval-Needed: <id>. Tell the human what you want to send and why",
-        "(header X-Eva-Why on the request helps). Once approved, send the exact same request again with",
-        "the header X-Eva-Approval: <id>. A changed request needs a new approval. Never DELETE data.",
-        "",
-        "## Logged-in testing",
-    ]
+    if scope.approval.writes == "own_objects":
+        writes = [
+            "",
+            "## State-changing requests",
+            f"Methods {', '.join(sorted(scope.need_approval)) or 'none'} go through without asking when they touch only",
+            "EVA's own test accounts and objects those accounts created (send them with X-Eva-Session: <label>).",
+            "Anything else is held: the gateway answers 403 with a reason starting \"held:\" and logs it for the",
+            "human. A held request is final for this run: never retry it another way. Never DELETE data that",
+            "is not EVA's own. To prove IDOR/BOLA, create the object as the victim session and touch it as the",
+            "attacker session: both are EVA's, so the proof needs no other user's data.",
+        ]
+    else:
+        writes = [
+            "",
+            "## State-changing requests",
+            f"Methods {', '.join(sorted(scope.need_approval)) or 'none'} wait for the human's approval. The first",
+            "attempt returns 403 with X-Eva-Approval-Needed: <id>. Tell the human what you want to send and why",
+            "(header X-Eva-Why on the request helps). Once approved, send the exact same request again with",
+            "the header X-Eva-Approval: <id>. A changed request needs a new approval. Never DELETE data.",
+        ]
+    lines += writes + ["", "## Logged-in testing"]
     if sessions:
         lines += [f"The human logged in to test accounts they own: {', '.join(sessions)}. Add the header",
                   "X-Eva-Session: <label> to a request to send it as that account. You never see the tokens;",
@@ -228,7 +253,17 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
         else:
             rest.append(a)
         i += 1
-    targets = user_targets or scope_targets(scope)
+    # Every in-scope host is tracked in programs/<p>/assets.json; this run takes the ones
+    # nobody has covered yet first, and the rest carry over (eva/assets.py).
+    from . import assets
+
+    if not user_targets:
+        try:
+            assets.sync_scope(program_dir, scope)
+            assets.refresh(program_dir)
+        except (OSError, ValueError) as exc:
+            print(f"asset list not updated: {exc}", file=sys.stderr)
+    targets = user_targets or _asset_targets(program_dir, scope) or scope_targets(scope)
     if not targets:
         raise EvaRefused("scope.yaml has no host EVA can use as a target (wildcards need --target)")
     check_targets(scope, targets)
@@ -242,6 +277,24 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
         from .carryover import section as carry_over
 
         fh.write(carry_over(program_dir))
+        # New and changed endpoints and JS since the last map, listed first (eva/surface.py).
+        from . import surface
+
+        try:
+            surface.update(program_dir)
+        except (OSError, ValueError) as exc:  # a broken map never blocks a run
+            print(f"surface map not updated: {exc}", file=sys.stderr)
+        fh.write(surface.section(program_dir))
+        if not user_targets:
+            fh.write(assets.section(program_dir, targets))
+        # Chains of findings EVA already has, with the proof each still needs (eva/chains.py).
+        from . import chains
+
+        try:
+            chains.update(program_dir)
+        except (OSError, ValueError) as exc:
+            print(f"chains not updated: {exc}", file=sys.stderr)
+        fh.write(chains.section(program_dir))
         if notes:
             fh.write("\n## Your notes for this run\n\n" + "\n\n".join(n.strip() for n in notes) + "\n")
 
@@ -262,6 +315,8 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
         "EVA_IMAGE": image or os.environ.get("EVA_IMAGE") or DEFAULT_IMAGE,
         "LLM_DISABLE_STREAMING": "true",  # the gateway tunnel answers whole messages and counts spend
         "EVA_RUN_TYPE": "eva",
+        # eva say / pause / resume / stop / live and the dashboard's Live panel (eva/live.py).
+        "EVA_CONTROL_DIR": os.path.join(work, "control"),
         # Per-call record in run.json (tokens per model call, each tool call) for `eva measures --agents`.
         "EVA_RUN_RECORD_TIMINGS": "1",
         # EVA's skill pages and your imported ones (eva skills); see eva/agentskills.py

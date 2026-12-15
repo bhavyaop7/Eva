@@ -45,6 +45,7 @@ _TOP_KEYS = {
     "test_accounts",
     "approval",
     "excluded_bug_classes",
+    "start",
 }
 
 MAIL_MODES = ("none", "platform_alias", "temp_mail", "lab")
@@ -179,6 +180,8 @@ class TestAccounts:
     max_accounts: int = 2
     signup_path: str = ""
     login_path: str = ""
+    verify_path: str = ""   # optional: where a verification code is posted
+    accept_terms: bool = False  # tick a sign-up form's terms box (only if you say the program allows it)
     email: MailConfig = field(default_factory=MailConfig)
 
 
@@ -193,6 +196,10 @@ class AutoApprove:
 class ApprovalPolicy:
     timeout_seconds: int = 600
     auto_approve: list[AutoApprove] = field(default_factory=list)
+    # own_objects: data-changing requests go without asking when they act on EVA's own
+    # test accounts and objects; anything else is held (skipped and logged, never prompted).
+    # ask: every data-changing request waits for your approval (the old behaviour).
+    writes: str = "own_objects"
 
 
 @dataclass
@@ -219,6 +226,9 @@ class Scope:
     test_accounts: TestAccounts = field(default_factory=TestAccounts)
     approval: ApprovalPolicy = field(default_factory=ApprovalPolicy)
     excluded_bug_classes: tuple[str, ...] = ()
+    # auto: scope.yaml itself is your go, so a hunt starts as soon as you start it.
+    # go: requests to public hosts also wait for `eva go <program>`.
+    start: str = "auto"
 
     def excluded(self, host: str, port: int, path: str) -> "OutOfScope | None":
         return next((o for o in self.out_of_scope if o.matches(host, port, path)), None)
@@ -385,6 +395,9 @@ def parse_scope(data: dict) -> Scope:
 
     accounts = _test_accounts(data.get("test_accounts"))
     approval = _approval(data.get("approval"))
+    start = str(data.get("start", "auto"))
+    if start not in ("auto", "go"):
+        raise ScopeError("start must be auto (scope.yaml is your go) or go (wait for eva go)")
 
     return Scope(
         program=str(data["program"]),
@@ -409,23 +422,26 @@ def parse_scope(data: dict) -> Scope:
         test_accounts=accounts,
         excluded_bug_classes=tuple(sorted(set(xb))),
         approval=approval,
+        start=start,
     )
 
 
 def _test_accounts(obj) -> TestAccounts:
     if obj is None:
         return TestAccounts()
-    keys = {"create_allowed", "max_accounts", "signup_path", "login_path", "email"}
+    keys = {"create_allowed", "max_accounts", "signup_path", "login_path", "verify_path", "accept_terms", "email"}
     if not isinstance(obj, dict) or set(obj) - keys:
         raise ScopeError(f"test_accounts takes {sorted(keys)}")
     if "create_allowed" in obj and not isinstance(obj["create_allowed"], bool):
         raise ScopeError("test_accounts.create_allowed must be true or false")
     ta = TestAccounts(create_allowed=bool(obj.get("create_allowed", False)),
                       max_accounts=int(obj.get("max_accounts", 2)),
-                      signup_path=str(obj.get("signup_path") or ""), login_path=str(obj.get("login_path") or ""))
+                      signup_path=str(obj.get("signup_path") or ""), login_path=str(obj.get("login_path") or ""),
+                      verify_path=str(obj.get("verify_path") or ""),
+                      accept_terms=obj.get("accept_terms", False) is True)
     if not 1 <= ta.max_accounts <= 10:
         raise ScopeError("test_accounts.max_accounts must be between 1 and 10")
-    for k in ("signup_path", "login_path"):
+    for k in ("signup_path", "login_path", "verify_path"):
         v = getattr(ta, k)
         if v and not v.startswith("/"):
             raise ScopeError(f"test_accounts.{k} must start with /")
@@ -472,9 +488,12 @@ def _test_accounts(obj) -> TestAccounts:
 def _approval(obj) -> ApprovalPolicy:
     if obj is None:
         return ApprovalPolicy()
-    if not isinstance(obj, dict) or set(obj) - {"timeout_seconds", "auto_approve"}:
-        raise ScopeError("approval takes timeout_seconds and auto_approve")
-    pol = ApprovalPolicy(timeout_seconds=int(obj.get("timeout_seconds", 600)))
+    if not isinstance(obj, dict) or set(obj) - {"timeout_seconds", "auto_approve", "writes"}:
+        raise ScopeError("approval takes timeout_seconds, auto_approve and writes")
+    pol = ApprovalPolicy(timeout_seconds=int(obj.get("timeout_seconds", 600)),
+                         writes=str(obj.get("writes", "own_objects")))
+    if pol.writes not in ("own_objects", "ask"):
+        raise ScopeError("approval.writes must be own_objects (no prompts; EVA's own accounts only) or ask")
     if not 10 <= pol.timeout_seconds <= 3600:
         raise ScopeError("approval.timeout_seconds must be between 10 and 3600")
     for e in obj.get("auto_approve") or []:

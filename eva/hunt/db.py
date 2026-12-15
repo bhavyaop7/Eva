@@ -55,6 +55,9 @@ class HuntDB:
                           ("ended_run", "TEXT"), ("ended_reason", "TEXT")):
             if col not in have:  # program folders made before these columns
                 self._db.execute(f"ALTER TABLE memory ADD COLUMN {col} {decl}")
+        have = {r[1] for r in self._db.execute("PRAGMA table_info(candidates)")}
+        if "dup_risk" not in have:  # Phase 15: duplicate-risk estimate (eva/duprisk.py)
+            self._db.execute("ALTER TABLE candidates ADD COLUMN dup_risk TEXT")
         self._db.commit()
         self._lock = threading.Lock()
 
@@ -146,7 +149,7 @@ class HuntDB:
 
     def set_candidate(self, cid: str, **fields) -> None:
         for k, v in fields.items():
-            if k not in ("status", "validation", "triage"):
+            if k not in ("status", "validation", "triage", "dup_risk"):
                 raise ValueError(k)
             self.execute(f"UPDATE candidates SET {k} = ? WHERE id = ?",
                          (json.dumps(v) if not isinstance(v, str) else v, cid))
@@ -201,7 +204,7 @@ class HuntDB:
 def _decode(row: dict) -> dict:
     d = dict(row)
     d.pop("seq", None)
-    for k in ("evidence_ids", "poc", "validation", "triage"):
+    for k in ("evidence_ids", "poc", "validation", "triage", "dup_risk"):
         if d.get(k):
             try:
                 d[k] = json.loads(d[k])

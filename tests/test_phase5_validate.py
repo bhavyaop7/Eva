@@ -233,7 +233,10 @@ class NothingSubmits(unittest.TestCase):
                    os.path.join("eva", "scope", "proxy.py"),
                    # kb/importer.py: `eva kb import` downloads one pinned file (Devox's knowledge base) from
                    # media.githubusercontent.com and checks its sha256; never a target, never at run time.
-                   os.path.join("eva", "kb", "importer.py")}
+                   os.path.join("eva", "kb", "importer.py"),
+                   # assets.py: `eva assets --discover` reads certificate-transparency names for a
+                   # scope.yaml wildcard from crt.sh (a fixed https URL); never a target.
+                   os.path.join("eva", "assets.py")}
         net = re.compile(r"urlopen|HTTPConnection|HTTPSConnection|socket\.|requests\.|http\.client|smtplib")
         offenders = []
         for base, _, files in os.walk(os.path.join(helpers.ROOT, "eva")):

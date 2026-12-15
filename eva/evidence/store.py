@@ -176,6 +176,13 @@ class EvidenceStore:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def query(self, sql: str, args) -> list[tuple]:
+        """A read-only SELECT on this store (for the gateway's own checks)."""
+        if not sql.lstrip().upper().startswith("SELECT"):
+            raise ValueError("query takes a SELECT")
+        with self._lock:
+            return [tuple(r) for r in self._db.execute(sql, list(args)).fetchall()]
+
     def refusals(self) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT * FROM gate_log ORDER BY seq").fetchall()

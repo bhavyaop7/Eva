@@ -27,3 +27,6 @@ programs/*/eva/
 programs/*/toolbox/
 programs/*/service/
 /.dashboard/
+programs/*/assets.json
+programs/*/surface/
+programs/*/drafts/

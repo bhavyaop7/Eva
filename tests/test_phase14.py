@@ -450,7 +450,7 @@ class DashboardScopes(unittest.TestCase):
         self.assertEqual(len(hist), 1)
         _, page, _ = self.c.req("GET", h["Location"])
         self.assertIn("Saved.", page)
-        self.assertIn("not given", page)  # a go never comes from the dashboard
+        self.assertIn("scope.yaml is your go (start: auto)", page)  # the saved file is the go
 
     def test_new_program(self):
         _, page, _ = self.c.req("GET", "/new")

@@ -40,7 +40,8 @@ class Route(unittest.TestCase):
         self.lab = AuthLab()
         sc = helpers.base_scope(hosts=[f"127.0.0.1:{self.lab.port}"],
                                 methods={"allowed": ["GET", "HEAD", "OPTIONS", "POST"], "need_approval": ["POST"]},
-                                approval={"auto_approve": [{"method": "POST", "path": "/signup", "max_uses": 1},
+                                approval={"writes": "ask",
+                                          "auto_approve": [{"method": "POST", "path": "/signup", "max_uses": 1},
                                                            {"method": "POST", "path": "/login", "max_uses": 1}]})
         self.pdir = helpers.make_program(sc, sessions=False)
         self.gw = Gateway(parse_scope(sc), self.pdir)

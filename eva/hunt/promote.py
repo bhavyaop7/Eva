@@ -86,9 +86,16 @@ def _evidence_lines(egress, ids: list[str]) -> str:
 
 
 def draft(program_dir: str, scope, cand: dict, validation: dict, triage: dict, egress) -> str:
+    """Your programs/<p>/report_template.md if you saved one; otherwise EVA's full draft
+    in the bug_report_writer format (eva/reportgen.py)."""
     tpl_path = os.path.join(program_dir, "report_template.md")
     if not os.path.exists(tpl_path):
-        tpl_path = DEFAULT_TEMPLATE
+        from .. import reportgen
+
+        full = {**cand, "validation": validation, "triage": triage,
+                "status": cand.get("status") if cand.get("status") not in (None, "unproven") else "validated"}
+        get = (lambda eid: egress.evidence(eid)) if egress is not None else (lambda eid: None)
+        return reportgen.render(program_dir, scope, full, get)
     with open(tpl_path, encoding="utf-8") as fh:
         tpl = fh.read()
     poc = cand["poc"]

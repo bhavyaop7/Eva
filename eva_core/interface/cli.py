@@ -1,3 +1,4 @@
+import asyncio  # Eva change
 import atexit
 import contextlib
 import logging
@@ -247,6 +248,15 @@ async def run_cli(args: Any) -> None:  # noqa: PLR0915
             update_thread = threading.Thread(target=update_status, daemon=True)
             update_thread.start()
 
+            # Eva change: eva say / pause / resume / stop / live and the dashboard's Live panel.
+            from eva_core.interface import control as eva_control  # Eva change
+
+            control_task = None  # Eva change
+            if eva_control.control_dir():  # Eva change
+                control_task = asyncio.create_task(  # Eva change
+                    eva_control.watch(coordinator, eva_control.control_dir())  # Eva change
+                )  # Eva change
+
             try:
                 logger.info(
                     "CLI launching scan: run_name=%s targets=%d interactive=%s",
@@ -267,6 +277,10 @@ async def run_cli(args: Any) -> None:  # noqa: PLR0915
                     coordinator=coordinator,
                 )
             finally:
+                if control_task is not None:  # Eva change
+                    control_task.cancel()  # Eva change
+                    with contextlib.suppress(BaseException):  # Eva change
+                        await control_task  # Eva change
                 stop_updates.set()
                 update_thread.join(timeout=1)
                 with contextlib.suppress(Exception):

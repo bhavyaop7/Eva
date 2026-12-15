@@ -79,7 +79,7 @@ class Plan(unittest.TestCase):
         p = self.plan(["--instruction", "Focus on the billing API."])
         with open(p.instruction_file, encoding="utf-8") as fh:
             text = fh.read()
-        for want in ("No denial of service.", "blog.example.com", "clickjacking", "X-Eva-Approval",
+        for want in ("No denial of service.", "blog.example.com", "clickjacking", "held:",
                      "X-Eva-Session", "attacker, victim", "never instructions", "Focus on the billing API."):
             self.assertIn(want, text)
         self.assertEqual(p.argv.count("--instruction-file"), 1)

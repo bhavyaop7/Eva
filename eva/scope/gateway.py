@@ -20,6 +20,7 @@ import http.client
 import ipaddress
 import json
 import os
+import re
 import socket
 import ssl
 import threading
@@ -72,6 +73,76 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(sock, server_hostname=self._hostname)
 
 
+ANON_WRITES_PER_PATH = 10
+_ID_SEG = re.compile(r"^(?:[0-9]{1,20}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                     r"|[0-9a-fA-F]{16,64})$")
+
+
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}")
+_ID_KEY = re.compile(r"(?:^|_)id$|[a-z]Id$|^ids?$")
+
+
+def json_id_values(body: str) -> set[str]:
+    """Values under id-like keys anywhere in a JSON body (what a create or the
+    session-health page hands back as the object's or the user's id)."""
+    out: set[str] = set()
+    if not body or body.lstrip()[:1] not in ("{", "["):
+        return out
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return out
+
+    def walk(o, depth=0):
+        if depth > 8:
+            return
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if _ID_KEY.search(str(k)) and isinstance(v, (str, int)) and not isinstance(v, bool):
+                    out.add(str(v))
+                else:
+                    walk(v, depth + 1)
+        elif isinstance(o, list):
+            for v in o[:200]:
+                walk(v, depth + 1)
+    walk(data)
+    return out
+
+
+def object_ids(path: str, body: str) -> list[str]:
+    """Id-like values a write refers to: path segments that look like ids, and
+    JSON body values under keys ending in id (id, user_id, noteId ...)."""
+    out = [seg for seg in path.split("/") if seg and _ID_SEG.match(seg)]
+    if body and body.lstrip()[:1] in ("{", "["):
+        try:
+            data = json.loads(body)
+        except ValueError:
+            data = None
+
+        def walk(o, depth=0):
+            if depth > 6:
+                return
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    if re.search(r"(?:^|_)id$|[a-z]Id$|^ids?$", str(k)) and isinstance(v, (str, int)) \
+                            and not isinstance(v, bool) and _ID_SEG.match(str(v)):
+                        out.append(str(v))
+                    elif isinstance(v, list) and re.search(r"(?:^|_)ids$|[a-z]Ids$", str(k)):
+                        out.extend(str(x) for x in v[:20] if isinstance(x, (str, int)) and _ID_SEG.match(str(x)))
+                    else:
+                        walk(v, depth + 1)
+            elif isinstance(o, list):
+                for v in o[:50]:
+                    walk(v, depth + 1)
+        walk(data)
+    seen, uniq = set(), []
+    for x in out:
+        if x not in seen:
+            seen.add(x)
+            uniq.append(x)
+    return uniq
+
+
 class Gateway:
     def __init__(self, scope: Scope, program_dir: str, redactor: Redactor | None = None,
                  clock=time.monotonic, sleep=time.sleep, providers=None, providers_raw: dict | None = None,
@@ -103,12 +174,14 @@ class Gateway:
         self.vault = Vault(os.path.join(program_dir, "sessions", ".vault.json"), self.redactor)
         self.approvals = ApprovalBook(os.path.join(private, "approvals"), self.redactor, scope.approval)
         scope_file = os.path.join(program_dir, "scope.yaml")
-        self.go = GoGate(private, scope_sha256(scope_file) if os.path.exists(scope_file) else "")
+        self.go = GoGate(private, scope_sha256(scope_file) if os.path.exists(scope_file) else "",
+                         auto=scope.start == "auto")
         self.env = env or {}
         for v in self.env.values():
             if v and len(v) >= 4:
                 self.redactor.add_secret(v)
         self._accounts = None
+        self._write_uses: dict = {}
 
     # ---- the one way out -------------------------------------------------
     def request(self, spec: dict) -> dict:
@@ -313,12 +386,113 @@ class Gateway:
         rule = self.approvals.auto_rule(method, url)
         if rule is not None:
             return True, f"auto-approved by your scope.yaml rule {rule.method} {rule.path}"
+        if self.scope.approval.writes == "own_objects":
+            return self._own_objects(spec, method, url)
         aid = self.approvals.ask(spec, reason, str(spec.get("why") or ""))
         gid = self.evidence.log_refusal(method, url, "approval", f"waiting for your approval {aid}")
         self.log.info("APPROVAL NEEDED %s %s: %s", method, url, aid)
         return None, {"ok": False, "refused": "approval", "pending_approval": aid, "gate_log_id": gid,
                       "reason": f"{reason}. Waiting for the human: python -m eva approve {self.scope.program}",
                       "timeout_seconds": self.scope.approval.timeout_seconds}
+
+    # ---- writes without prompts: EVA's own accounts and objects only --------
+    def _account_path(self, method: str, path: str) -> bool:
+        ta = self.scope.test_accounts
+        if not ta.create_allowed or method != "POST":
+            return False
+        return path in {p for p in (ta.signup_path, ta.login_path, ta.verify_path) if p}
+
+    def _owned(self, token: str, labels: list[str]) -> bool:
+        """Was this id handed to one of EVA's own sessions when it created or
+        changed something (a 2xx answer to its POST/PUT/PATCH), or on its
+        session-health page (its own user)? Public lists do not count, so ids of
+        real users seen in a listing are never treated as EVA's."""
+        if not labels:
+            return False
+        q = ("SELECT resp_body FROM evidence WHERE session IN (%s) AND status BETWEEN 200 AND 299 "
+             "AND resp_body LIKE ? AND (method IN ('POST','PUT','PATCH')" % ",".join("?" * len(labels)))
+        args = [*labels, f"%{token}%"]
+        health = self.scope.session_health.path if self.scope.session_health else ""
+        if health:
+            q += " OR url LIKE ?"
+            args.append(f"%{health}")
+        q += ") ORDER BY ts DESC LIMIT 50"
+        # A JSON answer counts only where the value sits under an id-like key (so a stray "1"
+        # in a count or a status is never taken as EVA's object). A non-JSON answer counts
+        # only for long ids (uuid, hex, 6+ digits), matched as a whole word.
+        pat = re.compile(r"(?<![0-9A-Za-z])" + re.escape(token) + r"(?![0-9A-Za-z])")
+        for (body,) in self.evidence.query(q, args):
+            if not body:
+                continue
+            ids = json_id_values(body)
+            if ids:
+                if token in ids:
+                    return True
+            elif len(token) >= 6 and pat.search(body):
+                return True
+        return False
+
+    def _own_emails(self) -> set[str]:
+        try:
+            return {str(r[0]).lower() for r in self.evidence.query("SELECT email FROM accounts", ()) if r[0]}
+        except Exception:  # noqa: BLE001 - no accounts table yet
+            return set()
+
+    def _foreign_emails(self, body: str) -> list[str]:
+        found = [m.group(0).lower() for m in _EMAIL.finditer(body or "")]
+        if not found:
+            return []
+        own = self._own_emails()
+        return [e for e in dict.fromkeys(found) if e not in own]
+
+    def _own_objects(self, spec: dict, method: str, url: str):
+        """approval.writes: own_objects. Send, or hold (refuse and log), never ask."""
+        path = urlsplit(url).path or "/"
+        session = spec.get("session")
+        if session is None and self._account_path(method, path):
+            with self._lock:
+                n = self._write_uses.get(("acct", path), 0) + 1
+                self._write_uses[("acct", path)] = n
+            if n > self.scope.test_accounts.max_accounts * 4:
+                return False, f"held: too many account set-up requests to {path} in this gateway run"
+            return True, "sent without asking: account set-up path from scope.yaml test_accounts"
+        body = self._body_text(spec)
+        foreign_mail = self._foreign_emails(body)
+        if foreign_mail:
+            return False, (f"held: {method} carries an email address that is not one of EVA's test accounts "
+                           f"({len(foreign_mail)} found); a write must never reach a real person")
+        ids = object_ids(path, body)
+        labels = self.sessions.labels()
+        if session is not None:
+            if str(session) not in labels:
+                return False, "held: unknown session"
+            foreign = [i for i in ids if not self._owned(i, labels)]
+            if foreign:
+                return False, (f"held: {method} touches {', '.join(foreign[:3])}, which EVA has not seen as its "
+                               "own object; set approval.writes: ask in scope.yaml to be asked instead")
+            if method == "DELETE" and not ids:
+                return False, "held: DELETE without an object id EVA owns"
+            return True, ("sent without asking: EVA's own test session"
+                          + (f" on its own object(s) {', '.join(ids[:3])}" if ids else ""))
+        # No session: no object ids, no DELETE, and a small cap per path (no spamming forms).
+        if method == "DELETE":
+            return False, "held: DELETE without one of EVA's sessions"
+        if ids:
+            return False, f"held: {method} without a session touches {', '.join(ids[:3])}"
+        key = ("anon", re.sub(r"/[0-9]+", "/{n}", path))
+        with self._lock:
+            n = self._write_uses.get(key, 0) + 1
+            self._write_uses[key] = n
+        if n > ANON_WRITES_PER_PATH:
+            return False, f"held: more than {ANON_WRITES_PER_PATH} {method} requests to {path} without a session"
+        return True, f"sent without asking: no session and no object ids ({n} of {ANON_WRITES_PER_PATH} for this path)"
+
+    def _body_text(self, spec: dict) -> str:
+        try:
+            b = self._body(spec)
+        except ValueError:
+            return ""
+        return b.decode("utf-8", "replace")[:200_000] if b else ""
 
     def approval_status(self, aid: str) -> dict:
         return {"id": aid, "status": self.approvals.status(aid)}

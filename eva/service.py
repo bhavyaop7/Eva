@@ -33,12 +33,26 @@ from .core.redact import Redactor
 
 STATE_FILE = "state.json"
 LOG_FILE = "serve.log"
+START_FILE = "start-now"
 HEARTBEAT_S = 15
 MAX_BACKOFF_S = 3600
 
 
 def service_dir(program_dir: str) -> str:
     return os.path.join(program_dir, "service")
+
+
+def request_start(program_dir: str) -> str:
+    """Ask a running `eva serve` for this program to start a scan now (it checks every second)."""
+    os.makedirs(service_dir(program_dir), exist_ok=True)
+    with open(os.path.join(service_dir(program_dir), START_FILE), "w", encoding="utf-8") as fh:
+        fh.write(str(time.time()))
+    st = read_state(program_dir)
+    if not st or st.get("status") == "stopped" or time.time() - float(st.get("heartbeat", 0)) > 120:
+        return "no service is running for this program, so nothing starts yet; run eva serve (or eva hunt)"
+    if st.get("status") == "running":
+        return "a scan is already running; the next one starts right after it"
+    return "the service starts a scan within a few seconds"
 
 
 def read_state(program_dir: str) -> dict:
@@ -153,7 +167,21 @@ class Service:
         self._save(next_run_at=_iso(until))
         self.log.info("next check in %d s: %s", int(seconds), why)
         while not self.stop_event.is_set() and self.clock() < until:
+            if self.take_start_request():
+                self.log.info("starting now: you asked from the dashboard or eva start")
+                break
             self._sleep(min(1.0, max(0.0, until - self.clock())))
+
+    def take_start_request(self) -> bool:
+        """A start-now request (dashboard Start hunt button or `eva start`) ends the wait early."""
+        p = os.path.join(service_dir(self.program_dir), START_FILE)
+        try:
+            os.remove(p)
+            return True
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return False
 
     def request_stop(self, *_a) -> None:
         self.log.info("stop requested; the current scan stops at its next checkpoint")
@@ -185,7 +213,12 @@ class Service:
                 self.log.info("%s", line[1])
 
         bus.subscribe(show)
-        return run_hunt(rt.ctx, events=bus, mode=self.mode, notes=[], control=control)
+        from .live import ClassicWatcher
+        watcher = ClassicWatcher(self.program_dir, control).start()  # eva pause / resume / stop
+        try:
+            return run_hunt(rt.ctx, events=bus, mode=self.mode, notes=[], control=control)
+        finally:
+            watcher.close()
 
     def run_once(self) -> tuple[str, str]:
         from .app import AppError

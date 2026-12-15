@@ -233,6 +233,13 @@ class GoTuiRuntime:
 
     async def _run_scan(self) -> None:
         image = str(load_settings().runtime.image or "eva-sandbox:latest")
+        from eva_core.interface import control as eva_control  # Eva change
+
+        control_task = None  # Eva change
+        if eva_control.control_dir():  # Eva change: eva say / pause / resume / stop from outside
+            control_task = asyncio.create_task(  # Eva change
+                eva_control.watch(self.coordinator, eva_control.control_dir())  # Eva change
+            )  # Eva change
         try:
             await run_eva_scan(
                 scan_config=self.scan_config,
@@ -267,6 +274,10 @@ class GoTuiRuntime:
             self.controller.error = str(exc)
             self.controller.scan_state = "failed"
         finally:
+            if control_task is not None:  # Eva change
+                control_task.cancel()  # Eva change
+                with contextlib.suppress(BaseException):  # Eva change
+                    await control_task  # Eva change
             with contextlib.suppress(Exception):
                 await self._sync_agent_state()
             self.controller.notify_changed()

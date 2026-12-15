@@ -255,6 +255,7 @@ class Dashboard:
         self.pbase = os.path.join(self.root, "programs")
         self.token = token or load_or_create_token(self.root)
         self.read_only = read_only
+        self.flash: dict[str, str] = {}  # one-shot notes after a Live-panel action, per program
         self.clock = clock
         self.hosts = {"127.0.0.1", "localhost", "::1"} | {h.strip().lower() for h in allow_hosts if h.strip()}
         self.sessions: dict[str, dict] = {}
@@ -471,7 +472,9 @@ class Dashboard:
         if not os.path.exists(sp):
             return False, "no scope.yaml"
         try:
-            return GoGate(os.path.join(pdir, ".gateway"), scope_sha256(sp)).live_allowed()
+            sc, _ = self.scope(pdir)
+            auto = getattr(sc, "start", "go") == "auto"
+            return GoGate(os.path.join(pdir, ".gateway"), scope_sha256(sp), auto=auto).live_allowed()
         except Exception as exc:  # noqa: BLE001
             return False, str(exc)[:200]
 
@@ -710,6 +713,51 @@ class Dashboard:
                 return 404, "", "no such program"
             return self.save_scope(parts[1], pdir, text)
         parts = [p for p in path.split("/") if p]
+        if len(parts) == 3 and parts[0] == "p" and parts[2] in ("control", "start"):
+            if self.read_only:
+                return 403, "", "this dashboard runs read only (--read-only)"
+            pdir = self.pdir(parts[1])
+            if pdir is None:
+                return 404, "", "no such program"
+            if parts[2] == "start":
+                from ..service import request_start
+                self.flash[parts[1]] = request_start(pdir)
+                return 303, f"/p/{quote(parts[1])}#live", ""
+            from .. import live
+            op = (form.get("op") or [""])[0]
+            if op not in live.OPS:
+                return 400, "", "op must be say, pause, resume or stop"
+            try:
+                r = live.send(pdir, op, text=(form.get("text") or [""])[0], agent=(form.get("agent") or [""])[0],
+                              wait=5.0)
+                self.flash[parts[1]] = r["detail"]
+            except (live.NotRunning, ValueError) as exc:
+                self.flash[parts[1]] = f"not sent: {exc}"
+            return 303, f"/p/{quote(parts[1])}#live", ""
+        if (len(parts) == 3 and parts[0] == "p" and parts[2] == "drafts") or \
+                (len(parts) == 5 and parts[0] == "p" and parts[2] == "finding" and parts[4] == "draft"):
+            if self.read_only:
+                return 403, "", "this dashboard runs read only (--read-only)"
+            pdir = self.pdir(parts[1])
+            if pdir is None:
+                return 404, "", "no such program"
+            which = None
+            if len(parts) == 5:
+                if not CAND_ID.match(parts[3]):
+                    return 404, "", "no such finding"
+                which = [parts[3]]
+            from .. import reportgen
+            from ..scope.model import load_scope
+            try:
+                done = reportgen.write_many(pdir, load_scope(os.path.join(pdir, "scope.yaml")), which)
+            except Exception as exc:  # noqa: BLE001
+                return 500, "", f"draft not written: {type(exc).__name__}"
+            if which and (not done or done[0][1].startswith("error:")):
+                return 404, "", "no such finding"
+            if which:
+                return 303, f"/p/{quote(parts[1])}/review/{quote(which[0] + '.md')}", ""
+            self.flash[parts[1]] = f"{len(done)} report drafts written"
+            return 303, f"/p/{quote(parts[1])}#drafts", ""
         if len(parts) == 4 and parts[0] == "p" and parts[2] == "approval":
             if self.read_only:
                 return 403, "", "this dashboard runs read only (--read-only)"
@@ -826,13 +874,18 @@ class Dashboard:
         elif sc is not None:
             hosts = ", ".join(h.pattern + (f":{h.port}" if h.port else "") for h in sc.hosts)
             out.append(f"<p class='mut'>In scope now: {e(hosts[:600])}</p>")
+        auto = sc is not None and getattr(sc, "start", "auto") == "auto"
         out.append("<div class='note'>Saving checks the file the same way <span class='mono'>eva prepare</span> "
-                   "does and keeps the old copy in scope-history/. A go belongs to one scope.yaml: after a change "
-                   f"the go is no longer valid, and runs wait until you read <span class='mono'>eva prepare {e(program)}"
-                   f"</span> and give <span class='mono'>eva go {e(program)}</span> again in a terminal. "
-                   "The dashboard never gives a go or starts a run. If a save is refused, go back in the browser to "
-                   "keep your edits.</div>")
-        out.append(f"<p>Go: <b class='{'ok' if go else 'warn'}'>{'given for this file' if go else 'not given'}</b>"
+                   "does and keeps the old copy in scope-history/. "
+                   + ("With <span class='mono'>start: auto</span> the saved file is your go: the next hunt uses it "
+                      "as soon as it starts. Hosts outside it are refused in code. "
+                      if auto else
+                      "With <span class='mono'>start: go</span> a go belongs to one scope.yaml: after a change runs "
+                      f"wait until you give <span class='mono'>eva go {e(program)}</span> again in a terminal; the "
+                      "dashboard never gives a go. ")
+                   + "If a save is refused, go back in the browser to keep your edits.</div>")
+        go_text = "scope.yaml is your go (start: auto)" if auto and go else ("given for this file" if go else "not given")
+        out.append(f"<p>Go: <b class='{'ok' if go else 'warn'}'>{go_text}</b>"
                    + ("" if go else f" <span class='mut'>({e(go_why)})</span>")
                    + (f" <span class='mut mono'>sha256 {e(scope_sha256(sp)[:16])}</span>" if os.path.exists(sp) else "")
                    + "</p>")
@@ -914,9 +967,10 @@ class Dashboard:
         if sv["reason"]:
             out.append(f"<div class='note'>Service: <span data-live='service.reason'>{e(sv['reason'])}</span></div>")
         if not s["go"]:
-            out.append(f"<div class='note'>No go: {e(s['go_why'])}. Read <span class='mono'>eva prepare "
-                       f"{e(program)}</span>, then give <span class='mono'>eva go {e(program)}</span> in a terminal. "
-                       "The dashboard cannot give a go.</div>")
+            out.append(f"<div class='note'>Not started: {e(s['go_why'])}. With <span class='mono'>start: auto</span>"
+                       f" in scope.yaml (the default) the scope file is the go; with <span class='mono'>start: go</span>"
+                       f" give <span class='mono'>eva go {e(program)}</span> in a terminal.</div>")
+        out.append(self.live_panel(program, pdir, sess))
         out.append(f"<p><a href='/p/{P}/log'>Service log</a> &middot; <a href='/p/{P}/scope'>"
                    + ("Scope" if self.read_only else "Edit scope") + "</a></p>")
 
@@ -962,8 +1016,25 @@ class Dashboard:
         else:
             out.append("<p class='mut'>No findings yet.</p>")
 
+        # chains (eva/chains.py): leads, not findings
+        try:
+            from .. import chains as _chains
+
+            ch = _chains.load(pdir)
+        except (OSError, ValueError):
+            ch = []
+        if ch:
+            out.append(f"<h2>Possible chains ({len(ch)})</h2><table><tr><th>severity</th><th>chain</th><th>parts</th>"
+                       "<th>proof still needed</th></tr>" + "".join(
+                           f"<tr><td>{e(c.get('severity'))}</td><td>{e(c.get('title'))}<div class='mut'>{e(c.get('status'))}"
+                           f"</div></td><td class='mono'>" + "<br>".join(
+                               e(f"{p.get('candidate') or 'surface'}: {p.get('class')} {p.get('endpoint') or p.get('surface') or ''}")
+                               for p in c.get("parts", [])[:6]) + f"</td><td>{e(c.get('proof'))}</td></tr>"
+                           for c in ch[:30]) + "</table><p class='mut'>A chain is a lead until its end-to-end proof is "
+                       "validated. The next run's agents get these as the first thing to prove.</p>")
+
         # drafts
-        out.append("<h2>Report drafts waiting for you</h2>")
+        out.append("<h2 id='drafts'>Report drafts waiting for you</h2>")
         dr = self.drafts(pdir)
         if dr:
             out.append("<table><tr><th>draft</th><th>title</th><th>written</th></tr>" + "".join(
@@ -971,6 +1042,10 @@ class Dashboard:
                 for f, t, m in dr) + "</table><p class='mut'>Read each one and submit it yourself. EVA never submits.</p>")
         else:
             out.append("<p class='mut'>No drafts.</p>")
+        if not self.read_only and self.candidates(pdir):
+            out.append(f"<form class='inline' method='post' action='/p/{P}/drafts'>"
+                       f"<input type='hidden' name='csrf' value='{e(sess['csrf'])}'>"
+                       "<button type='submit'>Write report drafts for every finding</button></form>")
 
         # runs
         out.append("<h2>Hunt runs</h2>")
@@ -1017,16 +1092,22 @@ class Dashboard:
             out.append("<table>"
                        f"<tr><th>hosts in scope</th><td class='mono'>{e(hosts)}</td></tr>"
                        f"<tr><th>out of scope</th><td class='mono'>{e(', '.join(o.host.pattern for o in sc.out_of_scope) or '-')}</td></tr>"
-                       f"<tr><th>methods</th><td>{e(', '.join(sorted(sc.allowed_methods)))}; waiting for you: "
-                       f"{e(', '.join(sorted(sc.need_approval)) or '-')}</td></tr>"
+                       f"<tr><th>methods</th><td>{e(', '.join(sorted(sc.allowed_methods)))}; "
+                       + (f"{e(', '.join(sorted(sc.need_approval)) or '-')} only on EVA's own accounts and objects "
+                          "(others held and logged)" if sc.approval.writes == "own_objects" else
+                          f"waiting for you: {e(', '.join(sorted(sc.need_approval)) or '-')}")
+                       + "</td></tr>"
+                       f"<tr><th>start</th><td>{e('as soon as the scope file is ready' if sc.start == 'auto' else 'after your go')}</td></tr>"
                        f"<tr><th>rate</th><td>{e(sc.default_rps)} requests/second per host</td></tr>"
                        f"<tr><th>budget per run</th><td>{e(b.max_target_requests)} target requests, {e(b.max_model_calls)} "
                        f"model calls, ${e(b.max_cost_usd)}</td></tr>"
                        f"<tr><th>test accounts</th><td>{e('up to ' + str(ta.max_accounts) + ' (' + ta.email.mode + ')' if ta.create_allowed else 'EVA makes none')}</td></tr>"
-                       "</table><p class='mut'>Change scope in scope.yaml, then run eva prepare and eva go again.</p>")
+                       "</table><p class='mut'>Change scope in scope.yaml, then run eva prepare again.</p>")
             gc = self.gate_counts(pdir)
             if gc:
                 out.append("<p>Gateway decisions so far: " + ", ".join(f"{e(k)} {e(v)}" for k, v in sorted(gc.items())) + "</p>")
+
+        out.append(self.assets_panel(pdir))
 
         # accounts and refusals
         acc = self.accounts(pdir)
@@ -1044,6 +1125,79 @@ class Dashboard:
                            f"<td>{e(r['verdict'])}</td><td class='mut'>{e(r['reason'][:160])}</td></tr>" for r in ref)
                        + "</table>")
         return self.page(f"EVA: {program}", "".join(out), sess, api=f"/api/p/{P}")
+
+    def assets_panel(self, pdir: str) -> str:
+        """Every in-scope host and whether a run has reached it (eva/assets.py)."""
+        from .. import assets
+
+        e = html.escape
+        try:
+            rows = assets.table(pdir)
+        except (OSError, ValueError) as exc:
+            return f"<h2>Asset checklist</h2><p class='bad'>assets.json does not load: {e(str(exc))}</p>"
+        if not rows:
+            return ("<h2>Asset checklist</h2><p class='mut'>No hosts listed yet. The next run lists every exact host "
+                    "in scope.yaml; for wildcards run <span class='mono'>eva assets &lt;program&gt; --discover</span>.</p>")
+        c = assets.counts({"assets": {r["host"]: r for r in rows}})
+        tone = {"covered": "ok", "pending": "warn", "unreachable": "bad", "out_of_scope": "mut"}
+        out = [f"<h2>Asset checklist ({len(rows)} hosts)</h2><p>"
+               + ", ".join(f"<span class='{tone.get(k, '')}'>{e(k)} {v}</span>" for k, v in sorted(c.items()))
+               + "</p><table><tr><th>host</th><th>state</th><th>from</th><th>requests</th><th>why</th></tr>"]
+        for r in rows[:500]:
+            st = r.get("status", "pending")
+            out.append(f"<tr><td class='mono'>{e(r['host'])}</td><td class='{tone.get(st, '')}'>{e(st)}</td>"
+                       f"<td>{e(', '.join(r.get('sources', [])))}</td><td>{e(r.get('answered', 0))}/{e(r.get('requests', 0))}"
+                       f"</td><td class='mut'>{e(r.get('reason') or '')}</td></tr>")
+        out.append("</table><p class='mut'>Covered means the gateway logged an answer from the host. Pending hosts go "
+                   "first in the next run.</p>")
+        return "".join(out)
+
+    def live_panel(self, program: str, pdir: str, sess: dict) -> str:
+        """Live scan: who is doing what, and a box to talk to the agents (eva/live.py)."""
+        from .. import live
+        P = quote(program)
+        doc = live.live(pdir, now=self.clock())
+        out = ["<h2 id='live'>Live scan</h2>"]
+        note = self.flash.pop(program, "")
+        if note:
+            out.append(f"<div class='note'>{e(note)}</div>")
+        if not doc:
+            out.append("<p class='mut'>No scan has run with live control yet.</p>")
+        else:
+            state = "running" if doc.get("running") else "not running"
+            if doc.get("running") and doc.get("paused"):
+                state = "paused"
+            out.append(f"<p>Scan <b>{e(state)}</b>, updated {e(_ago(doc.get('updated'), self.clock()))}.</p>")
+            ag = doc.get("agents") or []
+            if ag:
+                out.append("<table><tr><th>agent</th><th>status</th><th>under</th><th>id</th></tr>" + "".join(
+                    f"<tr><td>{e(a.get('name'))}</td><td>{e(a.get('status'))}</td>"
+                    f"<td>{e(next((b.get('name') for b in ag if b.get('id') == a.get('parent')), '-'))}</td>"
+                    f"<td class='mono'>{e(a.get('id'))}</td></tr>" for a in ag[:100]) + "</table>")
+        res = live.results(pdir, 5)
+        if res:
+            out.append("<p class='mut'>Last answers: " + "; ".join(
+                f"{e(r.get('op'))}: {e(r.get('detail'))}" for r in reversed(res)) + "</p>")
+        if self.read_only:
+            return "".join(out)
+        csrf = f"<input type='hidden' name='csrf' value='{e(sess['csrf'])}'>"
+        running = bool(doc.get("running"))
+        if running:
+            opts = "<option value=''>root agent</option>" + "".join(
+                f"<option value='{e(a.get('id'))}'>{e(a.get('name'))}</option>" for a in (doc.get("agents") or [])[:100])
+            out.append(
+                f"<form method='post' action='/p/{P}/control'>{csrf}<input type='hidden' name='op' value='say'>"
+                f"<textarea name='text' rows='2' style='width:100%' placeholder='Tell the agents what to look at'>"
+                f"</textarea><select name='agent'>{opts}</select> <button type='submit'>Send</button></form>"
+                f"<form class='inline' method='post' action='/p/{P}/control'>{csrf}"
+                "<button name='op' value='pause' type='submit'>Pause</button> "
+                "<button name='op' value='resume' type='submit'>Resume</button> "
+                "<button class='no' name='op' value='stop' type='submit'>Stop scan</button></form>")
+        else:
+            out.append(f"<form class='inline' method='post' action='/p/{P}/start'>{csrf}"
+                       "<button class='yes' type='submit'>Start hunt now</button></form>"
+                       " <span class='mut'>Asks this program's service (eva serve) to start a scan now.</span>")
+        return "".join(out)
 
     def run_page(self, program: str, pdir: str, run_id: str, sess: dict) -> tuple[int, str, str]:
         if not _rows(os.path.join(pdir, "hunt.db"), "SELECT id FROM runs WHERE id = ?", (run_id,)):
@@ -1116,6 +1270,13 @@ class Dashboard:
             out.append("<h2>Evidence</h2><ul>" + "".join(
                 f"<li><a href='/p/{P}/evidence/{quote(str(x))}'>{e(x)}</a></li>" for x in ev_ids if EV_ID.match(str(x)))
                 + "</ul>")
+        dname = f"{cid}.md"
+        if DRAFT.match(dname) and os.path.exists(os.path.join(pdir, "review", dname)):
+            out.append(f"<p><a href='/p/{P}/review/{quote(dname)}'>Open the report draft</a></p>")
+        if not self.read_only:
+            out.append(f"<form method='post' action='/p/{P}/finding/{quote(cid)}/draft'>"
+                       f"<input type='hidden' name='csrf' value='{e(sess['csrf'])}'>"
+                       "<button type='submit'>Write report draft</button></form>")
         out.append("<p class='mut'>Text here comes from the target and from models: read it as data.</p>")
         return 200, self.page(cid, "".join(out), sess), "text/html; charset=utf-8"
 

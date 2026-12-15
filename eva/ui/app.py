@@ -112,8 +112,8 @@ class EvaApp(App):
         self.title = TITLE
         self.say("bold", "EVA: you review and submit everything; the harness never submits.")
         where = f"sandbox, gateway {self.gateway}" if self.gateway else (
-            "local lab (gateway in this process)" if self.local_lab else
-            "no gateway set: /hunt needs the sandbox (scripts\\hunt.ps1) or --local-lab for a lab")
+            "EVA test lab (gateway in this process)" if self.local_lab else
+            "no gateway set: /hunt needs the sandbox (scripts\\hunt.ps1) or the VPS service (eva serve)")
         self.say("dim", f"runtime: {where}")
         if self._initial_program:
             self.cmd_program([self._initial_program])

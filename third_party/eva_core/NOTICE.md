@@ -48,3 +48,7 @@ Paths below are the current ones; the upstream path has eva_core/ in place of ev
 - tests_core/test_cloud_cli_runtime.py: the root-help test now checks that `eva cloud` is not listed.
 - eva_core/agents/prompt.py: every agent also loads the operator's shared skills named in
   EVA_SHARED_SKILLS (EVA sets them to its hunter playbook and proof standard), in the cached prefix.
+- eva_core/interface/control.py (new file): live control of a running scan from outside the process.
+  With EVA_CONTROL_DIR set, it reads commands appended to control.jsonl (say, pause, resume, stop),
+  answers each in control-log.jsonl and writes live.json (agents and their status).
+- eva_core/interface/cli.py, eva_core/interface/tui/runtime.py: start and stop that watcher with the scan.

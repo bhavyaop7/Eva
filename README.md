@@ -1,14 +1,16 @@
 # EVA
 
-A bug bounty harness for programs that have confirmed you may test them, and for local labs.
+A bug bounty harness for programs that have confirmed you may test them. It is built for bug
+bounty hunting only: no lab or CTF modes.
 Deterministic code owns scope, evidence, budgets and pass/fail. Model agents only decide where to
 look and what a result means. A human (you) reviews and submits everything; EVA never submits.
 
-Status: **Phases 1 to 13 built.** EVA's agent team (`eva_core/`) runs its agents, browser,
+Status: **Phases 1 to 15 built.** EVA's agent team (`eva_core/`) runs its agents, browser,
 terminal, Python and proxy tools in a sandbox whose only way out is EVA's scope gateway. Around it
 EVA keeps scope, approvals, the go step, test accounts, evidence, validators, cold review and
-memory. The code-first hunters still run with `--engine classic`. Phase 13 added a web dashboard
-and the measuring described below. Real providers (Claude, DeepSeek, GLM) are wired in but have
+memory. The code-first hunters still run with `--engine classic`. Phase 15 (below) made the scope
+file the go, added live control of a running scan, account creation with temp mail, an asset
+checklist, a two-account permission matrix, chains, duplicate risk and full report drafts. Real providers (Claude, DeepSeek, GLM) are wired in but have
 not been called with a real key yet, and no real agent scan against a live program has run yet
 (see `VERIFICATION.md`).
 
@@ -42,58 +44,39 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 `test-output-windows.txt`. Without Docker the sandbox tests are reported as skipped, not passed.
 Use Windows Terminal for the UI; the old console host draws Textual apps poorly.
 
-## Try it first: one command on the seeded lab
+## Start a hunt
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\scan.ps1 -Lab                      # terminal UI, deep mode
-powershell -ExecutionPolicy Bypass -File scripts\scan.ps1 -Lab -Mode quick -Headless # plain text + exit code
-.\.venv\Scripts\python.exe -m eva view eval-idor-lab                              # browse the report
+.\.venv\Scripts\python.exe -m eva init my-program        # then fill in programs\my-program\scope.yaml
+.\.venv\Scripts\python.exe -m eva accounts my-program --create   # attacker + victim with temp mail, if allowed
+.\.venv\Scripts\python.exe -m eva run my-program         # the agent team, now (or: eva hunt for the classic engine)
+.\.venv\Scripts\python.exe -m eva dashboard              # programs, live panel, Start hunt (needs eva serve), drafts
+.\.venv\Scripts\python.exe -m eva live my-program        # what every agent is doing now
+.\.venv\Scripts\python.exe -m eva say my-program "focus on the billing API"
+.\.venv\Scripts\python.exe -m eva draft my-program       # full report drafts in review\
 ```
 
-`-Lab` starts the seeded lab on this machine (no Docker) and scans it: session check, recon,
-hunters, code validator, cold triager, gates, then `report.md` and `report.html` in
-`programs\eval-idor-lab\runs\<run>\`. With the Demo provider in `deep` mode it finds all nine seeded bugs and
-rejects every trap.
+The scope file is your go (`start: auto`, the default): once `scope.yaml` lists the targets, a hunt
+starts when you start it, with no questions. Hosts outside `scope.yaml` are still refused in code.
+The hunter playbook (`eva/playbook/hunter.md`) is loaded first into every hunt, then the asset
+checklist, so every in-scope host is reached or carried to the next run with a reason.
 
-| mode | hunters | share of the scope.yaml budget |
+| mode | hunters (classic engine) | share of the scope.yaml budget |
 |---|---|---|
 | `quick` | access control (IDOR, BOLA, BFLA) | about a third |
 | `standard` | access control, exposure (private data without a login), reflection (reflected XSS) | about two thirds |
 | `deep` | those three plus open redirect, CORS and injection (SSTI, boolean SQL injection) | all of it |
 
-A mode only picks hunters and a share of the budget; `scope.yaml` stays the ceiling. If the
-program does not accept some bug classes, list them under `excluded_bug_classes:` in `scope.yaml`
-(for example `[open_redirect, cors]`): hunters for only those classes are skipped and no
-candidate of an excluded class is accepted. Hunters run
-one after another and split the run's model calls. `-Headless` exit codes: 0 finished with nothing
-promoted, 1 findings waiting for your review, 2 refused before starting, 3 the run did not finish.
-`-Instruction "text"` adds a note to each hunter's brief; it cannot change scope, budgets or gates.
-
-`eva view` serves a read-only page on 127.0.0.1 only. It prints one link with a random token;
-without it every page answers 403. It only answers GET and sends nothing anywhere.
-
-## The eval (local labs only)
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\eval.ps1 -Kind lab              # no Docker needed
-powershell -ExecutionPolicy Bypass -File scripts\eval.ps1 -Kind lab -Sandbox     # full sandbox path
-powershell -ExecutionPolicy Bypass -File scripts\eval.ps1 -Kind juiceshop        # OWASP Juice Shop container
-```
-
-Each prints true positives, false positives, missed bugs, steps, tokens and cost. With the Demo
-provider the hunter and triager are scripts, so these numbers measure the harness, not a model.
-Put real providers in `providers.yaml` and run it again to measure a model.
+If the program does not accept some bug classes, list them under `excluded_bug_classes:` in
+`scope.yaml` (for example `[open_redirect, cors]`). `-Instruction "text"` or `eva say` adds a note
+for the agents; it cannot change scope, budgets or gates. `eva view` serves a read-only report
+page on 127.0.0.1 only, behind a random token.
 
 ## The terminal UI
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\eva.ps1 -Program eval-idor-lab -LocalLab   # a lab
-powershell -ExecutionPolicy Bypass -File scripts\eva.ps1 -Program my-program -Sandbox       # a real program
+powershell -ExecutionPolicy Bypass -File scripts\eva.ps1 -Program my-program -Sandbox
 ```
-
-(For `-LocalLab` on the seeded lab, first run `python -m eva.eval.idor_lab` in another window
-and `python -m eva --root . eval lab --url http://127.0.0.1:8088 --out .` once to create the
-program folder.)
 
 A chat-style screen: the run streams into the log, you type at the bottom, the status line shows
 the mode, budget use and cost. `shift+tab` switches **PLAN** (shows what `/hunt` would do; nothing is
@@ -118,7 +101,7 @@ Up and down arrows recall earlier input.
 
 ## Set up a real program on Windows
 
-Labs are only the test suite. A real program goes like this, from the repo folder in PowerShell.
+From the repo folder in PowerShell. (The seeded labs exist only for EVA's own test suite.)
 
 1. **Read the program's policy** and check it allows automated and AI-assisted testing. If it
    does not, stop here: EVA refuses to start without both.
@@ -141,8 +124,11 @@ notepad programs\my-program\scope.yaml
      and keeps passwords and tokens in `sessions\` only. Email is either your platform alias
      (`yourhandle+{tag}@wearehackerone.com` or the Bugcrowd one, read from your inbox over IMAP
      with the login in `.env`) or a mail.tm-style temp-mail API, whichever the rules allow.
-   - `approval`: how long a request waits for you, and `auto_approve` rules for a POST/PUT/PATCH
-     path with a use limit. DELETE is never auto-approved.
+   - `approval.writes`: `own_objects` (default) sends POST/PUT/PATCH/DELETE without asking when
+     they act on EVA's own test accounts and objects, and holds (skips and logs) anything else:
+     another user's object id, a stranger's email address, DELETE without an id EVA owns, more than
+     10 session-less posts to one path. `ask` makes every such request wait for your yes, as before.
+   - `start`: `auto` (default, the scope file is your go) or `go` (wait for `eva go`).
    - `session_health`: a page only a logged-in user sees; checked before every hunt.
 3. **Log in your two test accounts** (attacker and victim), or let EVA make them if the program
    allows it. Manual login: copy the session header from your browser's dev tools.
@@ -152,18 +138,16 @@ notepad programs\my-program\scope.yaml
 .\.venv\Scripts\python.exe -m eva session my-program victim
 ```
 
-4. **Pass the lab eval once** (`scripts\eval.ps1`). The go step refuses until it has passed.
-5. **Prepare and give your go.** This prints what the run will touch and sends nothing, then asks
-   you to type the program name. The go is tied to this exact scope.yaml; edit the file and you
-   must give it again. Without a go the gateway refuses every public address.
+4. **Optional: an explicit go.** With `start: go` in scope.yaml, the gateway refuses every public
+   address until you run this; it prints what the run will touch and asks you to type the program
+   name. With the default `start: auto` you can skip it.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\golive.ps1 -Program my-program
 ```
 
-6. **Run the scan in the sandbox, and keep a second window for approvals.** Every POST, PUT,
-   PATCH and DELETE (sign-ups, logins, form posts, GraphQL) waits until you type yes for that
-   exact request; a changed body needs a new yes, and each yes is good once.
+5. **Run the scan in the sandbox.** With `approval.writes: own_objects` nothing waits for you;
+   held requests are listed in the evidence log. With `ask`, keep a second window for approvals.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\scan.ps1 -Program my-program -Mode standard
@@ -172,7 +156,7 @@ powershell -ExecutionPolicy Bypass -File scripts\approve.ps1 -Program my-program
 .\.venv\Scripts\python.exe -m eva view my-program
 ```
 
-7. **Optional: build the knowledge base** (needs Git for Windows). It is reference only, never
+6. **Optional: build the knowledge base** (needs Git for Windows). It is reference only, never
    evidence. See "Knowledge base" below.
 
 ```powershell
@@ -187,8 +171,9 @@ Other rules that still hold:
   them in yourself. Never paste a key into a chat. In the sandbox only the gateway reads them.
 - Failover happens only on an outage (5xx or timeout), only to a provider you listed for that role.
   A refusal is logged and shown to you, never routed to another provider.
-- Report drafts follow `programs\<name>\report_template.md` if you add one, else the default
-  template. Each draft leaves the impact for you to write. EVA never submits.
+- Report drafts follow `programs\<name>\report_template.md` if you add one; otherwise EVA writes a
+  full draft (title formula, curl steps from the evidence log, actual responses, impact, CVSS,
+  CWE) with session tokens replaced by placeholders. EVA never submits.
 
 ## The agent team
 
@@ -197,7 +182,8 @@ Other rules that still hold:
 - The agents' sandbox container sits on an internal Docker network whose only exit is the
   gateway's forward proxy (`eva gateway <program> --proxy-port 8081`). Every request, browser
   traffic included, is scope-checked, rate limited, logged as evidence and, for
-  POST/PUT/PATCH/DELETE, held for your approval (`eva approve <program>` or the dashboard). HTTPS
+  POST/PUT/PATCH/DELETE, checked against `approval.writes` (own objects go, the rest are held;
+  with `ask`, they wait for `eva approve <program>` or the dashboard). HTTPS
   is opened with a CA the gateway makes for that program only, so EVA sees and logs it.
 - The agents get a brief written from your `scope.yaml` (rules, out of scope, excluded classes,
   approvals, sessions, test accounts) plus your skill pages and EVA's proof standard.
@@ -288,21 +274,25 @@ python -m eva                      terminal UI
 python -m eva dashboard [--read-only] [--link]   web dashboard on 127.0.0.1:8765
 python -m eva init | check-scope | session | gateway | recon | hunt <program>
 python -m eva scan [program] [--target URL] [--mode quick|standard|deep] [-n] [--instruction TEXT]
-python -m eva scan --lab [--mode deep] [-n]
 python -m eva report <program> [--run RUN_ID]
 python -m eva view <program>
 python -m eva review | findings | hypotheses | memory <program>
 python -m eva measures <program> [--run RUN_ID] [--agents]
 python -m eva evidence <program> get <id> | search <text> | diff <id> <id> | har [--run RUN_ID] [--out F]
 python -m eva approve <program> [--list | --watch]
-python -m eva prepare | go | accounts <program>
+python -m eva prepare | go <program>
+python -m eva accounts <program> [--create]
+python -m eva start | live <program>; say <program> TEXT [--agent A]; pause | resume | stop <program>
+python -m eva assets <program> [--discover] [--add-file F]
+python -m eva surface | duprisk | chains <program>
+python -m eva matrix <program> [--limit 40]
+python -m eva draft <program> [CANDIDATE_ID ...]
 python -m eva kb import [--licensed-only] | search TEXT [--class C] [--tech T] | show ID | stats | sources
 python -m eva providers
 python -m eva run <program> [--plan-only] [--gateway URL] [-- AGENT OPTIONS]
 python -m eva import-findings <program>
 python -m eva skills [SKILLS_ZIP]
 python -m eva serve <program> --engine agents|classic --every 24h | health <program>
-python -m eva eval lab [--mode M] | juiceshop --url http://127.0.0.1:3000
 ```
 
 `eva scan --target URL` with no program uses the one program whose `scope.yaml` allows that
@@ -509,6 +499,43 @@ turns the editor off.
 `EVA_MIN_FREE_GB`. When one is low EVA removes its own older run folders (keeping the newest)
 and checks again; if still low, scans wait and the service says which drive. It deletes nothing
 else. A drive that does not exist is skipped.
+
+## Phase 15: built to find what other AI hunters miss
+
+Most AI hunters fire the same payloads at the same login page and file the same reports. Phase 15
+points EVA at what they skip and keeps it from filing what someone else already filed.
+
+- **The scope file is the go.** `start: auto` (default) runs a hunt as soon as you start it. Out of
+  scope hosts are still refused in code. `approval.writes: own_objects` (default) lets writes go on
+  EVA's own accounts and objects and holds the rest (another user's id, a stranger's email
+  address, DELETE without an id EVA owns, form spam), never prompting. `ask` brings the prompts back.
+- **Two accounts made for you.** `eva accounts <p> --create` signs up the attacker and victim with
+  temp mail, types the emailed code or follows the link, logs in and saves both sessions. It
+  drives the site's real sign-up form (Chromium through Playwright where installed, plain HTTP
+  form posts otherwise) with retries; it stops at a CAPTCHA and only ticks a terms box when
+  `test_accounts.accept_terms: true`. A hunt runs it first when sessions are missing.
+- **Live control.** `eva live`, `say`, `pause`, `resume`, `stop`, and the dashboard's Live panel,
+  talk to a running scan; a message reaches the agent you name (or the lead agent) mid-run.
+- **Asset checklist.** `eva assets <p> [--discover]` lists every in-scope host (exact hosts from
+  scope.yaml, certificate-transparency names under each `*.` wildcard, your own list), marks each
+  covered, unreachable or pending from the evidence log, and feeds the next unreached ones to the
+  next run. The report lists every host with its status, so nothing is silently skipped.
+- **New surface first.** `eva surface <p>` diffs the program against EVA's last map (new hosts,
+  paths, JS files, parameters). New code is where nobody has looked yet; the playbook starts there.
+- **Duplicate risk.** Each candidate gets a score from how public and generic it is (login page,
+  well-known header, scanner-style class) against how deep it is (two accounts, a chain, a new
+  surface). `eva duprisk <p>`.
+- **Permission matrix.** `eva matrix <p>` replays every object the victim account read, as the
+  attacker and with no login, through the validator (GET only). The classic hunt runs it as a step.
+- **Chains.** `eva chains <p>` pairs findings into higher-severity chains (open redirect + OAuth
+  login, CORS + private API, exposure + IDOR, SSRF + cloud metadata host ...) and gives the agents
+  the end-to-end proof still missing.
+- **Report drafts.** `eva draft <p> [id]` or the dashboard's Write report draft button: title
+  formula, summary, target, one curl per recorded request with the real status and response,
+  evidence ids, how EVA validated it, impact, CVSS 3.1 vector and CWE. Session values become
+  placeholders. An unvalidated finding gets a NOT VALIDATED banner. EVA never submits.
+- **Bug bounty only.** The lab eval and lab flags are gone from the help and the docs; the seeded
+  labs stay only inside the test suite.
 
 ## Licence
 

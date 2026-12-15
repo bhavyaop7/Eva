@@ -50,11 +50,12 @@ class OutOfScope(GatewayBase):
     def test_denied_path_and_method_never_contacted(self):
         r1 = self.gw.request({"method": "GET", "url": self.lab_url("/admin/panel")})
         r2 = self.gw.request({"method": "DELETE", "url": self.lab_url("/x")})
-        r3 = self.gw.request({"method": "POST", "url": self.lab_url("/x"), "body": "a=1"})
+        # a write on an object EVA does not own is held (refused and logged), never asked about
+        r3 = self.gw.request({"method": "POST", "url": self.lab_url("/x/4711"), "body": "a=1"})
         self.assertEqual(r1["refused"], "deny")
         self.assertEqual(r2["refused"], "refuse")
-        self.assertEqual(r3["refused"], "approval")  # waits for the human, not sent
-        self.assertRegex(r3["pending_approval"], r"^apr_[0-9a-f]{12}$")
+        self.assertEqual(r3["refused"], "refuse")
+        self.assertIn("held", r3["reason"])
         self.assertEqual(self.lab.total_hits(), 0)
 
     def test_refusals_are_logged_with_reason(self):

@@ -50,6 +50,9 @@ def _program_dir(args) -> str:
     return os.path.join(_root(args), "programs", args.program)
 
 
+HIDDEN_COMMANDS = ("eval",)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="eva")
     p.add_argument("--root", default=os.environ.get("EVA_ROOT", "."), help="repo root holding programs/")
@@ -79,11 +82,15 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("prepare", help="show what a live run would do, without sending anything")
     s.add_argument("program")
 
-    s = sub.add_parser("go", help="give your go for a live program (after the lab eval passed)")
+    s = sub.add_parser("go", help="give your go, only for programs with start: go in scope.yaml")
     s.add_argument("program")
 
-    s = sub.add_parser("accounts", help="list the test accounts EVA made for a program")
+    s = sub.add_parser("accounts", help="list EVA's test accounts, or make the attacker and victim accounts")
     s.add_argument("program")
+    s.add_argument("--create", action="store_true",
+                   help="make the missing attacker/victim accounts now (temp mail, sign-up, verify, log in)")
+    s.add_argument("--gateway", default=os.environ.get("EVA_GATEWAY"),
+                   help="use a running gateway (the VPS service) instead of one in this process")
 
     s = sub.add_parser("kb", help="reference knowledge base: import sources, search, stats (reference only)")
     kbsub = s.add_subparsers(dest="kb_cmd")
@@ -112,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("program")
         sp.add_argument("--target", help="base URL; default: first host in scope.yaml")
         sp.add_argument("--gateway", help="gateway URL (sandbox mode); default: $EVA_GATEWAY")
-        sp.add_argument("--local-lab", action="store_true", help="run the gateway in this process (labs only)")
+        sp.add_argument("--local-lab", action="store_true", help=argparse.SUPPRESS)  # EVA test labs only
 
     runtime_args(sub.add_parser("recon", help="run deterministic recon through the gateway"))
     runtime_args(sub.add_parser("hunt", help="session check, recon, hunter, validator, triager, gates"))
@@ -141,6 +148,45 @@ def main(argv: list[str] | None = None) -> int:
     for name, hlp in (("review", "list report drafts waiting for you"), ("findings", "list promoted findings"),
                       ("hypotheses", "list the hypothesis registry"), ("memory", "show program memory")):
         sub.add_parser(name, help=hlp).add_argument("program")
+    s = sub.add_parser("live", help="what the running scan's agents are doing now")
+    s.add_argument("program")
+    s.add_argument("--watch", action="store_true", help="refresh every 2 seconds until Ctrl+C")
+    s = sub.add_parser("start", help="ask this program's service (eva serve) to start a scan now")
+    s.add_argument("program")
+    s = sub.add_parser("say", help="send a message to the running scan (root agent, or --agent)")
+    s.add_argument("program")
+    s.add_argument("message", nargs="+")
+    s.add_argument("--agent", default="", help="agent id or exact name from eva live")
+    for name, hlp in (("pause", "pause the running scan before its next model call"),
+                      ("resume", "resume a paused scan"),
+                      ("stop", "stop the running scan, or one agent and those under it (--agent)")):
+        s = sub.add_parser(name, help=hlp)
+        s.add_argument("program")
+        if name == "stop":
+            s.add_argument("--agent", default="")
+    s = sub.add_parser("surface", help="what is new or changed on the program since EVA last mapped it")
+    s.add_argument("program")
+    s.add_argument("--days", type=float, default=14.0, help="how far back to list changes (default 14)")
+    s.add_argument("--no-update", action="store_true", help="show the saved map without updating it")
+    s = sub.add_parser("matrix", help="try every object the victim account read as the attacker (IDOR/BOLA)")
+    s.add_argument("program")
+    s.add_argument("--limit", type=int, default=40, help="most endpoints to try (default 40; about 5 requests each)")
+    s.add_argument("--gateway", help="URL of the running gateway (default: one in this process)")
+    s = sub.add_parser("chains", help="pairs of EVA's findings that make a higher-severity chain, with the proof left")
+    s.add_argument("program")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("draft", help="write full report drafts (curl steps, evidence, impact, CVSS) into review/")
+    s.add_argument("program")
+    s.add_argument("candidate", nargs="*", help="candidate ids; none means every finding that is not rejected")
+    s = sub.add_parser("assets", help="every in-scope host and whether a run has reached it yet")
+    s.add_argument("program")
+    s.add_argument("--discover", action="store_true",
+                   help="add subdomains of each *. wildcard from certificate logs (crt.sh, passive)")
+    s.add_argument("--add-file", help="add hosts from your own list, one per line (kept only if in scope)")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("duprisk", help="score how likely each candidate is to come back as a duplicate")
+    s.add_argument("program")
+    s.add_argument("--json", action="store_true")
     s = sub.add_parser("measures", help="false positives, cost per finding, steps by kind, tokens re-read")
     s.add_argument("program")
     s.add_argument("--run")
@@ -153,8 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("program", nargs="?")
     s.add_argument("--target", help="base URL; with no program, the one program whose scope allows it")
     s.add_argument("--gateway", help="gateway URL (sandbox mode); default: $EVA_GATEWAY")
-    s.add_argument("--local-lab", action="store_true", help="run the gateway in this process (labs only)")
-    s.add_argument("--lab", action="store_true", help="start the seeded lab on this machine and scan it")
+    s.add_argument("--local-lab", action="store_true", help=argparse.SUPPRESS)  # EVA test labs only
+    s.add_argument("--lab", action="store_true", help=argparse.SUPPRESS)  # EVA test lab only
     s.add_argument("--mode", choices=["quick", "standard", "deep"], help="which hunters, what share of the budget")
     s.add_argument("--instruction", action="append", help="a note for the hunters (repeatable)")
     s.add_argument("--instruction-file", action="append", help="a text file of notes for the hunters")
@@ -168,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="when it waits for you (no go, re-login needed, refusal): how often to look again")
     s.add_argument("--target", help="base URL; default: first host in scope.yaml")
     s.add_argument("--gateway", help="gateway URL (sandbox mode); default: $EVA_GATEWAY")
-    s.add_argument("--local-lab", action="store_true", help="run the gateway in this process (labs only)")
+    s.add_argument("--local-lab", action="store_true", help=argparse.SUPPRESS)  # EVA test labs only
     s.add_argument("--engine", choices=["agents", "classic"], default=os.environ.get("EVA_ENGINE", "classic"),
                    help="agents: EVA's agent team inside the gates; classic: the code-first hunters "
                         "(default $EVA_ENGINE or classic)")
@@ -193,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--read-only", action="store_true", help="no approve or deny buttons")
     s.add_argument("--link", action="store_true", help="print the sign-in link and exit")
     s.add_argument("--quiet", action="store_true", help="do not print the link (for systemd: the token stays out of the journal)")
-    s = sub.add_parser("eval", help="Phase 7 eval against local labs only")
+    s = sub.add_parser("eval", help="EVA's own self-test on its local labs (developers)")
     s.add_argument("kind", choices=["lab", "juiceshop"])
     s.add_argument("--mode", choices=["quick", "standard", "deep"], default="deep")
     s.add_argument("--url")
@@ -205,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("program", nargs="?")
     s.add_argument("--target")
     s.add_argument("--gateway")
-    s.add_argument("--local-lab", action="store_true")
+    s.add_argument("--local-lab", action="store_true", help=argparse.SUPPRESS)
 
     s = sub.add_parser("evidence", help="read the evidence store")
     s.add_argument("program")
@@ -214,6 +260,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--run", help="har: only this run's time window (default: everything)")
     s.add_argument("--out", help="har: write to this file (default: stdout)")
 
+    # EVA is for bug bounty programs: its self-test against local labs works but stays out of --help.
+    sub._choices_actions = [a for a in sub._choices_actions if a.dest not in HIDDEN_COMMANDS]
+    sub.metavar = "{" + ",".join(a.dest for a in sub._choices_actions) + "}"
     args = p.parse_args(argv)
     if args.cmd is None:
         args = p.parse_args(["--root", args.root, "tui"])
@@ -355,7 +404,10 @@ def cmd_findings(args) -> int:
         return 1
     for c in db.candidates():
         v = (c.get("validation") or {}).get("verdict", "-")
-        print(f"{c['id']}  {c['status']:<12} {c['bug_class']:<5} {c['endpoint']:<40} validator: {v}")
+        d = c.get("dup_risk") if isinstance(c.get("dup_risk"), dict) else {}
+        dr = f"{d['level']} {d['score']}" if d else "-"
+        print(f"{c['id']}  {c['status']:<12} {c['bug_class']:<5} {c['endpoint']:<40} validator: {v}"
+              f"  dup risk: {dr}")
     db.close()
     return 0
 
@@ -538,6 +590,152 @@ def cmd_scan(args) -> int:
             lab.close()
 
 
+def cmd_live(args) -> int:
+    from . import live
+    pdir = _program_dir(args)
+    while True:
+        doc = live.live(pdir)
+        print(live.describe(doc))
+        for r in live.results(pdir, 5):
+            print(f"  {'ok' if r.get('ok') else 'no'}: {r.get('op')}: {r.get('detail')}")
+        if not args.watch or not doc.get("running"):
+            return 0 if doc else 1
+        try:
+            time.sleep(2)
+        except KeyboardInterrupt:
+            return 0
+        print()
+
+
+def cmd_start(args) -> int:
+    from .service import request_start
+    print(request_start(_program_dir(args)))
+    return 0
+
+
+def cmd_control(args) -> int:
+    from . import live
+    op = args.cmd
+    text = " ".join(getattr(args, "message", []) or [])
+    try:
+        r = live.send(_program_dir(args), op, text=text, agent=getattr(args, "agent", "") or "")
+    except (live.NotRunning, ValueError) as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 1
+    print(r["detail"])
+    return 0 if r.get("ok") or not r.get("answered") else 1
+
+
+def cmd_surface(args) -> int:
+    from . import surface
+    pdir = _program_dir(args)
+    if not os.path.isdir(pdir):
+        print(f"no program {args.program}", file=sys.stderr)
+        return 1
+    if not args.no_update:
+        d = surface.update(pdir)
+        c = d["counts"]
+        if d["baseline"]:
+            m = surface.load(pdir)
+            print(f"first map saved: {len(m['endpoints'])} endpoints, {len(m['js'])} JS files."
+                  " Changes show from the next update on.")
+        else:
+            print(f"updated: {c['new_endpoints']} new endpoints, {c['new_methods']} new methods,"
+                  f" {c['new_params']} new parameters, {c['new_js']} new JS, {c['changed_js']} changed JS")
+    text = surface.section(pdir, limit=200) if args.days == surface.BRIEF_DAYS else ""
+    if args.days != surface.BRIEF_DAYS:
+        n = sum(len(x.get(k, [])) for x in surface.changes(pdir, days=args.days)
+                for k in ("new_endpoints", "new_methods", "new_params", "new_js", "changed_js"))
+        print(f"{n} changes in the last {args.days:g} days (surface/changes.jsonl)")
+    print(text.strip() or "nothing new or changed in the last 14 days")
+    return 0
+
+
+def cmd_chains(args) -> int:
+    from . import chains
+    pdir = _program_dir(args)
+    if not os.path.isdir(pdir):
+        print(f"no program {args.program}", file=sys.stderr)
+        return 1
+    found = chains.update(pdir)
+    if args.json:
+        print(json.dumps(found, indent=1))
+        return 0
+    if not found:
+        print("no chains yet: they need two findings that combine (for example an open redirect and an OAuth"
+              " login, or CORS with credentials and a private API)")
+        return 0
+    for c in found:
+        print(f"{c['severity'].upper():8} {c['title']}  [{c['status']}]")
+        for p in c["parts"]:
+            print(f"           {p.get('candidate') or 'surface'}: {p['class']} {p.get('endpoint') or p.get('surface')}")
+        print(f"           prove: {c['proof']}")
+    print("A chain is a lead until its end-to-end proof is validated. EVA never submits.")
+    return 0
+
+
+def cmd_assets(args) -> int:
+    from . import assets
+    pdir = _program_dir(args)
+    path = os.path.join(pdir, "scope.yaml")
+    if not os.path.exists(path):
+        print(f"no program {args.program}", file=sys.stderr)
+        return 1
+    scope = load_scope(path)
+    assets.sync_scope(pdir, scope)
+    if args.discover:
+        for dom, r in assets.discover(pdir, scope).items():
+            if "error" in r:
+                print(f"{dom}: certificate log lookup failed: {r['error']}")
+            else:
+                print(f"{dom}: {r['found']} names in certificate logs, {r['added']} new, "
+                      f"{r['refused']} left out by scope.yaml")
+    if args.add_file:
+        with open(args.add_file, encoding="utf-8") as fh:
+            r = assets.add_names(pdir, scope, [x for x in fh if x.strip() and not x.startswith("#")], "list")
+        print(f"{args.add_file}: {len(r['added'])} new, {r['known']} already listed, {len(r['refused'])} out of scope,"
+              f" {r['invalid']} not host names")
+        for h, why in r["refused"][:20]:
+            print(f"  left out {h}: {why}")
+    c = assets.refresh(pdir)
+    rows = assets.table(pdir)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    if not rows:
+        print("no hosts yet: scope.yaml has only wildcards. Run eva assets " + args.program + " --discover"
+              " or --add-file your list.")
+        return 0
+    print(f"{len(rows)} hosts: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
+    for a in rows:
+        why = a.get("reason") or (f"{a.get('answered', 0)} answered" if a.get("status") == "covered" else "")
+        print(f"  {a.get('status', 'pending'):12} {a['host']:45} {','.join(a.get('sources', [])):10} {why}")
+    return 0
+
+
+def cmd_duprisk(args) -> int:
+    from . import duprisk
+    from .kb.lookup import kb_path
+    db = _db(args)
+    if db is None:
+        return 1
+    try:
+        pdir = _program_dir(args)
+        out = duprisk.score_all(db, args.program, pdir, kb_path(pdir))
+    finally:
+        db.close()
+    if args.json:
+        print(json.dumps(out, indent=2))
+        return 0
+    if not out:
+        print("no candidates yet")
+    for r in sorted(out, key=lambda x: -x["score"]):
+        print(f"{r['id']}  {r['level']:<6} {r['score']:>3}  {r['bug_class']:<14} {r['endpoint']}")
+        for why in r["reasons"]:
+            print(f"      {why}")
+    return 0
+
+
 def cmd_report(args) -> int:
     from .hunt import report
     db = _db(args)
@@ -654,7 +852,9 @@ def cmd_session(args) -> int:
 _COMMANDS = {"approve": None, "prepare": None, "go": None, "accounts": None, "session": cmd_session, "recon": cmd_recon, "hunt": cmd_hunt, "review": cmd_review, "findings": cmd_findings,
              "hypotheses": cmd_hypotheses, "measures": cmd_measures, "memory": cmd_memory,
              "providers": cmd_providers, "eval": cmd_eval, "tui": cmd_tui, "scan": cmd_scan,
-             "report": cmd_report, "view": cmd_view, "dashboard": cmd_dashboard}
+             "report": cmd_report, "view": cmd_view, "surface": cmd_surface, "assets": cmd_assets, "chains": cmd_chains, "duprisk": cmd_duprisk,
+             "live": cmd_live, "start": cmd_start, "say": cmd_control, "pause": cmd_control, "resume": cmd_control,
+             "stop": cmd_control, "dashboard": cmd_dashboard}
 
 
 if __name__ == "__main__":
@@ -716,7 +916,7 @@ def cmd_approve(args) -> int:
 
 
 def cmd_prepare(args) -> int:
-    from .scope.golive import GoGate, eval_passed, scope_sha256
+    from .scope.golive import GoGate, scope_sha256
     sc = _load(args)
     if sc is None:
         return 2
@@ -730,7 +930,11 @@ def cmd_prepare(args) -> int:
         print("Out of scope (always refused):")
         for o in sc.out_of_scope:
             print(f"  {o.host.pattern}{':' + str(o.host.port) if o.host.port else ''} {list(o.paths) or ['(all)']}")
-    print(f"Methods: {sorted(sc.allowed_methods)}; waiting for your approval: {sorted(sc.need_approval)}")
+    if sc.approval.writes == "own_objects":
+        print(f"Methods: {sorted(sc.allowed_methods)}; data-changing ones ({', '.join(sorted(sc.need_approval))}) "
+              "run without asking on EVA's own test accounts and objects; others are held and logged")
+    else:
+        print(f"Methods: {sorted(sc.allowed_methods)}; waiting for your approval: {sorted(sc.need_approval)}")
     for r in sc.approval.auto_approve:
         print(f"  auto-approved by your rule: {r.method} {r.path} (at most {r.max_uses} per gateway run)")
     print(f"Rate: {sc.default_rps} requests/second per host, then any per-host limits")
@@ -746,27 +950,22 @@ def cmd_prepare(args) -> int:
     labels = sorted(f[:-5] for f in os.listdir(sessions) if f.endswith(".json") and not f.startswith(".")) \
         if os.path.isdir(sessions) else []
     print(f"Sessions saved: {', '.join(labels) or '(none)'}")
-    ok, why = eval_passed(_root(args))
-    print(f"Lab eval: {'passed' if ok else 'NOT passed'}: {why}")
-    live, why = GoGate(os.path.join(pdir, ".gateway"), scope_sha256(os.path.join(pdir, "scope.yaml"))).live_allowed()
-    print(f"Go: {'given for this scope.yaml' if live else 'not given'}" + ("" if live else f" ({why})"))
-    print("Nothing was sent. When this looks right: python -m eva go " + sc.program)
+    live, why = GoGate(os.path.join(pdir, ".gateway"), scope_sha256(os.path.join(pdir, "scope.yaml")),
+                       auto=sc.start == "auto").live_allowed()
+    print(f"Start: {why}" if live else f"Start: not yet ({why})")
+    print("Nothing was sent. Start hunting with: python -m eva hunt " + sc.program
+          + ("" if live else "  (after: python -m eva go " + sc.program + ")"))
     return 0
 
 
 def cmd_go(args) -> int:
-    from .scope.golive import eval_passed, eval_used_demo, write_go
+    from .scope.golive import write_go
     sc = _load(args)
     if sc is None:
         return 2
-    ok, why = eval_passed(_root(args))
-    if not ok:
-        print(f"REFUSED: the lab eval has not passed here ({why}). Run it first: scripts\\eval.ps1 -Kind lab",
-              file=sys.stderr)
-        return 2
-    print(why)
-    if eval_used_demo(_root(args)):
-        print("Note: that eval ran with the scripted demo provider. It proves the harness, not your model.")
+    if sc.start == "auto":
+        print(f"{sc.program} has start: auto, so scope.yaml is already your go; nothing to do.")
+        return 0
     cmd_prepare(args)
     try:
         ans = input(f"Type the program name ({sc.program}) to let EVA send requests to it: ").strip()
@@ -780,7 +979,91 @@ def cmd_go(args) -> int:
     return 0
 
 
+def _egress(args, sc):
+    """(egress, gateway or None): the running gateway with --gateway, else one in this process."""
+    if getattr(args, "gateway", None):
+        from .engine.egress import HttpEgress
+        return HttpEgress(args.gateway), None
+    from .engine.egress import InProcessEgress
+    from .providers.envfile import read_env
+    from .scope.gateway import Gateway
+    env_path = os.path.join(_root(args), ".env")
+    dotenv = read_env(env_path) if os.path.exists(env_path) else {}
+    mail = sc.test_accounts.email
+    mail_env = {n: (dotenv.get(n) or os.environ.get(n, "")) for n in (mail.imap_user_env, mail.imap_password_env) if n}
+    gw = Gateway(sc, _program_dir(args), env=mail_env)
+    return InProcessEgress(gw), gw
+
+
+def cmd_matrix(args) -> int:
+    from . import authz_matrix
+    from .hunt.db import HuntDB
+    from .hunt.validator import Validator
+    sc = _load(args)
+    if sc is None:
+        return 2
+    egress, gw = _egress(args, sc)
+    db = HuntDB(os.path.join(_program_dir(args), "hunt.db"))
+    try:
+        print(f"permission matrix for {sc.program}: every object the victim read, tried as the attacker and "
+              "with no login (GET only, through the gateway)")
+        out = authz_matrix.run(_program_dir(args), sc, db, lambda base: Validator(egress, base),
+                               limit=args.limit, egress=egress)
+    finally:
+        db.close()
+        if gw is not None:
+            gw.close()
+    print(f"{out['tested']} endpoints tried; {len(out['confirmed'])} confirmed and drafted in review/"
+          + (f": {', '.join(out['confirmed'])}" if out["confirmed"] else "") + ". EVA never submits.")
+    return 0
+
+
+def cmd_draft(args) -> int:
+    sc = _load(args)
+    if sc is None:
+        return 2
+    from . import reportgen
+    done = reportgen.write_many(_program_dir(args), sc, args.candidate or None)
+    if not done:
+        print("no findings to draft yet: run a hunt first")
+        return 0
+    bad = 0
+    for cid, res in done:
+        if res.startswith("error:"):
+            bad += 1
+            print(f"{cid}: {res[7:]}")
+        else:
+            print(f"{cid}: {os.path.relpath(res, _program_dir(args))}")
+    print("Drafts are for you to read, edit and submit yourself. EVA never submits.")
+    return 1 if bad else 0
+
+
+def _create_accounts(args) -> int:
+    from .accountmaker import ensure_accounts
+    sc = _load(args)
+    if sc is None:
+        return 2
+    egress, gw = _egress(args, sc)
+    try:
+        out = ensure_accounts(egress, sc, say=lambda m: print("  " + m, flush=True))
+    finally:
+        if gw is not None:
+            gw.close()
+    if out is None:
+        print("nothing to do: both sessions exist, or scope.yaml does not let EVA make accounts "
+              "(test_accounts.create_allowed and signup_path)")
+        return 0
+    print(f"made: {', '.join(out['made']) or 'none'} (with {out.get('driver')})")
+    for lab, why in (out.get("failed") or {}).items():
+        print(f"failed: {lab}: {why}")
+    if out.get("stopped"):
+        print(f"stopped: {out['stopped']}")
+    return 0 if out["ok"] else 1
+
+
 def cmd_accounts(args) -> int:
+    if getattr(args, "create", False):
+        return _create_accounts(args)
     import sqlite3
     path = os.path.join(_program_dir(args), "evidence.db")
     if not os.path.exists(path):
@@ -943,6 +1226,12 @@ def cmd_eva(args) -> int:
         sessions = []
         try:
             from .engine.egress import HttpEgress
+            from .accountmaker import ensure_accounts
+            made = ensure_accounts(HttpEgress(args.gateway), scope, say=lambda m: print("  accounts: " + m, flush=True))
+            if made is not None:
+                print(f"test accounts: made {', '.join(made['made']) or 'none'}"
+                      + (f"; stopped: {made['stopped']}" if made.get("stopped") else "")
+                      + (f"; failed: {made['failed']}" if made.get("failed") else ""), flush=True)
             sessions = HttpEgress(args.gateway).session_labels()
         except Exception:  # noqa: BLE001 - sessions are optional for the brief
             sessions = []
@@ -993,5 +1282,5 @@ def cmd_agent_skills(args) -> int:
 
 _COMMANDS.update({"serve": cmd_serve, "skills": cmd_agent_skills, "health": cmd_health, "run": cmd_eva,
                   "import-findings": cmd_eva_import})
-_COMMANDS.update({"approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
-                  "kb": cmd_kb})
+_COMMANDS.update({"draft": cmd_draft, "approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
+                  "kb": cmd_kb, "matrix": cmd_matrix})

@@ -67,7 +67,8 @@ class ProxyMode(unittest.TestCase):
         self.lab.start()
         self.plain = Lab("plain-lab").start()
         self.other = Lab("out-of-scope").start()
-        scope = base_scope(hosts=[f"127.0.0.1:{self.lab.port}", f"127.0.0.1:{self.plain.port}"])
+        scope = base_scope(hosts=[f"127.0.0.1:{self.lab.port}", f"127.0.0.1:{self.plain.port}"],
+                           approval={"writes": "ask"})  # these tests cover the ask path
         self.dir = make_program(scope)
         self.gw = Gateway(parse_scope(scope), self.dir, upstream_cafile=labca)
         self.ca = CertAuthority(os.path.join(self.dir, ".gateway", "ca"), os.path.join(self.dir, "toolbox"),
