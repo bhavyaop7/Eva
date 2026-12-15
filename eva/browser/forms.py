@@ -1,7 +1,7 @@
 """A plain-HTTP page driver for EVA's account maker: reads HTML forms and
 submits them through the scope gateway, keeping cookies as placeholders.
 
-It is the fallback when Chromium is not available (or a site's sign-up is a
+It is the fallback when no Chrome is found (or a site's sign-up is a
 plain HTML form). It runs no JavaScript, so a sign-up page built only in
 JavaScript needs the real browser (GatewayBrowser). Every request goes through
 the gateway in vault mode, exactly like the browser: scope, rate limits,

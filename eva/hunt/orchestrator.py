@@ -46,9 +46,15 @@ ROLES_NEEDED = ("attacker", "victim")
 
 
 def browser_enabled() -> bool:
-    """The browser is on when the engine was built with it (EVA_BROWSER=1).
-    Without Chromium, the browser tools answer that it is not installed."""
-    return os.environ.get("EVA_BROWSER") == "1"
+    """The browser is on with EVA_BROWSER=1 (the engine image), or when
+    EVA_BROWSER is not set and a Chrome, Chromium or Edge is installed here.
+    EVA_BROWSER=0 turns it off. Without Chrome, the browser tools answer that
+    it is not installed."""
+    v = os.environ.get("EVA_BROWSER", "").strip()
+    if v in ("0", "1"):
+        return v == "1"
+    from ..browser.tool import chrome_installed
+    return chrome_installed()
 
 
 

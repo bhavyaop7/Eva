@@ -22,6 +22,19 @@ if (-not (Test-Path ".venv")) {
 & .\.venv\Scripts\python.exe -m pip install -e .
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
+$chrome = @(
+    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+    "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
+    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if ($env:EVA_CHROME_PATH) { $chrome = $env:EVA_CHROME_PATH }
+if ($chrome) {
+    Write-Host "Browser for EVA: $chrome (driven directly, with its own throwaway profile; your Chrome profile is not used)"
+} else {
+    Write-Host "No Chrome or Edge found. Install Google Chrome, or set EVA_CHROME_PATH to its chrome.exe, for the browser and sign-up flows."
+}
+
 $git = Get-Command git -ErrorAction SilentlyContinue
 if ($null -eq $git) {
     Write-Host "git not found. Install Git for Windows from git-scm.com to build the knowledge base (scripts\kb.ps1)."

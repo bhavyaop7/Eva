@@ -1,16 +1,18 @@
 """Phase 9: the browser. Every request goes through the scope gateway.
 
-Chromium cannot be downloaded in the build environment, so the route handler
-is tested with fake Playwright route/request objects against a real gateway
-and lab. The real-browser test runs only where Chromium is installed (your
-machine after scripts\\setup.ps1) and is skipped otherwise."""
+No Chrome can be installed in the build environment, so the request handler
+(GatewayBrowser.answer, which answers every request the page makes) is tested
+directly against a real gateway and lab. test_phase15_chrome.py tests the
+DevTools driver with a stand-in browser. The real-browser test runs only where
+a Chrome is installed (your machine, or the engine image) and is skipped
+otherwise."""
 
 import json
 import os
 import unittest
 
 import helpers
-from eva.browser.tool import GatewayBrowser, chromium_installed
+from eva.browser.tool import GatewayBrowser, chrome_installed
 from eva.engine.egress import InProcessEgress
 from eva.eval.auth_lab import AuthLab
 from eva.scope.approvals import ApprovalBook
@@ -18,21 +20,22 @@ from eva.scope.gateway import Gateway
 from eva.scope.model import parse_scope
 
 
-class FakeRequest:
-    def __init__(self, url, method="GET", headers=None, body=None, resource_type="document"):
-        self.url, self.method, self.headers = url, method, headers or {}
-        self.post_data_buffer, self.resource_type = body, resource_type
+class Answer:
+    """What the browser is told to do with one request, in a test-friendly shape."""
+
+    def __init__(self, res):
+        self.res = res
+        self.aborted = res if res["action"] == "fail" else None
+        self.fulfilled = None
+        if res["action"] == "fulfill":
+            hdrs = {}
+            for k, v in res["headers"]:
+                hdrs[k] = (hdrs[k] + "\n" + v) if k in hdrs else v
+            self.fulfilled = {"status": res["status"], "headers": hdrs, "body": res["body"]}
 
 
-class FakeRoute:
-    def __init__(self):
-        self.fulfilled = self.aborted = None
-
-    def fulfill(self, status, headers, body):
-        self.fulfilled = {"status": status, "headers": headers, "body": body}
-
-    def abort(self, reason=""):
-        self.aborted = reason
+def FakeRequest(url, method="GET", headers=None, body=None, resource_type="document"):
+    return {"url": url, "method": method, "headers": headers or {}, "body": body, "resource_type": resource_type}
 
 
 class Route(unittest.TestCase):
@@ -53,9 +56,7 @@ class Route(unittest.TestCase):
         self.lab.close()
 
     def go(self, *a, **k):
-        r = FakeRoute()
-        self.b.handle(r, FakeRequest(*a, **k))
-        return r
+        return Answer(self.b.answer(**FakeRequest(*a, **k)))
 
     def test_in_scope_page_comes_from_the_gateway(self):
         r = self.go(self.lab.app_url + "/")
@@ -73,9 +74,8 @@ class Route(unittest.TestCase):
         for req in (FakeRequest(self.lab.app_url + "/logo.png", resource_type="image"),
                     FakeRequest("data:text/plain,hi"), FakeRequest("ws://127.0.0.1:1/socket"),
                     FakeRequest("file:///etc/passwd")):
-            fr = FakeRoute()
-            self.b.handle(fr, req)
-            self.assertIsNotNone(fr.aborted, req.url)
+            fr = Answer(self.b.answer(**req))
+            self.assertIsNotNone(fr.aborted, req["url"])
         self.assertEqual(len(self.lab.state.hits), before)
         self.assertEqual(self.gw.evidence.refusals()[-1]["verdict"], "deny")
 
@@ -110,8 +110,8 @@ class Route(unittest.TestCase):
         self.assertEqual(len(you.pending()), 1)
 
 
-@unittest.skipUnless(chromium_installed(), "Chromium is not installed here (download blocked); run on your machine")
-class RealChromium(unittest.TestCase):
+@unittest.skipUnless(chrome_installed(), "no Chrome here; runs on your machine or in the engine image")
+class RealChrome(unittest.TestCase):
     def test_page_script_cannot_reach_out_of_scope(self):
         lab = AuthLab()
         sc = helpers.base_scope(hosts=[f"127.0.0.1:{lab.port}"])
@@ -121,8 +121,7 @@ class RealChromium(unittest.TestCase):
         try:
             out = b.open({"url": "/"})
             self.assertEqual(out["status"], 200)
-            b._page.evaluate("() => fetch('https://evil.example.com/c').catch(() => 0)")
-            b._page.wait_for_timeout(500)
+            b.call("(u) => fetch(u).catch(() => 0)", "https://evil.example.com/c")
             self.assertTrue(any(x["refused"] for x in b.log if "evil" in x["url"]))
         finally:
             b.close()

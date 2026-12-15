@@ -236,7 +236,10 @@ class NothingSubmits(unittest.TestCase):
                    os.path.join("eva", "kb", "importer.py"),
                    # assets.py: `eva assets --discover` reads certificate-transparency names for a
                    # scope.yaml wildcard from crt.sh (a fixed https URL); never a target.
-                   os.path.join("eva", "assets.py")}
+                   os.path.join("eva", "assets.py"),
+                   # browser/cdp.py: talks DevTools to the local Chrome EVA started; WebSocket() refuses
+                   # any host but 127.0.0.1, localhost or ::1, and every page request is answered by the gateway.
+                   os.path.join("eva", "browser", "cdp.py")}
         net = re.compile(r"urlopen|HTTPConnection|HTTPSConnection|socket\.|requests\.|http\.client|smtplib")
         offenders = []
         for base, _, files in os.walk(os.path.join(helpers.ROOT, "eva")):

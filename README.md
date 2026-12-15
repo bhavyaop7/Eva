@@ -204,10 +204,20 @@ Other rules that still hold:
 
 ## Browser
 
-The engine image includes Playwright's Chromium (build with `EVA_BROWSER=0` to leave it out).
-Every request the page makes, scripts and XHR included, is handed to the scope gateway, which
-applies the same scope, rate limit, approval and evidence rules as `http_request`. Service workers,
-WebSockets, downloads, images, fonts and media are blocked. The account-setup agent uses it for
+EVA drives a real Chrome directly over the Chrome DevTools Protocol (`eva/browser/cdp.py`,
+standard library only, no Playwright). On your computer it uses the Chrome you already have
+(or Edge or Chromium; `EVA_CHROME_PATH` picks one), started with a fresh throwaway profile, so your
+own profile, cookies and passwords are never opened. It runs headless; `EVA_CHROME_HEADLESS=0`
+shows the window. It is started without automation switches, so `navigator.webdriver` stays
+false and "HeadlessChrome" is taken out of the user agent. The engine image installs Debian's
+Chromium for the same driver (build with `EVA_BROWSER=0` to leave it out); outside the image the
+browser is on whenever a Chrome is found (`EVA_BROWSER=0` turns it off).
+
+Every request the page makes, scripts, XHR, iframes and workers included, is paused and handed
+to the scope gateway, which applies the same scope, rate limit, write policy and evidence rules
+as `http_request`. Chrome's proxy points at a dead address (loopback included), so anything that
+slipped past would fail rather than leave. Service workers, WebSockets, downloads, images, fonts
+and media are blocked. The account-setup agent uses it for
 sign-up and login; hunters use it to read logged-in pages.
 
 ## Run it nonstop on a Linux VPS
@@ -321,7 +331,7 @@ eva/hunt       orchestrator, hypothesis registry, coverage, validator, gates, me
                measures, run report
 eva/review     default report template
 eva/eval       seeded IDOR lab, auth lab (sign-up and mail) and the Phase 7 eval
-eva/browser    Playwright browser whose every request goes through the gateway
+eva/browser    your Chrome, driven over DevTools, every request through the gateway
 eva/mail       temp-mail and IMAP alias mailboxes, mail digest, test-account book
 eva/kb         reference knowledge base: pinned sources, licence checks, importer, RAG retrieval
 eva/user_skills  your 122 skills, shipped (pages for the agents and full texts)
@@ -511,8 +521,8 @@ points EVA at what they skip and keeps it from filing what someone else already 
   address, DELETE without an id EVA owns, form spam), never prompting. `ask` brings the prompts back.
 - **Two accounts made for you.** `eva accounts <p> --create` signs up the attacker and victim with
   temp mail, types the emailed code or follows the link, logs in and saves both sessions. It
-  drives the site's real sign-up form (Chromium through Playwright where installed, plain HTTP
-  form posts otherwise) with retries; it stops at a CAPTCHA and only ticks a terms box when
+  drives the site's real sign-up form (your own Chrome, driven directly, where installed; plain
+  HTTP form posts otherwise) with retries; it stops at a CAPTCHA and only ticks a terms box when
   `test_accounts.accept_terms: true`. A hunt runs it first when sessions are missing.
 - **Live control.** `eva live`, `say`, `pause`, `resume`, `stop`, and the dashboard's Live panel,
   talk to a running scan; a message reaches the agent you name (or the lead agent) mid-run.

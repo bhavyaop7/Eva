@@ -4,8 +4,9 @@ For each missing session label:
   1. a fresh temp-mail inbox and a random password (the gateway keeps both;
      this code only sees placeholders),
   2. the sign-up page (scope.yaml test_accounts.signup_path) is opened in
-     Chromium through the gateway, or as plain HTML when Chromium is not
-     available, and the sign-up form is filled and sent,
+     your own Chrome (driven over DevTools, every request through the
+     gateway), or as plain HTML when no Chrome is found, and the sign-up
+     form is filled and sent,
   3. the inbox is read; a verification link is opened, or a code is typed
      into the page's code form,
   4. the login page is opened and the login form is sent,
@@ -44,10 +45,10 @@ class Stop(Exception):
     """A reason to stop that a retry will not fix (CAPTCHA, terms, cap)."""
 
 
-class ChromiumDriver:
-    """The account maker's calls on top of GatewayBrowser (real Chromium)."""
+class ChromeDriver:
+    """The account maker's calls on top of GatewayBrowser (your Chrome over DevTools)."""
 
-    kind = "chromium"
+    kind = "chrome"
 
     def __init__(self, browser) -> None:
         self.b = browser
@@ -62,40 +63,14 @@ class ChromiumDriver:
         return self.page
 
     def submit(self, form_index: int, values: dict, tick=()) -> dict:
-        page = self.b._page
-        form = page.locator("form").nth(form_index)
-        try:
-            for name, value in values.items():
-                el = form.locator(f'[name="{_css(name)}"]').first
-                if el.evaluate("e => e.type") in ("hidden",):
-                    continue
-                el.fill(str(value), timeout=10000)
-            for name in tick:
-                form.locator(f'[name="{_css(name)}"]').first.check(timeout=10000)
-            form.evaluate("f => f.requestSubmit ? f.requestSubmit() : f.submit()")
-            try:
-                page.wait_for_load_state("networkidle", timeout=15000)
-            except Exception:  # noqa: BLE001 - a page that keeps polling is fine
-                pass
-        except Exception as exc:  # noqa: BLE001
-            return {"error": f"submit failed: {str(exc).splitlines()[0][:200]}", "forms": [], "text": ""}
-        self.page = self.b.summary()
+        self.page = self.b.submit_form(form_index, values, tick)
         return self.page
 
     def post_json(self, target: str, data: dict) -> dict:
-        import json
-        page = self.b._page
-        url = self.b._url(target)
-        try:
-            res = page.evaluate("([u, body]) => fetch(u, {method: 'POST', credentials: 'include', "
-                                "headers: {'Content-Type': 'application/json'}, body}).then(r => r.status)",
-                                [url, json.dumps(data)])
-        except Exception as exc:  # noqa: BLE001
-            return {"error": str(exc).splitlines()[0][:200], "status": None}
-        return {"status": res, "forms": [], "text": ""}
+        return self.b.post_json(target, data)
 
     def reset(self) -> None:
-        """A fresh browser context: no cookies or storage from the last account."""
+        """A fresh browser and profile: no cookies or storage from the last account."""
         self.b.close()
         self.page = {}
 
@@ -104,21 +79,15 @@ class ChromiumDriver:
         cookie = self.b.cookie_header(urlsplit(self.b.base_url).hostname or "")
         if cookie:
             return {"Cookie": cookie}
-        try:
-            tok = self.b._page.evaluate(
-                "() => { for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) {"
-                " const v = s.getItem(s.key(i)) || ''; const m = v.match(/EVASECRET_[0-9a-f]{16}/);"
-                " if (m) return m[0]; } return null; }")
-        except Exception:  # noqa: BLE001
-            tok = None
+        tok = self.b.stored_token()
         return {"Authorization": f"Bearer {tok}"} if tok else {}
 
     def close(self) -> None:
         self.b.close()
 
 
-def _css(name: str) -> str:
-    return name.replace("\\", "\\\\").replace('"', '\\"')
+# Older name, kept for imports.
+ChromiumDriver = ChromeDriver
 
 
 def pick_form(page: dict, kind: str) -> tuple[int, dict] | None:
@@ -198,9 +167,9 @@ class AccountMaker:
     def _driver(self):
         if self.driver is not None:
             return self.driver
-        from .browser.tool import GatewayBrowser, chromium_installed
-        if chromium_installed():
-            self.driver = ChromiumDriver(GatewayBrowser(egress=self.egress, scope=self.scope, base_url=self.base_url,
+        from .browser.tool import GatewayBrowser, chrome_installed
+        if chrome_installed():
+            self.driver = ChromeDriver(GatewayBrowser(egress=self.egress, scope=self.scope, base_url=self.base_url,
                                                         agent_id="accounts"))
         else:
             self.driver = HttpBrowser(egress=self.egress, scope=self.scope, base_url=self.base_url)

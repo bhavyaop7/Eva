@@ -2,15 +2,16 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN pip install --no-cache-dir "PyYAML>=6.0,<7" "textual>=0.80,<9"
-# The browser (Playwright Chromium), on by default. It runs in the engine,
-# whose only network is the internal one: every page request goes to the
-# gateway. Build with --build-arg EVA_BROWSER=0 to leave it out.
+# The browser (Debian's Chromium, driven over DevTools by eva/browser/cdp.py;
+# no Playwright), on by default. It runs in the engine, whose only network is
+# the internal one: every page request goes to the gateway. The container is
+# its sandbox, so Chromium's own sandbox is off. Build with
+# --build-arg EVA_BROWSER=0 to leave it out.
 ARG EVA_BROWSER=1
-ENV EVA_BROWSER=${EVA_BROWSER} PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV EVA_BROWSER=${EVA_BROWSER} EVA_CHROME_PATH=/usr/bin/chromium EVA_CHROME_NO_SANDBOX=1
 RUN if [ "$EVA_BROWSER" = "1" ]; then \
-      pip install --no-cache-dir "playwright==1.66.0" && \
-      python -m playwright install --with-deps chromium && \
-      chmod -R a+rX /ms-playwright; \
+      apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation && \
+      rm -rf /var/lib/apt/lists/*; \
     fi
 WORKDIR /app
 COPY eva /app/eva

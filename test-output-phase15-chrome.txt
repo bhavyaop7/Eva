@@ -1,0 +1,148 @@
+test_env_path_wins_and_ubuntu_snap_stub_is_skipped (test_phase15_chrome.Finding.test_env_path_wins_and_ubuntu_snap_stub_is_skipped) ... ok
+test_masking (test_phase15_chrome.Finding.test_masking) ... ok
+test_websocket_only_on_this_computer (test_phase15_chrome.Finding.test_websocket_only_on_this_computer) ... ok
+test_page_script_cannot_reach_out_of_scope (test_phase15_chrome.RealChrome.test_page_script_cannot_reach_out_of_scope) ... skipped 'no Chrome here; runs on your machine or in the engine image'
+test_large_messages_and_page_errors (test_phase15_chrome.StandIn.test_large_messages_and_page_errors) ... ok
+test_login_cookie_is_a_placeholder_and_is_sent_back (test_phase15_chrome.StandIn.test_login_cookie_is_a_placeholder_and_is_sent_back) ... 
+    the browser holds: sid=EVASECRET_cb73b079c7988857
+    and /api/me says: 200 {"id": 10, "email": "c@mail.lab.test"}
+ok
+test_pages_come_from_the_gateway_and_out_of_scope_never_leaves (test_phase15_chrome.StandIn.test_pages_come_from_the_gateway_and_out_of_scope_never_leaves) ... 
+    in scope: 200 {"app": "auth lab", "signup": "/signup", "login": "/login"}
+    out of scope: 403 Refused by EVA's scope gateway: host evil.example.com:443 is not in scope
+ok
+test_started_like_a_person_with_no_way_out (test_phase15_chrome.StandIn.test_started_like_a_person_with_no_way_out) ... 
+    browser started with: --proxy-server=http://127.0.0.1:9 --proxy-bypass-list=<-loopback> --headless=new
+    user agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36
+    requests held in for: ['S1', 'S2']
+ok
+test_page_script_cannot_reach_out_of_scope (test_phase9_browser.RealChrome.test_page_script_cannot_reach_out_of_scope) ... skipped 'no Chrome here; runs on your machine or in the engine image'
+test_a_form_post_waits_for_you (test_phase9_browser.Route.test_a_form_post_waits_for_you) ... 
+    unanswered: 403 Refused by EVA's scope gateway: approval apr_66c7b65eabbf is pending; not sent
+ok
+test_cookies_stay_placeholders_in_the_browser (test_phase9_browser.Route.test_cookies_stay_placeholders_in_the_browser) ... 
+    the browser was given: sid=EVASECRET_5fa12c45863de61d; Path=/; HttpOnly
+    and with it /api/me says: 200 {"id": 10, "email": "b@mail.lab.test"}
+ok
+test_in_scope_page_comes_from_the_gateway (test_phase9_browser.Route.test_in_scope_page_comes_from_the_gateway) ... 
+    in scope: 200 b'{"app": "auth lab", "signup": "/signup", "login": "/login"}'
+ok
+test_out_of_scope_and_odd_requests_never_leave (test_phase9_browser.Route.test_out_of_scope_and_odd_requests_never_leave) ... 
+    out of scope: 403 Refused by EVA's scope gateway: host evil.example.com:443 is not in scope
+ok
+test_code_is_typed_into_the_code_form (test_phase15_accounts.CodeOnlyMail.test_code_is_typed_into_the_code_form) ... 
+    result: {'ok': True, 'made': ['attacker', 'victim'], 'failed': {}, 'stopped': '', 'driver': 'http'}
+    /api/me: {'attacker': (200, '{"id": 10, "email": "evayeaovj34dhgt@mail.lab.test"}'), 'victim': (200, '{"id": 11, "email": "eva0j9b72ad079k@mail.lab.test"}')}
+    real secrets outside sessions/: []
+ok
+test_labels_hidden_fields_and_captcha (test_phase15_accounts.FormParsing.test_labels_hidden_fields_and_captcha) ... 
+    fields: [('csrf', 'hidden', ''), ('email', 'email', 'Email address'), ('display_name', 'text', 'Display name'), ('password', 'password', 'Password'), ('password_confirm', 'password', 'Confirm password'), ('newsletter', 'checkbox', '')]
+ok
+test_both_accounts_made_from_the_html_form (test_phase15_accounts.HtmlSignupWithLink.test_both_accounts_made_from_the_html_form) ...     steps: ['attacker: attempt 1 with http', 'victim: attempt 1 with http']
+
+    result: {'ok': True, 'made': ['attacker', 'victim'], 'failed': {}, 'stopped': '', 'driver': 'http'}
+    /api/me: {'attacker': (200, '{"id": 10, "email": "evafo6ltsmrcmi4@mail.lab.test"}'), 'victim': (200, '{"id": 11, "email": "evayhtyn4p7d48e@mail.lab.test"}')}
+    real secrets outside sessions/: []
+ok
+test_running_again_makes_nothing_new (test_phase15_accounts.HtmlSignupWithLink.test_running_again_makes_nothing_new) ... ok
+test_json_sign_up_when_there_is_no_form (test_phase15_accounts.JsonApiSignup.test_json_sign_up_when_there_is_no_form) ... 
+    result: {'ok': True, 'made': ['attacker', 'victim'], 'failed': {}, 'stopped': '', 'driver': 'http'}
+    /api/me: {'attacker': (200, '{"id": 10, "email": "eva9oqg6gxffbu1@mail.lab.test"}'), 'victim': (200, '{"id": 11, "email": "evaz2o647ppw76x@mail.lab.test"}')}
+    real secrets outside sessions/: []
+ok
+test_both_accounts_made_in_chrome (test_phase15_accounts.RealChromeAccounts.test_both_accounts_made_in_chrome) ... skipped 'no Chrome here; runs on your machine (or set EVA_CHROME_PATH)'
+test_a_flaky_step_is_retried (test_phase15_accounts.Retries.test_a_flaky_step_is_retried) ... 
+    steps: ['attacker: attempt 1 with http', 'attacker: attempt 1 failed: /signup: connection reset (test)', 'attacker: attempt 2 with http', 'victim: attempt 1 with http']
+
+    result: {'ok': True, 'made': ['attacker', 'victim'], 'failed': {}, 'stopped': '', 'driver': 'http'}
+    /api/me: {'attacker': (200, '{"id": 10, "email": "evafze5oclj3n4y@mail.lab.test"}'), 'victim': (200, '{"id": 11, "email": "evaw042bm5zu4wb@mail.lab.test"}')}
+    real secrets outside sessions/: []
+ok
+test_scope_file_is_the_go (test_phase15_accounts.StartAuto.test_scope_file_is_the_go) ... 
+    start: auto, no eva go: the gateway tried to connect: True | blocked in test
+ok
+test_captcha_stops_and_nothing_is_posted (test_phase15_accounts.Stops.test_captcha_stops_and_nothing_is_posted) ... 
+    stopped: /signup-captcha shows a CAPTCHA; EVA does not solve those. Make this account by hand and save it with eva session
+ok
+test_off_unless_scope_allows (test_phase15_accounts.Stops.test_off_unless_scope_allows) ... ok
+test_terms_box_needs_your_word (test_phase15_accounts.Stops.test_terms_box_needs_your_word) ... 
+    stopped: the form needs its terms box (agree_terms) ticked; tick it by hand, or set test_accounts.accept_terms: true in scope.yaml if the program allows it
+ok
+test_terms_box_ticked_when_scope_says_so (test_phase15_accounts.Stops.test_terms_box_ticked_when_scope_says_so) ... 
+    result: {'ok': True, 'made': ['attacker', 'victim'], 'failed': {}, 'stopped': '', 'driver': 'http'}
+    /api/me: {'attacker': (200, '{"id": 10, "email": "evatv7vflhl3o71@mail.lab.test"}'), 'victim': (200, '{"id": 11, "email": "eva89367f45kexu@mail.lab.test"}')}
+    real secrets outside sessions/: []
+ok
+test_ask_mode_still_asks (test_phase15_accounts.WritesWithoutPrompts.test_ask_mode_still_asks) ... ok
+test_bad_values_are_refused (test_phase15_accounts.WritesWithoutPrompts.test_bad_values_are_refused) ... ok
+test_id_values_ignore_counts_and_flags (test_phase15_accounts.WritesWithoutPrompts.test_id_values_ignore_counts_and_flags) ... ok
+test_object_ids (test_phase15_accounts.WritesWithoutPrompts.test_object_ids) ... ok
+test_own_objects_go_and_others_are_held (test_phase15_accounts.WritesWithoutPrompts.test_own_objects_go_and_others_are_held) ... 
+    DELETE EVA's own victim note: 501 None
+    DELETE someone else's note: refuse held: DELETE touches 1, which EVA has not seen as its own object; set approval.writes: ask in scope.yaml to be asked instead
+ok
+test_session_less_form_posts_are_capped (test_phase15_accounts.WritesWithoutPrompts.test_session_less_form_posts_are_capped) ... ok
+test_writes_with_someone_elses_email_are_held (test_phase15_accounts.WritesWithoutPrompts.test_writes_with_someone_elses_email_are_held) ... 
+    POST with a stranger's email: refuse held: POST carries an email address that is not one of EVA's test accounts (1 found); a write must never reach a real person
+ok
+test_approval_is_bound_to_the_exact_request (test_phase9_auth.Approvals.test_approval_is_bound_to_the_exact_request) ... 
+    changed body: approval apr_3d3621664c09 was for a different request; nothing changed may be sent
+ok
+test_auto_approve_rule_with_a_use_cap (test_phase9_auth.Approvals.test_auto_approve_rule_with_a_use_cap) ... 
+    rule use 1: 201 | use 2: approval
+ok
+test_delete_always_asks_and_out_of_scope_never_asks (test_phase9_auth.Approvals.test_delete_always_asks_and_out_of_scope_never_asks) ... ok
+test_denied_and_expired (test_phase9_auth.Approvals.test_denied_and_expired) ... ok
+test_engine_made_ids_and_paths_are_refused (test_phase9_auth.Approvals.test_engine_made_ids_and_paths_are_refused) ... ok
+test_post_waits_then_goes_once_after_you_approve (test_phase9_auth.Approvals.test_post_waits_then_goes_once_after_you_approve) ... 
+    first try: {'refused': 'approval', 'pending_approval': 'apr_219fc1d35873', 'reason': 'method POST needs your approval. Waiting for the human: python -m eva approve test-program'}
+    after approval: 201 ev_000001
+    reused: approval apr_219fc1d35873 is used
+ok
+test_go_is_tied_to_the_scope_you_reviewed (test_phase9_auth.GoStep.test_go_is_tied_to_the_scope_you_reviewed) ... 
+    after editing scope.yaml: scope.yaml changed since your go; review it and run `python -m eva go <program>` again
+ok
+test_lab_eval_result_is_read (test_phase9_auth.GoStep.test_lab_eval_result_is_read) ... ok
+test_no_request_to_a_public_address_without_your_go (test_phase9_auth.GoStep.test_no_request_to_a_public_address_without_your_go) ... 
+    without go: no go for this program yet: review `python -m eva prepare <program>`, then run `python -m eva go <program>` on your machine
+    with go: the gateway tried to connect: True | blocked in test
+ok
+test_hunter_waits_for_you_and_sends_after_approval (test_phase9_auth.HunterApproval.test_hunter_waits_for_you_and_sends_after_approval) ... 
+    approved: 201
+    denied: approval apr_ded9aa443d39 is denied; the request was not sent. Move on or close the hypothesis.
+ok
+test_delete_is_never_auto_approved (test_phase9_auth.ProgramConfig.test_delete_is_never_auto_approved) ... ok
+test_out_of_scope_beats_a_wildcard (test_phase9_auth.ProgramConfig.test_out_of_scope_beats_a_wildcard) ... 
+    https://admin.example.com/: deny: admin.example.com/ is out of scope (out_of_scope: admin.example.com)
+    https://app.example.com/billing/x: deny: app.example.com/billing/x is out of scope (out_of_scope: app.example.com paths ['/billing/*'])
+ok
+test_state_changing_methods_need_approval (test_phase9_auth.ProgramConfig.test_state_changing_methods_need_approval) ... ok
+test_test_accounts_are_off_by_default_and_checked (test_phase9_auth.ProgramConfig.test_test_accounts_are_off_by_default_and_checked) ... 
+    refused: test_accounts.create_allowed is true but email.mode is none; pick platform_alias or temp_mail, whichever the program's rules allow
+    refused: test_accounts.max_accounts must be between 1 and 10
+    refused: platform_alias needs alias with one {tag}, e.g. yourhandle+{tag}@wearehackerone.com
+    refused: temp_mail_api must be https (lab mode may use http on this machine)
+ok
+test_user_agent_and_rules (test_phase9_auth.ProgramConfig.test_user_agent_and_rules) ... ok
+test_cap_is_enforced_and_every_account_is_logged (test_phase9_auth.TestAccounts.test_cap_is_enforced_and_every_account_is_logged) ... 
+    third account: {'ok': False, 'refused': 'refuse', 'reason': 'account cap reached: 2 of 2 for this program'}
+ok
+test_eva_makes_both_accounts_then_hunts (test_phase9_auth.TestAccounts.test_eva_makes_both_accounts_then_hunts) ... 
+    run: done | 
+    lab users: ['evadpa175m4dkck@mail.lab.test', 'evasqyv7gf36w01@mail.lab.test'] | verified: [True, True]
+    accounts: [('evadpa175m4dkck@mail.lab.test', 'logged in', 'attacker'), ('evasqyv7gf36w01@mail.lab.test', 'logged in', 'victim')]
+    real secrets found outside sessions/: []
+ok
+test_mail_is_digested_and_untrusted (test_phase9_auth.TestAccounts.test_mail_is_digested_and_untrusted) ... 
+    digest: {"id": "mc8578696", "from": "noreply@auth.lab", "subject": "Confirm your account", "date": "2026-12-11T00:00:00Z", "links": ["http://127.0.0.1:39213/__eva_link/EVALINK_9493c97e91ddcc54"], "codes": ["EVASECRET_7293ea2172559f4c"], "links_omitted": 2, "text": "Welcome! Confirm here: http://127.0.0.1:39213/__eva_link/EVALINK_9493c97e91ddcc54 Or enter the verification code EVASECRET_7293ea2172559f4c. U
+ok
+test_off_unless_the_program_allows_it (test_phase9_auth.TestAccounts.test_off_unless_the_program_allows_it) ... ok
+test_placeholders_only_open_on_the_issuing_in_scope_host (test_phase9_auth.Vault.test_placeholders_only_open_on_the_issuing_in_scope_host) ... 
+    link moved to another host: unknown or foreign mail link placeholder
+ok
+test_secret_headers_from_the_agent_are_dropped_unless_placeholders (test_phase9_auth.Vault.test_secret_headers_from_the_agent_are_dropped_unless_placeholders) ... ok
+
+----------------------------------------------------------------------
+Ran 53 tests in 40.257s
+
+OK (skipped=3)

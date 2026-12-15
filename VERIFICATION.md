@@ -779,8 +779,9 @@ Built:
 - Live control of a running scan: `eva live`, `eva say`, `eva pause`, `eva resume`, `eva stop`,
   and a Live panel in the dashboard (eva_core/interface/control.py, listed in NOTICE.md).
 - Two test accounts made by EVA (`eva accounts --create`): temp-mail sign-up, verification
-  link from the mailbox, sessions saved in sessions/. The browser path drives real Chromium
-  through Playwright (CDP); a plain-HTTP form driver is the fallback.
+  link from the mailbox, sessions saved in sessions/. The browser path drives your own Chrome
+  directly over the DevTools Protocol (see the follow-up below); a plain-HTTP form driver is the
+  fallback.
 - Two-account permission matrix (`eva matrix`) over every captured endpoint, feeding the
   IDOR/BOLA validator.
 - Duplicate avoidance: surface watcher (`eva surface`, new or changed endpoints and JS since the
@@ -821,3 +822,47 @@ the same way as Phase 14.
 - Real model runs on a live program, so whether these features find more P1/P2 bugs is unproven.
 - A Windows run of the new commands.
 - Everything still listed under earlier phases.
+
+## Phase 15 follow-up: the browser drives your own Chrome (no Playwright)
+
+What changed:
+
+- New `eva/browser/cdp.py` (standard library only): finds Chrome, Edge or Chromium on Windows,
+  macOS or Linux (or `EVA_CHROME_PATH`), starts it with a throwaway profile, and talks to it over
+  the Chrome DevTools Protocol on a local WebSocket. The WebSocket refuses any host but
+  127.0.0.1, localhost or ::1.
+- `eva/browser/tool.py` rewritten on top of it. Every request from the page, its iframes and its
+  workers is paused and answered by EVA's gateway (scope lock, budget, approvals, sessions kept in
+  the gateway). Out-of-scope requests get a 403 page from EVA. Chrome itself is pointed at a dead
+  proxy (127.0.0.1:9, loopback included), so nothing leaves on its own. Clicks and typing are real
+  input events; `navigator.webdriver` stays false and the user agent says Chrome, not HeadlessChrome.
+- `eva/accountmaker.py`: `ChromeDriver` signs up the two temp-mail accounts in your Chrome; the
+  plain-HTTP form driver is still the backup.
+- The browser turns on by itself when Chrome is found (`EVA_BROWSER=0` turns it off).
+  `EVA_CHROME_HEADLESS=0` shows the window.
+- `sandbox/Dockerfile`: the engine image installs Debian's Chromium instead of Playwright's.
+- `scripts/setup.ps1` reports which Chrome or Edge it found.
+- Playwright is no longer used anywhere in EVA.
+
+Tests run:
+
+- Browser and account tests, against a stand-in Chrome that speaks the same protocol
+  (`tests/fake_chrome.py`): `test-output-phase15-chrome.txt`, 53 tests OK, 3 skipped (the
+  three real-Chrome tests; no Chrome here).
+- Full EVA suite: `test-output-phase15-chrome-full-suite.txt`, 385 tests OK, 3 skipped. The first
+  run had one failure: the check that only listed modules open network connections flagged
+  `cdp.py`. It is now listed, with the local-only rule as the reason.
+- Docker sandbox, bypass, agents and VPS tests on images rebuilt from this code:
+  `test-output-phase15-chrome-docker.txt`, 6 tests OK.
+- PowerShell parser check: `test-output-phase15-chrome-pscheck.txt`, all 11 script files ok.
+
+### Not verified (browser follow-up)
+
+- Real Chrome: no Chrome can run in this workspace, so the driver is tested only against the
+  stand-in. Real pages, real forms, iframes, workers and the sign-up of both accounts in real
+  Chrome are unproven until the three skipped tests pass on your machine.
+- The engine image with Chromium: the Debian mirror is blocked here, so the image was built
+  with the browser off (EVA_BROWSER=0). The Chromium install line is untested.
+- Windows: Chrome detection and the browser on Windows are untested.
+- While Chrome runs, its DevTools port is open on 127.0.0.1, so other programs on the same
+  machine could connect to it. It closes when EVA stops the browser.

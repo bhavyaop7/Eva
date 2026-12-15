@@ -7,9 +7,9 @@ import os
 import unittest
 
 import helpers
-from eva.accountmaker import AccountMaker, ChromiumDriver
+from eva.accountmaker import AccountMaker, ChromeDriver
 from eva.browser.forms import HttpBrowser, parse_page
-from eva.browser.tool import GatewayBrowser, chromium_installed
+from eva.browser.tool import GatewayBrowser, chrome_installed
 from eva.engine.egress import InProcessEgress
 from eva.eval.auth_lab import AuthLab
 from eva.scope import gateway as gwmod
@@ -284,14 +284,13 @@ class StartAuto(unittest.TestCase):
             gw.close()
 
 
-@unittest.skipUnless(chromium_installed(), "Chromium is not available here; set EVA_CHROMIUM_PATH or run "
-                     "playwright install chromium on your machine")
-class RealChromiumAccounts(Base):
-    def test_both_accounts_made_in_chromium(self):
+@unittest.skipUnless(chrome_installed(), "no Chrome here; runs on your machine (or set EVA_CHROME_PATH)")
+class RealChromeAccounts(Base):
+    def test_both_accounts_made_in_chrome(self):
         b = GatewayBrowser(egress=self.egress, scope=self.gw.scope, base_url=self.lab.app_url, agent_id="accounts")
-        out = self.maker(driver=ChromiumDriver(b))[0].run()
+        out = self.maker(driver=ChromeDriver(b))[0].run()
         self.check_both_ready(out)
-        self.assertEqual(out["driver"], "chromium")
+        self.assertEqual(out["driver"], "chrome")
 
 
 if __name__ == "__main__":
