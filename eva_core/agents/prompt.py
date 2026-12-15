@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os  # Eva change
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -15,6 +16,15 @@ logger = logging.getLogger(__name__)
 
 
 _PROMPT_DIRNAME = "prompts"
+
+# Eva change: operator skills every agent loads, as a comma-separated list of "category/name"
+# (EVA sets it to its hunter playbook and proof standard). Missing names are skipped.
+SHARED_SKILLS_ENV = "EVA_SHARED_SKILLS"  # Eva change
+
+
+def _operator_shared_skills() -> list[str]:  # Eva change
+    raw = os.environ.get(SHARED_SKILLS_ENV, "")  # Eva change
+    return [n.strip() for n in raw.split(",") if n.strip()][:6]  # Eva change
 
 # Marks where the system prompt is split so the part before it can be cached.
 # Removed before the prompt is sent.
@@ -33,7 +43,8 @@ def _resolve_skills(
 
     Order:
 
-    1. Whatever the caller asked for, in order.
+    1. Whatever the caller asked for, in order, then the operator's shared skills
+       named in ``EVA_SHARED_SKILLS`` (EVA's playbook and proof standard).
     2. ``scan_modes/<mode>`` (always), plus ``scan_modes/diff`` when the
        run is scoped to a change set — diff scope overlays the depth
        mode rather than replacing it.
@@ -51,6 +62,7 @@ def _resolve_skills(
        applyable ``fix_after``) and ``analysis/source_aware_discovery``.
     """
     ordered: list[str] = list(requested or [])
+    ordered.extend(_operator_shared_skills())  # Eva change
     ordered.append(f"scan_modes/{scan_mode}")
     if is_diff_scoped:
         ordered.append("scan_modes/diff")

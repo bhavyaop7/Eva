@@ -9,7 +9,8 @@ import re
 CLASS_RULES: list[tuple[str, str]] = [
     ("sqli", r"\bsql\b|sqli|sql injection|bigquery|cassandra injection"),
     ("nosqli", r"nosql"),
-    ("xss", r"\bxss\b|cross[- ]site scripting|script-related html|dom clobbering|css injection"),
+    ("xss", r"\bxss\b|cross[- ]site scripting|script-related html|dom clobbering|css injection|html injection"),
+    ("dom_xss", r"dom[- ]?based|\bdom xss|dom clobbering|postmessage|client[- ]side (template|xss)"),
     ("ssrf", r"ssrf|server[- ]side request forgery|dns rebinding"),
     ("ssti", r"ssti|template injection"),
     ("xxe", r"\bxxe\b|xml external|xslt|xpath"),
@@ -24,6 +25,7 @@ CLASS_RULES: list[tuple[str, str]] = [
     ("oauth", r"oauth|\bsaml\b|\bsso\b|openid"),
     ("auth_session", r"authenticat|session|password|credential|brute force|rate limit|2fa|mfa|login"),
     ("account_takeover", r"account takeover|\bato\b|password reset"),
+    ("mfa_bypass", r"\b2fa\b|\bmfa\b|two[- ]factor|multi[- ]factor|\botp\b|one[- ]time (code|password)"),
     ("idor", r"idor|insecure direct object|\bbola\b"),
     ("bfla", r"privilege escalation|bfla|function level|improper authorization|incorrect authorization|"
              r"access control|missing authorization"),
@@ -94,3 +96,71 @@ def classes_of(*labels: str) -> list[str]:
 def tech_of(*texts: str) -> list[str]:
     text = " | ".join(x for x in texts if x)
     return [n for n, rx in _TECH if rx.search(text)]
+
+
+# Words a hunter may use for a class or tech; indexed in the `tags` column and used to widen queries.
+SYNONYMS: dict[str, str] = {
+    "sqli": "sql injection sqli database query union blind",
+    "nosqli": "nosql injection mongodb operator",
+    "xss": "xss cross site scripting script injection html injection",
+    "dom_xss": "dom xss dom based client side sink source postmessage innerhtml",
+    "ssrf": "ssrf server side request forgery internal metadata",
+    "ssti": "ssti server side template injection",
+    "xxe": "xxe xml external entity",
+    "command_injection": "rce remote code execution command injection os command code injection",
+    "path_traversal": "path traversal directory traversal lfi rfi local file inclusion file read",
+    "file_upload": "file upload unrestricted upload",
+    "open_redirect": "open redirect url redirection",
+    "csrf": "csrf cross site request forgery",
+    "cors": "cors cross origin resource sharing",
+    "clickjacking": "clickjacking ui redressing framing",
+    "jwt": "jwt json web token",
+    "oauth": "oauth saml sso openid",
+    "auth_session": "authentication auth bypass login session password",
+    "account_takeover": "account takeover ato password reset",
+    "mfa_bypass": "2fa mfa two factor otp bypass",
+    "idor": "idor bola insecure direct object reference broken object level authorization",
+    "bfla": "bfla broken access control privilege escalation authorization bac",
+    "mass_assignment": "mass assignment parameter binding hidden field",
+    "graphql": "graphql introspection",
+    "race_condition": "race condition toctou concurrency",
+    "business_logic": "business logic workflow price coupon",
+    "cache_poisoning": "cache poisoning cache deception",
+    "request_smuggling": "request smuggling desync crlf response splitting",
+    "subdomain_takeover": "subdomain takeover dangling dns",
+    "prototype_pollution": "prototype pollution",
+    "deserialization": "deserialization insecure deserialization",
+    "info_disclosure": "information disclosure exposure leak secret",
+    "waf_bypass": "waf bypass filter evasion 403 bypass encoding",
+    "prompt_injection": "prompt injection llm",
+    "dos": "denial of service dos redos",
+    "crypto": "cryptography weak crypto",
+    "misconfiguration": "misconfiguration",
+    "memory_safety": "memory corruption overflow",
+}
+
+# Short names hunters use for a class.
+ALIASES: dict[str, str] = {
+    "reflected_xss": "xss", "stored_xss": "xss", "blind_xss": "xss", "bola": "idor", "lfi": "path_traversal",
+    "rfi": "path_traversal", "rce": "command_injection", "2fa": "mfa_bypass", "mfa": "mfa_bypass",
+    "ato": "account_takeover", "bac": "bfla", "access_control": "bfla", "sql_injection": "sqli",
+    "403_bypass": "waf_bypass", "waf": "waf_bypass", "cross_tenant": "idor", "cross_tenant_bola": "idor",
+    "auth_bypass": "auth_session", "domxss": "dom_xss",
+}
+
+
+def canonical(name: str | None) -> str | None:
+    if not name:
+        return None
+    n = re.sub(r"[^a-z0-9_]+", "_", name.strip().lower()).strip("_")
+    return ALIASES.get(n, n)
+
+
+def tag_text(classes, techs) -> str:
+    words: list[str] = []
+    for c in classes or []:
+        words.append(c.replace("_", " "))
+        words.append(SYNONYMS.get(c, ""))
+    for t in techs or []:
+        words.append(t)
+    return " ".join(w for w in words if w)

@@ -272,7 +272,7 @@ def make_proxy_server(gw, ca: CertAuthority, host: str = "127.0.0.1", port: int 
         def _kb(self, path: str, query: str):
             import json as _json
             from urllib.parse import parse_qsl as _pq
-            from ..kb.lookup import kb_path, lookup
+            from ..kb.lookup import kb_path, log_path, lookup
             if self.command not in ("GET", "HEAD"):
                 return self._refuse(405, "refuse", "the knowledge base is read only: use GET")
             seg = [p for p in path.split("/") if p]
@@ -281,11 +281,14 @@ def make_proxy_server(gw, ca: CertAuthority, host: str = "127.0.0.1", port: int 
                 op = "about"
             elif seg == ["search"]:
                 op = "search"
-            elif len(seg) == 2 and seg[0] == "entry":
-                op, params = "entry", {"id": seg[1]}
+            elif seg == ["top"]:
+                op = "top"
+            elif len(seg) == 2 and seg[0] in ("entry", "read"):
+                op = seg[0]
+                params = {**params, "id": seg[1]}
             else:
                 return self._refuse(404, "refuse", "unknown knowledge-base endpoint; GET / lists them")
-            res = lookup(kb_path(gw.program_dir), op, params)
+            res = lookup(kb_path(gw.program_dir), op, params, log_file=log_path(gw.program_dir))
             gw.log.info("proxy kb %s %s -> %s", op, path, "ok" if res.get("ok") else res.get("error"))
             data = _json.dumps(res).encode("utf-8")
             code = 200 if res.get("ok") else 404 if res.get("error") == "no such entry" else 400

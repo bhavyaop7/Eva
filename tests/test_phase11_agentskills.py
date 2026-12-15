@@ -124,7 +124,16 @@ class EvaSkills(unittest.TestCase):
         print("\n    EVA_SKILLS_DIR:", dirs)
         wf = [p.argv[i + 1] for i, a in enumerate(p.argv) if a == "--workspace-file"]
         print("    workspace files:", wf)
-        self.assertEqual(dirs, [agentskills.EVA_SKILLS, os.path.join(self.root, "kb", "agent-skills")])
+        run_dir = os.path.join(pdir, "agents", "skills-run")
+        self.assertEqual(dirs, [agentskills.EVA_SKILLS, run_dir])
+        self.assertEqual(p.env["EVA_SHARED_SKILLS"], "eva_run/hunter_playbook,eva/proof_standard")
+        self.assertEqual(sorted(os.listdir(os.path.join(run_dir, "bbp"))),
+                         ["apex_hunter.md", "hunt_idor.md", "sqli_hunter_agent.md", "webapp_pentest.md"])
+        idor = read(os.path.join(run_dir, "bbp", "hunt_idor.md"))
+        print("    upgraded hunt_idor ends:", idor[-260:].replace("\n", " | "))
+        self.assertIn("## EVA additions", idor)
+        self.assertIn("`eva/cross_tenant_bola`", idor)
+        self.assertTrue(os.path.isfile(os.path.join(run_dir, "eva_run", "hunter_playbook.md")))
         self.assertEqual(wf, [os.path.join(self.root, "kb", "agent-skills-full", "sqli_hunter_agent.md")
                               + ":eva-skills/sqli_hunter_agent.md"])
         brief = read(p.instruction_file)
@@ -149,7 +158,9 @@ class EvaSkills(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout)
         self.assertEqual(got["mine"], ["bbp/apex_hunter", "bbp/hunt_idor", "bbp/sqli_hunter_agent",
-                                       "bbp/webapp_pentest", "eva/proof_standard"])
+                                       "bbp/webapp_pentest", "eva/auth_matrix", "eva/cross_tenant_bola",
+                                       "eva/dom_xss_proof", "eva/js_batch_mining", "eva/mass_assignment",
+                                       "eva/proof_standard", "eva/waf_403_bypass"])
         self.assertIsNone(got["err"])
         self.assertTrue(got["idor_body_start"].startswith("> Operator's skill page"))
 

@@ -46,3 +46,5 @@ Paths below are the current ones; the upstream path has eva_core/ in place of ev
 - tests_core/: test_install_script.py and the PyInstaller spec test removed (they test the upstream
   installer and build files, which EVA does not ship); imports of tests.* read tests_core.*.
 - tests_core/test_cloud_cli_runtime.py: the root-help test now checks that `eva cloud` is not listed.
+- eva_core/agents/prompt.py: every agent also loads the operator's shared skills named in
+  EVA_SHARED_SKILLS (EVA sets them to its hunter playbook and proof standard), in the cached prefix.

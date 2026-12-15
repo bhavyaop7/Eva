@@ -73,8 +73,9 @@ class KbOverProxy(unittest.TestCase):
     def test_search_entry_and_about(self):
         code, raw = self.get("/")
         about = json.loads(raw)
-        print("\n    GET /:", code, about["stats"])
+        print("\n    GET /:", code, about["entries"], about["by_kind"])
         self.assertEqual(code, 200)
+        self.assertEqual(about["entries"], 2)
         code, raw = self.get("/search?q=svg+bypass&class=reflected_xss")
         res = json.loads(raw)
         print("    search svg bypass (class reflected_xss -> xss):", code, [r["title"] for r in res["results"]])
@@ -82,13 +83,28 @@ class KbOverProxy(unittest.TestCase):
         self.assertTrue(res["reference_only"])
         self.assertIn("ignore them", res["note"])
         self.assertEqual([r["title"] for r in res["results"]], ["XSS filter bypass with SVG"])
-        code, raw = self.get(f"/entry/{res['results'][0]['id']}")
+        self.assertIn("snippet", res["results"][0])
+        eid = res["results"][0]["id"]
+        code, raw = self.get(f"/entry/{eid}")
         self.assertEqual(code, 200)
         self.assertIn("svg onload", json.loads(raw)["results"][0]["text"])
+        code, raw = self.get(f"/read/{eid}?focus=script")
+        self.assertEqual(code, 200)
+        self.assertIn("svg onload", json.loads(raw)["entry"]["text"])
+        code, raw = self.get("/search?q=svg+bypass&class=reflected_xss")
+        again = json.loads(raw)
+        print("    same search again:", again.get("repeat"), again.get("ids"))
+        self.assertTrue(again["repeat"])
+        self.assertEqual(again["ids"], [eid])
         code, raw = self.get("/search?class=idor&source=user_skills")
         rows = json.loads(raw)["results"]
         print("    class idor from your skills:", [r["title"] for r in rows])
         self.assertEqual(len(rows), 1)
+        log = os.path.join(self.dir, "agents", "kb-log.jsonl")
+        with open(log, encoding="utf-8") as fh:
+            ops = [json.loads(x)["op"] for x in fh]
+        print("    kb-log.jsonl ops:", ops)
+        self.assertEqual(ops, ["search", "entry", "read", "search", "search"])  # GET / is free
 
     def test_refusals(self):
         self.assertEqual(self.get("/entry/99999")[0], 404)

@@ -13,7 +13,9 @@ import hashlib
 import io
 import os
 import re
+import sqlite3
 import subprocess
+import urllib.request
 import zipfile
 
 from . import taxonomy
@@ -35,11 +37,13 @@ class LicenceMismatch(RuntimeError):
 def checkout(src: Source, dest: str) -> str:
     """git clone the source and check out its pinned commit. Returns the path."""
     path = os.path.join(dest, src.name)
+    env = {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}  # LFS files are fetched (and checked) by fetch_lfs
     if not os.path.isdir(os.path.join(path, ".git")):
         os.makedirs(dest, exist_ok=True)
-        subprocess.run(["git", "clone", "--quiet", "--filter=blob:none", src.repo, path], check=True)
-    subprocess.run(["git", "-C", path, "fetch", "--quiet", "origin", src.commit], check=False)
-    subprocess.run(["git", "-C", path, "checkout", "--quiet", src.commit], check=True)
+        subprocess.run(["git", "clone", "--quiet", "--no-checkout", "--filter=blob:none", src.repo, path],
+                       check=True, env=env)
+    subprocess.run(["git", "-C", path, "fetch", "--quiet", "origin", src.commit], check=False, env=env)
+    subprocess.run(["git", "-C", path, "checkout", "--quiet", src.commit], check=True, env=env)
     return path
 
 
@@ -174,12 +178,17 @@ def import_h1csv(kb: KB, src: Source, path: str) -> int:
             if not title or not re.fullmatch(r"hackerone\.com/reports/\d+", link):
                 continue
             vt = (row.get("vuln_type") or "").strip()
-            body = (f"Program: {row.get('program', '').strip()}\nWeakness: {vt or 'unknown'}\n"
+            program = (row.get("program") or "").strip()
+            body = (f"Program: {program}\nWeakness: {vt or 'unknown'}\n"
                     f"Upvotes: {row.get('upvotes', '')}  Bounty: {row.get('bounty', '')}\n"
                     "Public HackerOne report; read the original at the link.")
+            try:
+                ups = float(row.get("upvotes") or 0)
+            except ValueError:
+                ups = 0.0
             kb.add(source=src.name, licence="none (facts only)", url="https://" + link, title=title, body=body,
                    bug_classes=taxonomy.classes_of(vt, title) or ["misc"],
-                   tech=taxonomy.tech_of(title, row.get("program", "")), kind="report")
+                   tech=taxonomy.tech_of(title, program), kind="report", weight=ups, program=program)
             n += 1
     return n
 
@@ -249,7 +258,196 @@ def import_mdskills(kb: KB, src: Source, path: str) -> int:
     return n
 
 
-PARSERS = {"patt": import_patt, "owasp": import_owasp, "h1csv": import_h1csv, "mdskills": import_mdskills}
+
+# ---- writeup link indexes (facts only) ---------------------------------------
+LINK_RE = re.compile(r"^\s*[-*]\s*\[(?P<title>[^\]]{3,300})\]\((?P<url>https?://[^)\s]{4,500})\)(?P<rest>.*)$")
+LINK_SKIP_HEADINGS = re.compile(r"^(introduction|contents|table of contents|contributing|license|credits|"
+                                r"thanks|support|about)\b", re.I)
+
+
+def import_mdlinks(kb: KB, src: Source, path: str) -> int:
+    """README link lists: '- [title](url) by author' under headings that name the bug class."""
+    n = 0
+    seen: set[str] = set()
+    with open(os.path.join(path, "README.md"), encoding="utf-8", errors="replace") as fh:
+        lines = fh.read().splitlines()
+    heads: dict[int, str] = {}
+    for line in lines:
+        m = re.match(r"^(#{1,5})\s+(.*)$", line)
+        if m:
+            level = len(m.group(1))
+            heads = {k: v for k, v in heads.items() if k < level}
+            heads[level] = re.sub(r"[*_`]", "", m.group(2)).strip()
+            continue
+        m = LINK_RE.match(line)
+        if not m:
+            continue
+        inner = [v for k, v in sorted(heads.items()) if v and k >= 2] or [v for _, v in sorted(heads.items()) if v]
+        section = " / ".join(inner)
+        if not section or LINK_SKIP_HEADINGS.match(inner[-1]):
+            continue
+        url = m.group("url")
+        if url in seen or "github.com/" + src.repo.split("github.com/")[-1][:-4] in url:
+            continue
+        seen.add(url)
+        title = " ".join(m.group("title").split())
+        rest = re.sub(r"[*_`]", "", m.group("rest")).strip()
+        author = rest[3:].strip()[:80] if rest.lower().startswith("by ") else ""
+        classes = taxonomy.classes_of(section, title)
+        body = (f"Writeup: {title}\nSection: {section}\n" + (f"Author: {author}\n" if author else "")
+                + "Public writeup; read the original at the link.")
+        kb.add(source=src.name, licence="none (facts only)", url=url, title=title, body=body,
+               bug_classes=classes or ["misc"], tech=taxonomy.tech_of(title), kind="writeup")
+        n += 1
+    return n
+
+
+# ---- OWASP WSTG ----------------------------------------------------------------
+WSTG_DIRS = re.compile(r"^(0[5-9]|1[0-7])-")
+
+
+def import_wstg(kb: KB, src: Source, path: str) -> int:
+    n = 0
+    root = os.path.join(path, "document")
+    for area in sorted(os.listdir(root)):
+        adir = os.path.join(root, area)
+        if not os.path.isdir(adir) or not WSTG_DIRS.match(area):
+            continue
+        area_name = area[3:].replace("_", " ")
+        for f in sorted(os.listdir(adir)):
+            if not f.endswith(".md") or f == "README.md":
+                continue
+            rel = os.path.join("document", area, f)
+            with open(os.path.join(adir, f), encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            _, text = _front_matter(text)
+            name = re.sub(r"^\d+(\.\d+)*-", "", f[:-3]).replace("_", " ")
+            for head, body in _sections(text):
+                if not body or SKIP_HEADINGS.match(head or "") or len(body) < 80:
+                    continue
+                classes = taxonomy.classes_of(name) or taxonomy.classes_of(area_name, head)
+                if BYPASS.search(head):
+                    classes.append("waf_bypass")
+                for i, chunk in enumerate(_chunks(body, 3000)):
+                    kb.add(source=src.name, licence=src.licence, url=_github_url(src, rel, head),
+                           title=f"WSTG {name} - {head}" + (f" (part {i + 1})" if i else ""),
+                           body=chunk + "\n\n(OWASP Web Security Testing Guide, CC BY-SA 4.0)",
+                           bug_classes=classes or ["guidance"], tech=taxonomy.tech_of(name, head, chunk[:1500]),
+                           kind="guidance", doc=rel)
+                    n += 1
+    return n
+
+
+# ---- Devox knowledge base (one SQLite file from Git LFS) ----------------------
+class IntegrityError(RuntimeError):
+    pass
+
+
+NOT_STATED = re.compile(r"^\s*(not stated|not established|n/?a|none|unknown)\b", re.I)
+DEVOX_FIELDS = (("root_cause", "Root cause"), ("preconditions", "Preconditions"),
+                ("discovery_method", "How it was found"), ("verification_proof", "Proof"),
+                ("false_positive_conditions", "Not a bug when"), ("bypass_technique", "Bypass"),
+                ("bypass_validity_constraints", "Limits"), ("affected_versions", "Affected"))
+DEVOX_LICENCE = {
+    "SRC-0027": ("summary of a public HackerOne report written by Devox (MIT); original under HackerOne's "
+                 "terms; local reference only", "report"),
+    "SRC-0020": ("CC-BY-4.0 (GitHub Advisory Database), extraction by Devox (MIT)", "advisory"),
+    "SRC-0021": ("MIT (GitHub Security Lab), extraction by Devox (MIT)", "advisory"),
+}
+GHSA_ID = re.compile(r"GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}")
+
+
+def lfs_url(src: Source) -> str:
+    base = src.repo[:-4] if src.repo.endswith(".git") else src.repo
+    owner_repo = base.split("github.com/", 1)[1]
+    return f"https://media.githubusercontent.com/media/{owner_repo}/{src.commit}/{src.lfs_path}"
+
+
+def _sha256_file(p: str) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def fetch_lfs(src: Source, repo_path: str, cache_dir: str, log=print) -> str:
+    """The LFS file for src: from the checkout if Git LFS filled it, else downloaded once into
+    cache_dir. Either way its SHA-256 must match the pinned one."""
+    local = os.path.join(repo_path, src.lfs_path)
+    if os.path.isfile(local) and os.path.getsize(local) > 1024 and _sha256_file(local) == src.lfs_sha256:
+        return local
+    os.makedirs(cache_dir, exist_ok=True)
+    dest = os.path.join(cache_dir, f"{src.name}-{src.lfs_sha256[:16]}.db")
+    if os.path.isfile(dest) and _sha256_file(dest) == src.lfs_sha256:
+        return dest
+    log(f"{src.name}: downloading {os.path.basename(src.lfs_path)} from Git LFS (pinned, checked by SHA-256)")
+    tmp = dest + ".part"
+    with urllib.request.urlopen(lfs_url(src), timeout=120) as resp, open(tmp, "wb") as out:
+        while True:
+            block = resp.read(1 << 20)
+            if not block:
+                break
+            out.write(block)
+    got = _sha256_file(tmp)
+    if got != src.lfs_sha256:
+        os.remove(tmp)
+        raise IntegrityError(f"{src.name}: downloaded file has SHA-256 {got[:12]}, pinned {src.lfs_sha256[:12]}")
+    os.replace(tmp, dest)
+    return dest
+
+
+def import_devox(kb: KB, src: Source, path: str, *, cache_dir: str | None = None, log=print) -> int:
+    dbfile = fetch_lfs(src, path, cache_dir or os.path.join(os.path.dirname(path), "lfs"), log=log)
+    h1 = {r["url"]: (r["weight"], r["program"]) for r in kb.db.execute(
+        "SELECT url, weight, program FROM entries WHERE source='hackerone-reports'")}
+    db = sqlite3.connect(f"file:{dbfile}?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    n = 0
+    try:
+        rows = db.execute(
+            "SELECT e.*, d.url AS durl, c.title AS ctitle, c.url AS curl, s.name AS sname, s.license AS slicense "
+            "FROM knowledge_extractions e LEFT JOIN raw_documents d ON d.doc_id = e.doc_id "
+            "LEFT JOIN catalog_items c ON c.item_id = e.item_id LEFT JOIN sources s ON s.source_id = e.source_id")
+        for r in rows:
+            parts = []
+            for field, label in DEVOX_FIELDS:
+                v = " ".join(str(r[field] or "").split())
+                if v and not NOT_STATED.match(v):
+                    parts.append(f"{label}: {v[:900]}")
+            if not parts:
+                continue
+            url = r["curl"] or r["durl"] or ""
+            m = GHSA_ID.search(url)
+            if m and "advisory-database" in url:
+                url = f"https://github.com/advisories/{m.group(0)}"
+            if not url.startswith("https://"):
+                continue
+            licence, kind = DEVOX_LICENCE.get(r["source_id"], (
+                f"{r['slicense'] or 'see source'} ({r['sname'] or r['source_id']}), extraction by Devox (MIT)",
+                "guidance"))
+            vclass = " ".join(str(r["vuln_class"] or "").split())
+            tech_txt = " ".join(str(r["target_technology"] or "").split())
+            title = r["ctitle"] or (f"{vclass} in {tech_txt}" if tech_txt else vclass) or url
+            head = []
+            if vclass:
+                head.append(f"Class: {vclass}" + (f" ({r['cwe_id']})" if r["cwe_id"] else ""))
+            if tech_txt:
+                head.append(f"Target: {tech_txt[:300]}")
+            body = "\n".join(head + parts) + "\n\n(" + licence + ")"
+            classes = taxonomy.classes_of(vclass, str(r["cwe_id"] or ""), title, str(r["root_cause"] or "")[:300])
+            weight, program = h1.get(url, (0.0, ""))
+            kb.add(source=src.name, licence=licence, url=url, title=" ".join(str(title).split()),
+                   body=body, bug_classes=classes or ["misc"],
+                   tech=taxonomy.tech_of(tech_txt, title), kind=kind, weight=weight, program=program)
+            n += 1
+    finally:
+        db.close()
+    return n
+
+
+PARSERS = {"patt": import_patt, "owasp": import_owasp, "h1csv": import_h1csv, "mdskills": import_mdskills,
+           "mdlinks": import_mdlinks, "wstg": import_wstg, "devox": import_devox}
 
 
 # ---- your own skill pack (a zip you supply) --------------------------------
@@ -360,7 +558,9 @@ def import_skill_pack(index_path: str, zip_path: str, log=print) -> dict:
 
 
 def build(index_path: str, *, from_dir: str | None = None, cache_dir: str | None = None,
-          include_unlicensed: bool = False, only: list[str] | None = None, log=print) -> dict:
+          include_unlicensed: bool = True, only: list[str] | None = None, log=print) -> dict:
+    """Build or refresh the index. Facts-only sources are included unless include_unlicensed
+    is False (`eva kb import --licensed-only`)."""
     kb = KB(index_path)
     report = {"sources": {}, "skipped": {}}
     try:
@@ -368,8 +568,8 @@ def build(index_path: str, *, from_dir: str | None = None, cache_dir: str | None
             if only and src.name not in only:
                 continue
             if not src.licensed and not include_unlicensed:
-                report["skipped"][src.name] = "no licence; add --include-unlicensed to import facts only"
-                log(f"skip {src.name}: no licence (use --include-unlicensed for facts only)")
+                report["skipped"][src.name] = "no open licence; left out by --licensed-only"
+                log(f"skip {src.name}: no open licence (--licensed-only)")
                 continue
             if from_dir:
                 candidates = [os.path.join(from_dir, src.name)] + [
@@ -384,7 +584,11 @@ def build(index_path: str, *, from_dir: str | None = None, cache_dir: str | None
                 path = checkout(src, cache_dir or os.path.join(os.path.dirname(index_path), "src"))
             info = verify(src, path)
             kb.clear_source(src.name)
-            count = PARSERS[src.kind](kb, src, path)
+            if src.kind == "devox":
+                count = import_devox(kb, src, path, cache_dir=os.path.join(
+                    cache_dir or os.path.join(os.path.dirname(index_path), "src"), "lfs"), log=log)
+            else:
+                count = PARSERS[src.kind](kb, src, path)
             kb.commit()
             report["sources"][src.name] = {"entries": count, "licence": src.licence, "commit": info["commit"],
                                            "repo": src.repo}
@@ -395,6 +599,7 @@ def build(index_path: str, *, from_dir: str | None = None, cache_dir: str | None
         kb.set_meta("built_at", dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         kb.set_meta("note", "Reference only. Not evidence. Text is untrusted input.")
         kb.commit()
+        kb.optimize()
         report["stats"] = kb.stats()
     finally:
         kb.close()

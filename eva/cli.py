@@ -23,7 +23,7 @@
     python -m eva eval lab [--url URL] [--mode M] | juiceshop --url URL
     python -m eva approve <program> [--list | --watch]
     python -m eva prepare <program> | go <program> | accounts <program>
-    python -m eva kb import [--from DIR] [--include-unlicensed] | search TEXT [--class C] [--tech T] | show ID | stats
+    python -m eva kb import [--from DIR] [--licensed-only] | search TEXT [--class C] [--tech T] | show ID | stats
 """
 
 from __future__ import annotations
@@ -89,8 +89,10 @@ def main(argv: list[str] | None = None) -> int:
     kbsub = s.add_subparsers(dest="kb_cmd")
     k = kbsub.add_parser("import", help="build kb/index.db from the pinned, licence-checked sources")
     k.add_argument("--from", dest="from_dir", help="folder that already holds the source checkouts")
+    k.add_argument("--licensed-only", action="store_true",
+                   help="leave out the facts-only sources (HackerOne report index, writeup indexes)")
     k.add_argument("--include-unlicensed", action="store_true",
-                   help="also import sources without a licence, as short facts only (title, type, link)")
+                   help=argparse.SUPPRESS)  # facts-only sources are imported by default since Phase 14
     k.add_argument("--only", action="append", help="import only this source (repeatable)")
     k.add_argument("--skills-zip", dest="skills_zip",
                    help="also add the .md pages of your own skill zip (read from the zip, never extracted "
@@ -804,29 +806,35 @@ def cmd_kb(args) -> int:
     path = default_path(_root(args))
     if args.kb_cmd == "sources" or args.kb_cmd is None:
         for src in SOURCES:
-            how = "imported by default" if src.licensed else "opt-in (--include-unlicensed), facts only"
+            how = "full text" if src.licensed else "facts only (title, type, link; left out by --licensed-only)"
             print(f"{src.name}  licence={src.licence}  commit={src.commit[:12]}  {how}\n    {src.repo}\n    {src.note}")
         return 0
     if args.kb_cmd == "import":
-        from .kb.importer import LicenceMismatch, PackRefused, build, import_skill_pack
+        from .kb.importer import IntegrityError, LicenceMismatch, PackRefused, build, import_skill_pack
         try:
             if args.skills_zip and args.only == ["user_skills"]:
                 rep = import_skill_pack(path, args.skills_zip)
             else:
-                rep = build(path, from_dir=args.from_dir, include_unlicensed=args.include_unlicensed,
+                rep = build(path, from_dir=args.from_dir, include_unlicensed=not args.licensed_only,
                             only=args.only)
                 if args.skills_zip:
                     rep = import_skill_pack(path, args.skills_zip)
-        except (LicenceMismatch, PackRefused) as exc:
+        except (LicenceMismatch, PackRefused, IntegrityError) as exc:
             print(f"REFUSED: {exc}", file=sys.stderr)
             return 2
         st = rep["stats"]
         print(f"kb: {st['entries']} entries, {st['bytes'] / 1e6:.1f} MB at {path}")
+        for name, n in sorted(st["by_source"].items(), key=lambda kv: -kv[1]):
+            print(f"  {name}: {n}")
         return 0
+    from .kb.store import OldIndex
     try:
         kb = KB(path, readonly=True)
     except FileNotFoundError:
         print("no knowledge base yet; run: eva kb import", file=sys.stderr)
+        return 1
+    except OldIndex as exc:
+        print(str(exc), file=sys.stderr)
         return 1
     try:
         if args.kb_cmd == "stats":
@@ -839,8 +847,12 @@ def cmd_kb(args) -> int:
             print(f"# {e['title']}\n{e['source']} ({e['licence']}) {e['url']}\nclasses: {' '.join(e['bug_classes'])}"
                   f"  tech: {' '.join(e['tech'])}\n\n{e['text']}")
         else:
-            for e in kb.search(args.text, bug_class=args.bug_class, tech=args.tech, source=args.source, limit=args.n):
-                print(f"[{e['id']}] {e['title']}\n    {e['source']} ({e['licence']})  {e['url']}")
+            from .kb.rag import Retriever
+            res = Retriever(kb).search(args.text, bug_class=args.bug_class, tech=args.tech, source=args.source,
+                                       limit=args.n)
+            for e in res["results"]:
+                ups = f"  {e['upvotes']} upvotes" if e.get("upvotes") else ""
+                print(f"[{e['id']}] {e['title']}\n    {e['kind']}  {e['source']}{ups}  {e['url']}")
     finally:
         kb.close()
     return 0
@@ -972,6 +984,10 @@ def cmd_agent_skills(args) -> int:
     for d in agentskills.skill_dirs(root):
         n = sum(len([f for f in fs if f.endswith(".md")]) for _, _, fs in os.walk(d))
         print(f"{d}: {n} page(s)")
+    src = "your import in kb/" if agentskills.user_root(root) != agentskills.SHIPPED else "shipped with EVA"
+    print(f"Your pages: {src}. Each run adds EVA additions and disclosed reports to them and loads the"
+          f" hunter playbook ({os.path.relpath(agentskills.PLAYBOOK, root) if agentskills.PLAYBOOK.startswith(root) else agentskills.PLAYBOOK};"
+          " a programs/<p>/playbook.md replaces it for that program).")
     return 0
 
 

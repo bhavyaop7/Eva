@@ -230,7 +230,10 @@ class NothingSubmits(unittest.TestCase):
                    os.path.join("eva", "mail", "client.py"),
                    # scope/proxy.py: the gateway's own forward proxy for EVA's sandbox; it accepts the
                    # sandbox's connections and sends every upstream request through gateway.request.
-                   os.path.join("eva", "scope", "proxy.py")}
+                   os.path.join("eva", "scope", "proxy.py"),
+                   # kb/importer.py: `eva kb import` downloads one pinned file (Devox's knowledge base) from
+                   # media.githubusercontent.com and checks its sha256; never a target, never at run time.
+                   os.path.join("eva", "kb", "importer.py")}
         net = re.compile(r"urlopen|HTTPConnection|HTTPSConnection|socket\.|requests\.|http\.client|smtplib")
         offenders = []
         for base, _, files in os.walk(os.path.join(helpers.ROOT, "eva")):
@@ -243,6 +246,10 @@ class NothingSubmits(unittest.TestCase):
                         offenders.append(rel)
         print("\n    modules that may open connections:", sorted(allowed))
         self.assertEqual(offenders, [])
+        with open(os.path.join(helpers.ROOT, "eva", "kb", "importer.py"), encoding="utf-8") as fh:
+            imp = fh.read()
+        self.assertEqual(imp.count("urlopen("), 1, "importer.py should make exactly one download")
+        self.assertIn("https://media.githubusercontent.com/media/", imp)
         with open(os.path.join(helpers.ROOT, "eva", "app.py"), encoding="utf-8") as fh:
             app_src = fh.read()
         self.assertEqual(app_src.count(".open("), 1, "app.py should make exactly one HTTP call")

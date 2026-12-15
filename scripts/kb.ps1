@@ -2,15 +2,16 @@
 # Usage (from the repo root):
 #   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Import
 #       clones the pinned sources with git, checks each licence, builds kb\index.db
-#   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Import -IncludeUnlicensed
-#       also adds the HackerOne report index (no licence: titles, types and links only)
+#       (HackerOne report index, Devox summaries, OWASP WSTG and writeup lists included)
+#   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Import -LicensedOnly
+#       leaves out the sources with no open licence (HackerOne index, writeup lists)
 #   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -SkillsZip "C:\path\skills newhackbot.zip"
 #       adds the .md pages of your own skill zip (read from the zip, nothing extracted or run)
 #   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Search "unicode bypass" -Class waf_bypass
 #   powershell -ExecutionPolicy Bypass -File scripts\kb.ps1 -Stats
 param(
     [switch]$Import,
-    [switch]$IncludeUnlicensed,
+    [switch]$LicensedOnly,
     [string]$SkillsZip = "",
     [string]$Search = "",
     [string]$Class = "",
@@ -36,7 +37,7 @@ if ($Import) {
         exit 1
     }
     $kbArgs = @("-m", "eva", "kb", "import")
-    if ($IncludeUnlicensed) { $kbArgs += "--include-unlicensed" }
+    if ($LicensedOnly) { $kbArgs += "--licensed-only" }
     & $python @kbArgs
     exit $LASTEXITCODE
 }

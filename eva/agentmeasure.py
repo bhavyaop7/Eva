@@ -15,8 +15,11 @@ or on you (one step each, they should cost nothing); analysis = the rest
 
 from __future__ import annotations
 
+import calendar
 import json
 import os
+import re
+import time
 from collections import Counter
 
 TARGET = {"repeat_request", "exec_command", "write_stdin", "send_request", "browser"}
@@ -50,6 +53,51 @@ def latest_run(agents_dir: str) -> str | None:
 
 def _num(v) -> int:
     return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0
+
+
+KB_CITE = re.compile(r"\bkb[ :#-]?(\d{1,7})\b|eva-gateway\.kb/(?:read|entry)/(\d{1,7})", re.I)
+
+
+def _ts(v: str) -> float | None:
+    try:
+        return calendar.timegm(time.strptime(v, "%Y-%m-%dT%H:%M:%SZ"))
+    except (TypeError, ValueError):
+        return None
+
+
+def kb_grounding(run_dir: str) -> dict:
+    """How much the knowledge base shaped a run, like Devox's grounding measure: lookups in the
+    gateway's kb-log.jsonl during the run, entries read, and kb ids the reports name."""
+    from .kb.rag import read_log
+
+    log = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(run_dir))), "kb-log.jsonl")
+    files = [os.path.join(dp, f) for dp, _, fs in os.walk(run_dir) for f in fs]
+    if files:
+        start = min(os.path.getmtime(f) for f in files) - 120
+        end = max(os.path.getmtime(f) for f in files) + 120
+    else:
+        start, end = 0, float("inf")
+    entries = [e for e in read_log(log) if (t := _ts(e.get("ts"))) is not None and start <= t <= end]
+    by_op = Counter(str(e.get("op")) for e in entries)
+    read_ids = {str(e["params"].get("id")) for e in entries
+                if e.get("op") in ("read", "entry") and isinstance(e.get("params"), dict)}
+    reports, cited, citing = 0, set(), 0
+    vpath = os.path.join(run_dir, "vulnerabilities.json")
+    if os.path.isfile(vpath):
+        try:
+            with open(vpath, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            data = []
+        items = data if isinstance(data, list) else (data.get("vulnerabilities") or []) if isinstance(data, dict) else []
+        for rep in items:
+            reports += 1
+            ids = {a or b for a, b in KB_CITE.findall(json.dumps(rep))}
+            cited |= ids
+            citing += bool(ids)
+    return {"lookups": len(entries), "by_op": dict(by_op), "repeats": sum(1 for e in entries if e.get("repeat")),
+            "entries_read": len(read_ids), "reports": reports, "reports_citing_kb": citing,
+            "kb_ids_cited": len(cited), "cited_ids_read_first": len(cited & read_ids)}
 
 
 def measure(run_dir: str) -> dict:
@@ -87,4 +135,5 @@ def measure(run_dir: str) -> dict:
         "cost_usd": usage.get("cost"),
         "top_tools": [{"tool": k, "kind": kind_of(k), "steps": v}
                       for k, v in Counter(str(t.get("tool")) for t in tools).most_common(8)],
+        "kb": kb_grounding(run_dir),
     }

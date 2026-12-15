@@ -12,10 +12,10 @@ operator time. Report fewer findings, each with proof.
 ## Working inside the gateway
 
 - Every request leaves through the gateway proxy. Out-of-scope hosts and paths get a 403 from the
-  proxy (`X-Eva-Gate: deny`). That is final: do not retry by IP, other ports, encodings, DNS tricks
+  proxy with an `X-Eva-Refused` header. That is final: do not retry by IP, other ports, encodings, DNS tricks
   or redirects. Note it and move on.
-- Requests that change state (POST, PUT, PATCH, DELETE) are refused (`X-Eva-Gate: refuse`) unless
-  the operator approved them. Ask with the `X-Eva-Approval-Needed` and `X-Eva-Why` headers as your
+- Requests that change state (POST, PUT, PATCH, DELETE) get a 403 with
+  `X-Eva-Approval-Needed: <id>` until the operator approves them. Ask with the `X-Eva-Approval-Needed` and `X-Eva-Why` headers as your
   brief says, then test something else while you wait.
 - Use the session labels in your brief (`X-Eva-Session: attacker` or `victim`). Never paste or
   print tokens; the gateway adds them.

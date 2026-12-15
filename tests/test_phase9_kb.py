@@ -87,13 +87,13 @@ class KnowledgeBase(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_unlicensed_source_is_opt_in(self):
-        rep = importer.build(self.index, from_dir=self.src, log=lambda *a: None)
-        print("\ndefault import:", {k: v["entries"] for k, v in rep["sources"].items()}, "skipped:", rep["skipped"])
+    def test_facts_only_sources_on_by_default(self):
+        rep = importer.build(self.index, from_dir=self.src, include_unlicensed=False, log=lambda *a: None)
+        print("\n--licensed-only:", {k: v["entries"] for k, v in rep["sources"].items()}, "skipped:", rep["skipped"])
         self.assertIn("hackerone-reports", rep["skipped"])
         self.assertNotIn("hackerone-reports", rep["sources"])
-        rep = importer.build(self.index, from_dir=self.src, include_unlicensed=True, log=lambda *a: None)
-        print("with --include-unlicensed:", {k: v["entries"] for k, v in rep["sources"].items()})
+        rep = importer.build(self.index, from_dir=self.src, log=lambda *a: None)
+        print("default import:", {k: v["entries"] for k, v in rep["sources"].items()})
         self.assertEqual(rep["sources"]["hackerone-reports"]["entries"], 1)  # the bad-link row is dropped
         kb = KB(self.index, readonly=True)
         r = kb.search("webhook", source="hackerone-reports")

@@ -152,18 +152,190 @@ def import_zip(zip_path: str, out_root: str) -> list[dict]:
     return rows
 
 
-def skill_dirs(root: str) -> list[str]:
-    """Skill roots for EVA_SKILLS_DIR: EVA's own pages, then your imported ones."""
-    dirs = [EVA_SKILLS]
-    mine = os.path.join(root, "kb", "agent-skills")
-    if os.path.isdir(mine):
-        dirs.append(mine)
-    return dirs
+SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "user_skills")
+PLAYBOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "playbook", "hunter.md")
+RUN_CATEGORY = "eva_run"
+SHARED = ("eva_run/hunter_playbook", "eva/proof_standard")  # loaded by every agent (EVA_SHARED_SKILLS)
+MAX_REPORTS = 12  # disclosed reports listed under each upgraded page
+
+# EVA's own pages that go with each bug class.
+RELATED = {
+    "idor": ["eva/cross_tenant_bola", "eva/auth_matrix"],
+    "bfla": ["eva/auth_matrix", "eva/cross_tenant_bola"],
+    "auth_session": ["eva/auth_matrix"],
+    "account_takeover": ["eva/auth_matrix"],
+    "mfa_bypass": ["eva/auth_matrix"],
+    "oauth": ["eva/auth_matrix"],
+    "jwt": ["eva/auth_matrix"],
+    "mass_assignment": ["eva/mass_assignment"],
+    "business_logic": ["eva/mass_assignment", "eva/auth_matrix"],
+    "xss": ["eva/dom_xss_proof", "eva/waf_403_bypass"],
+    "dom_xss": ["eva/dom_xss_proof"],
+    "prototype_pollution": ["eva/dom_xss_proof"],
+    "waf_bypass": ["eva/waf_403_bypass"],
+    "info_disclosure": ["eva/js_batch_mining"],
+    "graphql": ["eva/cross_tenant_bola"],
+}
+
+
+def user_root(root: str) -> str:
+    """Where your skill pages come from: a fresh `eva skills <zip>` import in kb/, else the copy
+    shipped with EVA (eva/user_skills, made from your skills repo)."""
+    mine = os.path.join(root, "kb", "agent-skills", CATEGORY)
+    if os.path.isdir(mine) and any(f.endswith(".md") for f in os.listdir(mine)):
+        return os.path.join(root, "kb")
+    return SHIPPED
+
+
+def skill_dirs(root: str, run_dir: str | None = None) -> list[str]:
+    """Skill roots for EVA_SKILLS_DIR: EVA's own pages, then your pages. With run_dir (made by
+    build_run_skills) your pages come from there, upgraded, together with the hunter playbook."""
+    if run_dir:
+        return [EVA_SKILLS, run_dir]
+    return [EVA_SKILLS, os.path.join(user_root(root), "agent-skills")]
 
 
 def workspace_files(root: str) -> list[str]:
     """--workspace-file values that put the full text of cut pages in the sandbox."""
-    full = os.path.join(root, "kb", "agent-skills-full")
+    full = os.path.join(user_root(root), "agent-skills-full")
     if not os.path.isdir(full):
         return []
     return [f"{os.path.join(full, f)}:eva-skills/{f}" for f in sorted(os.listdir(full)) if f.endswith(".md")]
+
+
+def _front(text: str) -> tuple[dict, str]:
+    m = _FRONT.match(text)
+    if not m:
+        return {}, text
+    try:
+        meta = yaml.safe_load(m.group("body")) or {}
+    except yaml.YAMLError:
+        meta = {}
+    return (meta if isinstance(meta, dict) else {}), text[m.end():]
+
+
+def page_classes(name: str, description: str, body: str) -> list[str]:
+    """Bug classes a skill page is about: from its name and description, else the classes its
+    text names most (at most two, each named at least three times)."""
+    from .kb import taxonomy
+
+    found = taxonomy.classes_of(name.replace("_", " ").replace("-", " "), description)
+    if found:
+        return found[:4]
+    counts = []
+    low = body.lower()
+    for cls, rx in taxonomy._CLASS:
+        n = len(rx.findall(low))
+        if n >= 3 and cls not in ("misc", "auth_session", "misconfiguration"):
+            counts.append((n, cls))
+    return [c for _, c in sorted(counts, reverse=True)[:2]]
+
+
+def playbook_path(program_dir: str | None) -> tuple[str, str]:
+    """(path, origin) of the hunter playbook: programs/<p>/playbook.md if you wrote one, else EVA's."""
+    if program_dir:
+        own = os.path.join(program_dir, "playbook.md")
+        if os.path.isfile(own):
+            return own, "program"
+    return PLAYBOOK, "eva"
+
+
+def _reports(kb, cls: str, limit: int) -> list[dict]:
+    seen, out = set(), []
+    for r in kb.top_reports(cls, limit=limit * 3):
+        key = (r.get("url") or r["title"]).rstrip("/").lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _additions(classes: list[str], kb) -> str:
+    lines = ["", "", "## EVA additions", ""]
+    if classes:
+        lines.append("- Bug classes: " + ", ".join(classes))
+    related = []
+    for c in classes:
+        for r in RELATED.get(c, []):
+            if r not in related:
+                related.append(r)
+    if related:
+        lines.append("- Load with it: " + ", ".join(f"`{r}`" for r in related))
+    lines.append("- Before you report: `eva/proof_standard`. EVA's gates in the brief win over this page.")
+    if classes:
+        lines.append("- Knowledge base: `GET http://eva-gateway.kb/search?class=" + classes[0] +
+                     "&q=...` gives cards; `GET http://eva-gateway.kb/read/<id>?focus=...` gives one.")
+    if kb is not None and classes:
+        per = max(3, MAX_REPORTS // len(classes))
+        shown = 0
+        for c in classes:
+            reps = _reports(kb, c, per)
+            if not reps:
+                continue
+            lines += ["", f"### Disclosed {c} reports to learn from (reference only, never evidence)", ""]
+            for r in reps:
+                if shown >= MAX_REPORTS:
+                    break
+                up = f", {r['upvotes']} upvotes" if r.get("upvotes") else ""
+                prog = f" ({r['program']})" if r.get("program") else ""
+                title = re.sub(r"\s+", " ", r["title"]).strip()[:140]
+                lines.append(f"- kb {r['id']}: {title}{prog}{up}")
+                shown += 1
+    return "\n".join(lines) + "\n"
+
+
+def build_run_skills(root: str, out_dir: str, *, program_dir: str | None = None,
+                     kb_path: str | None = None) -> dict:
+    """Write the skill pages one run uses to out_dir: your pages, each upgraded with an "EVA
+    additions" part (its bug classes, EVA's pages that go with it, and the most upvoted disclosed
+    reports for those classes from the knowledge base), plus the hunter playbook as
+    eva_run/hunter_playbook. Rebuilt for every run; nothing in it is edited by hand."""
+    from .kb.store import KB
+
+    kb = None
+    if kb_path and os.path.isfile(kb_path):
+        try:
+            kb = KB(kb_path, readonly=True)
+        except Exception:  # a broken or old index only loses the report lists
+            kb = None
+    src = os.path.join(user_root(root), "agent-skills", CATEGORY)
+    bbp = os.path.join(out_dir, CATEGORY)
+    run = os.path.join(out_dir, RUN_CATEGORY)
+    for d in (bbp, run):
+        os.makedirs(d, exist_ok=True)
+        for old in os.listdir(d):
+            if old.endswith(".md"):
+                os.remove(os.path.join(d, old))
+    pages = upgraded = 0
+    by_class: dict[str, int] = {}
+    try:
+        for f in sorted(os.listdir(src)) if os.path.isdir(src) else []:
+            if not f.endswith(".md"):
+                continue
+            with open(os.path.join(src, f), encoding="utf-8") as fh:
+                text = fh.read()
+            meta, body = _front(text)
+            classes = page_classes(str(meta.get("name", f[:-3])), str(meta.get("description", "")), body)
+            for c in classes:
+                by_class[c] = by_class.get(c, 0) + 1
+            with open(os.path.join(bbp, f), "w", encoding="utf-8") as fh:
+                fh.write(text.rstrip("\n") + _additions(classes, kb))
+            pages += 1
+            upgraded += bool(classes)
+    finally:
+        if kb is not None:
+            kb.close()
+    pb, origin = playbook_path(program_dir)
+    with open(pb, encoding="utf-8") as fh:
+        text = fh.read()
+    meta, body = _front(text)
+    front = yaml.safe_dump({"name": "hunter_playbook",
+                            "description": str(meta.get("description") or "EVA hunter playbook")},
+                           sort_keys=False, allow_unicode=True, width=10_000)
+    with open(os.path.join(run, "hunter_playbook.md"), "w", encoding="utf-8") as fh:
+        fh.write(f"---\n{front}---\n\n" + body)
+    return {"pages": pages, "with_classes": upgraded, "by_class": by_class, "reports": kb is not None,
+            "playbook": origin, "dir": out_dir}

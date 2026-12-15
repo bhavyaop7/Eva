@@ -104,20 +104,22 @@ class HunterTools:
 
     def kb_search(self, inp: dict) -> dict:
         """Reference lookups only. Results are never evidence and never go to memory."""
-        from ..kb.store import KB
+        from ..kb.rag import Retriever
+        from ..kb.store import KB, OldIndex
         try:
             kb = KB(self.kb_path(), readonly=True)
-        except (FileNotFoundError, OSError):
+        except (FileNotFoundError, OSError, OldIndex):
             return {"results": [], "note": "no knowledge base on this machine (eva kb import builds one)"}
         try:
+            r = Retriever(kb)
             if inp.get("entry_id") is not None:
-                e = kb.get(inp["entry_id"])
+                e = r.read(int(inp["entry_id"]), focus=inp.get("text") or None)
                 rows = [e] if e else []
             else:
                 bc = inp.get("bug_class")
                 bc = KB_CLASS_ALIASES.get(bc, bc)
-                rows = kb.search(inp.get("text", ""), bug_class=bc, tech=inp.get("tech"),
-                                 source=inp.get("source"), limit=inp.get("limit", 6))
+                rows = r.search(inp.get("text", ""), bug_class=bc, tech=inp.get("tech"),
+                                source=inp.get("source"), limit=inp.get("limit", 6))["results"]
         finally:
             kb.close()
         return {"reference_only": True,

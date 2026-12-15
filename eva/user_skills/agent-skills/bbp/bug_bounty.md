@@ -1,0 +1,558 @@
+---
+name: bug_bounty
+description: Guide a bug bounty task from recon and HackerOne scope through research, vulnerability testing, finding validation, and reporting. Use for subdomain and asse...
+---
+
+> Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+# Bug Bounty Master Workflow
+
+Full pipeline: Recon -> Learn -> Hunt -> Validate -> Report. One skill for everything.
+
+## 2026 learning — source/CI archive extraction is an attack surface
+
+During repository and CI-action audits, trace every `git archive`, `tar::Archive::unpack`, `shutil.unpack_archive`, `unzip`, or equivalent extraction path. If reviewed content can contain symlinks or hard links, test a mode-`120000` relative link that escapes the destination and have a harmless fake consumer read it. Destination-path checks alone do not constrain link targets. Report only the proven file-read boundary; do not escalate it to RCE without code execution.
+
+## THE ONLY QUESTION THAT MATTERS
+
+> **"Can an attacker do this RIGHT NOW against a real user who has taken NO unusual actions -- and does it cause real harm (stolen money, leaked PII, account takeover, code execution)?"**
+>
+> If the answer is NO -- **STOP. Do not write. Do not explore further. Move on.**
+
+### Theoretical Bug = Wasted Time. Kill These Immediately:
+
+| Pattern | Kill Reason |
+|---|---|
+| "Could theoretically allow..." | Not exploitable = not a bug |
+| "An attacker with X, Y, Z conditions could..." | Too many preconditions |
+| "Wrong implementation but no practical impact" | Wrong but harmless = not a bug |
+| Dead code with a bug in it | Not reachable = not a bug |
+| Source maps without secrets | No impact |
+| SSRF with DNS-only callback | Need data exfil or internal access |
+| Open redirect alone | Need ATO or OAuth chain |
+| "Could be used in a chain if..." | Build the chain first, THEN report |
+
+**You must demonstrate actual harm. "Could" is not a bug. Prove it works or drop it.**
+
+---
+
+## CRITICAL RULES
+
+1. **READ FULL SCOPE FIRST** -- verify every asset/domain is owned by the target org
+2. **NO THEORETICAL BUGS** -- "Can an attacker steal funds, leak PII, takeover account, or execute code RIGHT NOW?" If no, STOP.
+3. **KILL WEAK FINDINGS FAST** -- run the 7-Question Gate BEFORE writing any report
+4. **Validate before writing** -- check CHANGELOG, design docs, deployment scripts FIRST
+5. **One bug class at a time** -- go deep, don't spray
+6. **Verify data isn't already public** -- check web UI in incognito before reporting API "leaks"
+7. **5-MINUTE RULE** -- if a target shows nothing after 5 min probing (all 401/403/404), MOVE ON
+8. **IMPACT-FIRST HUNTING** -- ask "what's the worst thing if auth was broken?" If nothing valuable, skip target
+9. **CREDENTIAL LEAKS need exploitation proof** -- finding keys isn't enough, must PROVE what they access
+10. **STOP SHALLOW RECON SPIRALS** -- don't probe 403s, don't grep for analytics keys, don't check staging domains that lead nowhere
+11. **BUSINESS IMPACT over vuln class** -- severity depends on CONTEXT, not just vuln type
+12. **UNDERSTAND THE TARGET DEEPLY** -- before hunting, learn the app like a real user
+13. **DON'T OVER-RELY ON AUTOMATION** -- automated scans hit WAFs, trigger rate limits, find the same bugs everyone else finds
+14. **HUNT LESS-SATURATED VULN CLASSES** -- XSS/SSRF/XXE have the most competition. Expand into: cache poisoning, Android/mobile vulns, business logic, race conditions, OAuth/OIDC chains, CI/CD pipeline attacks
+15. **ONE-HOUR RULE** -- stuck on one target for an hour with no progress? SWITCH CONTEXT
+16. **TWO-EYE APPROACH** -- combine systematic testing (checklist) with anomaly detection (watch for unexpected behavior)
+17. **T-SHAPED KNOWLEDGE** -- go DEEP in one area and BROAD across everything else
+
+> **For the full hunting methodology** — 5-phase non-linear workflow, developer psychology framework, session discipline, tool routing by phase, and Wide/Deep route selection — see **`skills/bb-methodology/SKILL.md`**.
+
+---
+
+## A->B BUG SIGNAL METHOD (Cluster Hunting)
+
+**When you find bug A, systematically hunt for B and C nearby.** This is one of the most powerful methodologies in bug bounty. Single bugs pay. Chains pay 3-10x more.
+
+### Known A->B->C Chains
+
+| Bug A (Signal) | Hunt for Bug B | Escalate to C |
+|----------------|---------------|---------------|
+| IDOR (read) | PUT/DELETE on same endpoint | Full account data manipulation |
+| SSRF (any) | Cloud metadata 169.254.169.254 | IAM credential exfil -> RCE |
+| XSS (stored) | Check if HttpOnly is set on session cookie | Session hijack -> ATO |
+| Open redirect | OAuth redirect_uri accepts your domain | Auth code theft -> ATO |
+| S3 bucket listing | Enumerate JS bundles | Grep for OAuth client_secret -> OAuth chain |
+| Rate limit bypass | OTP brute force | Account takeover |
+| GraphQL introspection | Missing field-level auth | Mass PII exfil |
+| Debug endpoint | Leaked environment variables | Cloud credential -> infrastructure access |
+| CORS reflects origin | Test with credentials: include | Credentialed data theft |
+| Host header injection | Password reset poisoning | ATO via reset link |
+
+### Cluster Hunt Protocol (6 Steps)
+
+```
+1. CONFIRM A     Verify bug A is real with an HTTP request
+2. MAP SIBLINGS  Find all endpoints in the same controller/module/API group
+3. TEST SIBLINGS Apply the same bug pattern to every sibling
+4. CHAIN         If sibling has different bug class, try combining A + B
+5. QUANTIFY      "Affects N users" / "exposes $X value" / "N records"
+6. REPORT        One report per chain (not per bug). Chains pay more.
+```
+
+### Real Examples
+
+**Coinbase S3->Bundle->Secret->OAuth chain:**
+```
+A: S3 bucket publicly listable (Low alone)
+B: JS bundles contain OAuth client credentials
+C: OAuth flow missing PKCE enforcement
+Result: Full auth code interception chain
+```
+
+**Vienna Chatbot chain:**
+```
+A: Debug parameter active in production (Info alone)
+B: Chatbot renders HTML in response (dangerouslySetInnerHTML)
+C: Stored XSS via bot response visible to other users
+Result: P2 finding with real impact
+```
+
+---
+
+# TOP 1% HACKER MINDSET
+
+## How Elite Hackers Think Differently
+
+**Average hunter**: Runs tools, checks checklist, gives up after 30 min.
+**Top 1%**: Builds a mental model of the app's internals. Asks "why does this work the way it does?" Not "what does this endpoint do?" but "what business decision led a developer to build it this way, and what shortcut might they have taken?"
+
+## Pre-Hunt Mental Framework
+
+### Step 1: Crown Jewel Thinking
+Before touching anything, ask: "If I were the attacker and I could do ONE thing to this app, what causes the most damage?"
+- Financial app -> drain funds, transfer to attacker account
+- Healthcare -> PII leak, HIPAA violation
+- SaaS -> tenant data crossing, admin takeover
+- Auth provider -> full SSO chain compromise
+
+### Step 2: Developer Empathy
+Think like the developer who built the feature:
+- What was the simplest implementation?
+- What shortcut would a tired dev take at 2am?
+- Where is auth checked -- controller? middleware? DB layer?
+- What happens when you call endpoint B without going through endpoint A first?
+
+### Step 3: Trust Boundary Mapping
+```
+Client -> CDN -> Load Balancer -> App Server -> Database
+         ^               ^              ^
+    Where does app STOP trusting input?
+    Where does it ASSUME input is already validated?
+```
+
+### Step 4: Feature Interaction Thinking
+- Does this new feature reuse old auth, or does it have its own?
+- Does the mobile API share auth logic with the web app?
+- Was this feature built by the same team or a third-party?
+
+## The Top 1% Mental Checklist
+- [ ] I know the app's core business model
+- [ ] I've used the app as a real user for 15+ minutes
+- [ ] I know the tech stack (language, framework, auth system, caching)
+- [ ] I've read at least 3 disclosed reports for this program
+- [ ] I have 2 test accounts ready (attacker + victim)
+- [ ] I've defined my primary target: ONE crown jewel I'm hunting for today
+
+## Mindset Rules from Top Hunters
+
+**"Hunt the feature, not the endpoint"** -- Find all endpoints that serve a feature, then test the INTERACTION between them.
+
+**"Authorization inconsistency is your friend"** -- If the app checks auth in 9 places but not the 10th, that's your bug.
+
+**"New == unreviewed"** -- Features launched in the last 30 days have lowest security maturity.
+
+**"Think second-order"** -- Second-order SSRF: URL saved in DB, fetched by cron job. Second-order XSS: stored clean, rendered unsafely in admin panel.
+
+**"Follow the money"** -- Any feature touching payments, billing, credits, refunds is where developers make the most security shortcuts.
+
+**"The API the mobile app uses"** -- Mobile apps often call older/different API versions. Same company, different attack surface, lower maturity.
+
+**"Diffs find bugs"** -- Compare old API docs vs new. Compare mobile API vs web API. Compare what a free user can request vs what a paid user gets in response.
+
+---
+
+# TOOLS
+
+## Go Binaries
+| Tool | Use |
+|------|-----|
+| subfinder | Passive subdomain enum |
+| httpx | Probe live hosts |
+| dnsx | DNS resolution |
+| nuclei | Template scanner |
+| katana | Crawl |
+| waybackurls | Archive URLs |
+| gau | Known URLs |
+| dalfox | XSS scanner |
+| ffuf | Fuzzer |
+| anew | Dedup append |
+| qsreplace | Replace param values |
+| assetfinder | Subdomain enum |
+| gf | Grep patterns (xss, sqli, ssrf, redirect) |
+| interactsh-client | OOB callbacks |
+
+## Tools to Install When Needed
+| Tool | Use | Install |
+|------|-----|---------|
+| arjun | Hidden parameter discovery | `pip3 install arjun` |
+| paramspider | URL parameter mining | `pip3 install paramspider` |
+| kiterunner | API endpoint brute | `go install github.com/assetnote/kiterunner/cmd/kr@latest` |
+| cloudenum | Cloud asset enumeration | `pip3 install cloud_enum` |
+| trufflehog | Secret scanning | `brew install trufflehog` |
+| gitleaks | Secret scanning | `brew install gitleaks` |
+| XSStrike | Advanced XSS scanner | `pip3 install xsstrike` |
+| SecretFinder | JS secret extraction | `pip3 install secretfinder` |
+| sqlmap | SQL injection | `pip3 install sqlmap` |
+| subzy | Subdomain takeover | `go install github.com/LukaSikic/subzy@latest` |
+
+## Static Analysis (Semgrep Quick Audit)
+```bash
+# Install: pip3 install semgrep
+
+# Broad security audit
+semgrep --config=p/security-audit ./
+semgrep --config=p/owasp-top-ten ./
+
+# Language-specific rulesets
+semgrep --config=p/javascript ./src/
+semgrep --config=p/python ./
+semgrep --config=p/golang ./
+semgrep --config=p/php ./
+semgrep --config=p/nodejs ./
+
+# Targeted rules
+semgrep --config=p/sql-injection ./
+semgrep --config=p/jwt ./
+
+# Custom pattern (example: find SQL concat in Python)
+semgrep --pattern 'cursor.execute("..." + $X)' --lang python .
+
+# Output to file for analysis
+semgrep --config=p/security-audit ./ --json -o semgrep-results.json 2>/dev/null
+cat semgrep-results.json | jq '.results[] | select(.extra.severity == "ERROR") | {path:.path, check:.check_id, msg:.extra.message}'
+```
+
+## FFUF Advanced Techniques
+```bash
+# THE ONE RULE: Always use -ac (auto-calibrate filters noise automatically)
+ffuf -w wordlist.txt -u https://target.com/FUZZ -ac
+
+# Authenticated raw request file — IDOR testing (save Burp request to req.txt, replace ID with FUZZ)
+seq 1 10000 | ffuf --request req.txt -w - -ac
+
+# Authenticated API endpoint brute
+ffuf -u https://TARGET/api/FUZZ -w wordlist.txt -H "Cookie: session=TOKEN" -ac
+
+# Parameter discovery
+ffuf -w ~/wordlists/burp-parameter-names.txt -u "https://target.com/api/endpoint?FUZZ=test" -ac -mc 200
+
+# Hidden POST parameters
+ffuf -w ~/wordlists/burp-parameter-names.txt -X POST -d "FUZZ=test" -u "https://target.com/api/endpoint" -ac
+
+# Subdomain scan
+ffuf -w subs.txt -u https://FUZZ.target.com -ac
+
+# Filter strategies:
+# -fc 404,403          Filter status codes
+# -fs 1234             Filter by response size
+# -fw 50               Filter by word count
+# -fr "not found"      Filter regex in response body
+# -rate 5 -t 10        Rate limit + fewer threads for stealth
+# -e .php,.bak,.old    Add extensions
+# -o results.json      Save output
+```
+
+## AI-Assisted Tools
+- **strix** (usestrix.com) -- open-source AI scanner for automated initial sweep
+
+---
+
+# PHASE 1: RECON
+
+## Standard Recon Pipeline
+```bash
+# Step 1: Subdomains
+subfinder -d TARGET -silent | anew /tmp/subs.txt
+assetfinder --subs-only TARGET | anew /tmp/subs.txt
+
+# Step 2: Resolve + live hosts
+cat /tmp/subs.txt | dnsx -silent | httpx -silent -status-code -title -tech-detect -o /tmp/live.txt
+
+# Step 3: URL collection
+cat /tmp/live.txt | awk '{print $1}' | katana -d 3 -silent | anew /tmp/urls.txt
+echo TARGET | waybackurls | anew /tmp/urls.txt
+gau TARGET | anew /tmp/urls.txt
+
+# Step 4: Nuclei scan
+nuclei -l /tmp/live.txt -severity critical,high,medium -silent -o /tmp/nuclei.txt
+
+# Step 5: JS secrets
+cat /tmp/urls.txt | grep "\.js$" | sort -u > /tmp/jsfiles.txt
+# Run SecretFinder on each JS file
+
+# Step 6: GitHub dorking (if target has public repos)
+# GitDorker -org TARGET_ORG -d dorks/alldorksv3
+```
+
+## Cloud Asset Enumeration
+```bash
+# Manual S3 brute
+for suffix in dev staging test backup api data assets static cdn; do
+  code=$(curl -s -o /dev/null -w "%{http_code}" "https://${TARGET}-${suffix}.s3.amazonaws.com/")
+  [ "$code" != "404" ] && echo "$code ${TARGET}-${suffix}.s3.amazonaws.com"
+done
+```
+
+## API Endpoint Discovery
+```bash
+# ffuf API endpoint brute
+ffuf -u https://TARGET/api/FUZZ -w /usr/share/seclists/Discovery/Web-Content/api/api-endpoints.txt -mc 200,201,301,302,403 -ac
+```
+
+## HackerOne Scope Retrieval
+```bash
+curl -s "https://hackerone.com/graphql" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"query { team(handle: \"PROGRAM_HANDLE\") { name url policy_scopes(archived: false) { edges { node { asset_type asset_identifier eligible_for_bounty instruction } } } } }"}' \
+  | jq '.data.team.policy_scopes.edges[].node'
+```
+
+## Quick Wins Checklist
+- [ ] Subdomain takeover (`subjack`, `subzy`)
+- [ ] Exposed `.git` (`/.git/config`)
+- [ ] Exposed env files (`/.env`, `/.env.local`)
+- [ ] Default credentials on admin panels
+- [ ] JS secrets (SecretFinder, jsluice)
+- [ ] Open redirects (`?redirect=`, `?next=`, `?url=`)
+- [ ] CORS misconfig (test `Origin: https://evil.com` + credentials)
+- [ ] S3/cloud buckets
+- [ ] GraphQL introspection enabled
+- [ ] Spring actuators (`/actuator/env`, `/actuator/heapdump`)
+- [ ] Firebase open read (`https://TARGET.firebaseio.com/.json`)
+
+## Technology Fingerprinting
+
+| Signal | Technology |
+|---|---|
+| Cookie: `XSRF-TOKEN` + `*_session` | Laravel |
+| Cookie: `PHPSESSID` | PHP |
+| Header: `X-Powered-By: Express` | Node.js/Express |
+| Response: `wp-json`/`wp-content` | WordPress |
+| Response: `{"errors":[{"message":` | GraphQL |
+| Header: `X-Powered-By: Next.js` | Next.js |
+
+## Framework Quick Wins
+
+**Laravel**: `/horizon`, `/telescope`, `/.env`, `/storage/logs/laravel.log`
+**WordPress**: `/wp-json/wp/v2/users`, `/xmlrpc.php`, `/?author=1`
+**Node.js**: `/.env`, `/graphql` (introspection), `/_debug`
+**AWS Cognito**: `/oauth2/userInfo` (leaks Pool ID), CORS reflects arbitrary origins
+
+## Source Code Recon
+```bash
+# Security surface
+cat SECURITY.md 2>/dev/null; cat CHANGELOG.md | head -100 | grep -i "security\|fix\|CVE"
+git log --oneline --all --grep="security\|CVE\|fix\|vuln" | head -20
+
+# Dev breadcrumbs
+grep -rn "TODO\|FIXME\|HACK\|UNSAFE" --include="*.ts" --include="*.js" | grep -iv "test\|spec"
+
+# Dangerous patterns (JS/TS)
+grep -rn "eval(\|innerHTML\|dangerouslySetInner\|execSync" --include="*.ts" --include="*.js" | grep -v node_modules
+grep -rn "===.*token\|===.*secret\|===.*hash" --include="*.ts" --include="*.js"
+grep -rn "fetch(\|axios\." --include="*.ts" | grep "req\.\|params\.\|query\."
+
+# Dangerous patterns (Solidity)
+grep -rn "tx\.origin\|delegatecall\|selfdestruct\|block\.timestamp" --include="*.sol"
+```
+
+### Language-Specific Grep Patterns
+
+```bash
+# JavaScript/TypeScript -- prototype pollution, postMessage, RCE sinks
+grep -rn "__proto__\|constructor\[" --include="*.js" --include="*.ts" | grep -v node_modules
+grep -rn "postMessage\|addEventListener.*message" --include="*.js" | grep -v node_modules
+grep -rn "child_process\|execSync\|spawn(" --include="*.js" | grep -v node_modules
+
+# Python -- pickle, yaml.load, eval, shell injection
+grep -rn "pickle\.loads\|yaml\.load\|eval(" --include="*.py" | grep -v test
+grep -rn "subprocess\|os\.system\|os\.popen" --include="*.py" | grep -v test
+grep -rn "__import__\|exec(" --include="*.py"
+
+# PHP -- type juggling, unserialize, LFI
+grep -rn "unserialize\|eval(\|preg_replace.*e" --include="*.php"
+grep -rn "==.*password\|==.*token\|==.*hash" --include="*.php"
+grep -rn "\$_GET\|\$_POST\|\$_REQUEST" --include="*.php" | grep "include\|require\|file_get"
+
+# Go -- template.HTML, race conditions
+grep -rn "template\.HTML\|template\.JS\|template\.URL" --include="*.go"
+grep -rn "go func\|sync\.Mutex\|atomic\." --include="*.go"
+
+# Ruby -- YAML.load, mass assignment
+grep -rn "YAML\.load[^_]\|Marshal\.load\|eval(" --include="*.rb"
+grep -rn "attr_accessible\|permit(" --include="*.rb"
+
+# Rust -- panic on network input, unsafe blocks
+grep -rn "\.unwrap()\|\.expect(" --include="*.rs" | grep -v "test\|encode\|to_bytes\|serialize"
+grep -rn "unsafe {" --include="*.rs" -B5 | grep "read\|recv\|parse\|decode"
+grep -rn "as u8\|as u16\|as u32\|as usize" --include="*.rs" | grep -v "checked\|saturating\|wrapping"
+```
+
+---
+
+# PHASE 2: LEARN (Pre-Hunt Intelligence)
+
+## Read Disclosed Reports
+```bash
+# By program on HackerOne
+curl -s "https://hackerone.com/graphql" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"{ hacktivity_items(first:25, order_by:{field:popular, direction:DESC}, where:{team:{handle:{_eq:\"PROGRAM\"}}}) { nodes { ... on HacktivityDocument { report { title severity_rating } } } } }"}' \
+  | jq '.data.hacktivity_items.nodes[].report'
+```
+
+## "What Changed" Method
+1. Find disclosed report for similar tech
+2. Get the fix commit
+3. Read the diff -- identify the anti-pattern
+4. Grep your target for that same anti-pattern
+
+## Threat Model Template
+```
+TARGET: _______________
+CROWN JEWELS: 1.___ 2.___ 3.___
+ATTACK SURFACE:
+  [ ] Unauthenticated: login, register, password reset, public APIs
+  [ ] Authenticated: all user-facing endpoints, file uploads, API calls
+  [ ] Cross-tenant: org/team/workspace ID parameters
+  [ ] Admin: /admin, /internal, /debug
+HIGHEST PRIORITY (crown jewel x easiest entry):
+  1.___ 2.___ 3.___
+```
+
+## 6 Key Patterns from Top Reports
+1. **Feature Complexity = Bug Surface** -- imports, integrations, multi-tenancy, multi-step workflows
+2. **Developer Inconsistency = Strongest Evidence** -- `timingSafeEqual` in one place, `===` elsewhere
+3. **"Else Branch" Bug** -- proxy/gateway passes raw token without validation in else path
+4. **Import/Export = SSRF** -- every "import from URL" feature has historically had SSRF
+5. **Secondary/Legacy Endpoints = No Auth** -- `/api/v1/` guarded but `/api/` isn't
+6. **Race Windows in Financial Ops** -- check-then-deduct as two DB operations = double-spend
+
+---
+
+# PHASE 3: HUNT
+
+## Note-Taking System (Never Hunt Without This)
+```markdown
+# TARGET: company.com -- SESSION 1
+
+## Interesting Leads (not confirmed bugs yet)
+- [14:22] /api/v2/invoices/{id} -- no auth check visible in source, testing...
+
+## Dead Ends (don't revisit)
+- /admin -> IP restricted, confirmed by trying 15+ bypass headers
+
+## Anomalies
+- GET /api/export returns 200 even when session cookie is missing
+- Response time: POST /api/check-user -> 150ms (exists) vs 8ms (doesn't)
+
+## Rabbit Holes (time-boxed, max 15 min each)
+- [ ] 10 min: JWT kid injection on auth endpoint
+
+## Confirmed Bugs
+- [15:10] IDOR on /api/invoices/{id} -- read+write
+```
+
+## Subdomain Type -> Hunt Strategy
+- **dev/staging/test**: Debug endpoints, disabled auth, verbose errors
+- **admin/internal**: Default creds, IP bypass headers (`X-Forwarded-For: 127.0.0.1`)
+- **api/api-v2**: Enumerate with kiterunner, check older unprotected versions
+- **auth/sso**: OAuth misconfigs, open redirect in `redirect_uri`
+- **upload/cdn**: CORS, path traversal, stored XSS
+
+## CVE-Seeded Audit Approach
+1. **Build a CVE eval set** -- collect 5-10 prior CVEs for the target codebase
+2. **Reproduce old bugs** -- verify you can find the pattern in older code
+3. **Pattern-match forward** -- search for the same anti-pattern in current code
+4. **Focus on wide attack surfaces** -- JS engines, parsers, anything processing untrusted external input
+
+## Rust/Blockchain Source Code (Hard-Won Lessons)
+
+**Panic paths: encoding vs decoding** -- `.unwrap()` on an encoding path is NOT attacker-triggerable. Only panics on deserialization/decoding of network input are exploitable.
+
+**"Known TODO" is not a mitigation** -- A comment like `// Votes are not signed for now` doesn't mean safe.
+
+**Pattern-based hunting from confirmed findings** -- If `verify_signed_vote` is broken, check `verify_signed_proposal` and `verify_commit_signature`.
+
+```bash
+# Rust dangerous patterns (network-facing)
+grep -rn "\.unwrap()\|\.expect(" --include="*.rs" | grep -v "test\|encode\|to_bytes\|serialize"
+grep -rn "if let Ok\|let _ =" --include="*.rs" | grep -i "verify\|sign\|cert\|auth"
+grep -rn "TODO\|FIXME\|not signed\|not verified\|for now" --include="*.rs" | grep -i "sign\|verify\|cert\|auth"
+```
+
+---
+
+# VULNERABILITY HUNTING CHECKLISTS
+
+## IDOR -- Insecure Direct Object Reference
+
+> #1 most paid web2 class -- 30% of all submissions that get paid.
+
+### IDOR Variants (10 Ways to Test)
+
+| Variant | What to Test |
+|---------|-------------|
+| V1: Direct | Change object ID in URL path `/api/users/123` -> `/api/users/456` |
+| V2: Body param | Change ID in POST/PUT JSON body `{"user_id": 456}` |
+| V3: GraphQL node | `{ node(id: "base64(OtherType:123)") { ... } }` |
+| V4: Batch/bulk | `/api/users?ids=1,2,3,4,5` -- request multiple IDs at once |
+| V5: Nested | Change parent ID: `/orgs/{org_id}/users/{user_id}` |
+| V6: File path | `/files/download?path=../other-user/file.pdf` |
+| V7: Predictable | Sequential integers, timestamps, short UUIDs |
+| V8: Method swap | GET returns 403? Try PUT/PATCH/DELETE on same endpoint |
+| V9: Version rollback | v2 blocked? Try `/api/v1/` same endpoint |
+| V10: Header injection | `X-User-ID: victim_id`, `X-Org-ID: victim_org` |
+
+### IDOR Testing Checklist
+- [ ] Create two accounts (A = attacker, B = victim)
+- [ ] Log in as A, perform all actions, note all IDs in requests
+- [ ] Log in as B, replay A's requests with A's IDs using B's auth
+- [ ] Try EVERY endpoint with swapped IDs -- not just GET, also PUT/DELETE/PATCH
+- [ ] Check API v1/v2 differences
+- [ ] Check GraphQL schema for node() queries
+- [ ] Check WebSocket messages for client-supplied IDs
+- [ ] Test batch endpoints (can you request multiple IDs?)
+- [ ] Try adding unexpected params: `?user_id=other_user`
+
+### IDOR Chains (higher payout)
+- IDOR + Read PII = Medium
+- IDOR + Write (modify other's data) = High
+- IDOR + Admin endpoint = Critical (privilege escalation)
+- IDOR + Account takeover path = Critical
+- IDOR + Chatbot (LLM reads other user's data) = High
+
+## SSRF -- Server-Side Request Forgery
+
+- [ ] Try cloud metadata: `http://169.254.169.254/latest/meta-data/`
+- [ ] Try internal services: `http://127.0.0.1:6379/` (Redis), `:9200` (Elasticsearch), `:27017` (MongoDB)
+- [ ] Test all IP bypass techniques (see table below)
+- [ ] Test protocol bypass: `file://`, `dict://`, `gopher://`
+- [ ] Look in: webhook URLs, import from URL, profile picture URL, PDF generators, XML parsers
+
+### SSRF IP Bypass Table (11 Techniques)
+
+| Bypass | Payload | Notes |
+|--------|---------|-------|
+| Decimal IP | `http://2130706433/` | 127.0.0.1 as single decimal |
+| Hex IP | `http://0x7f000001/` | Hex representation |
+| Octal IP | `http://0177.0.0.1/` | Octal 0177 = 127 |
+| Short IP | `http://127.1/` | Abbreviated notation |
+| IPv6 | `http://[::1]/` | Loopback in IPv6 |
+| IPv6-mapped | `http://[::ffff:127.0.0.1]/` | IPv4-mapped IPv6 |
+| Redirect chain | `http://attacker.com/302->http://169.254.169.254` | Check each hop |
+| DNS rebinding | Register domain resolving to 127.0.0.1 | First check = external, fetch = internal |
+| URL encoding | `http://127.0.0.1%2523@attacker.com` | Parser confusion |
+
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bug_bounty.md` (79861 characters).

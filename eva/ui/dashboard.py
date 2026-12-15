@@ -56,6 +56,7 @@ TOKEN_FILE = os.path.join(".dashboard", "token")
 COOKIE = "eva_dash"
 SESSION_S = 12 * 3600
 MAX_BODY = 4096
+MAX_SCOPE_BODY = 131072  # a scope.yaml sent from the scope editor
 MAX_FAILS = 10
 FAIL_WINDOW_S = 300
 
@@ -351,7 +352,9 @@ class Dashboard:
                     n = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     n = -1
-                if n < 0 or n > MAX_BODY:
+                p0 = urlsplit(self.path).path
+                cap = MAX_SCOPE_BODY if p0 == "/new" or p0.endswith("/scope") else MAX_BODY
+                if n < 0 or n > cap:
                     return self._plain(413, "form too large")
                 ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
                 if ctype != "application/x-www-form-urlencoded":
@@ -643,6 +646,8 @@ class Dashboard:
             return 200, json.dumps(self.overview_data()), J
         if path == "/spend":
             return 200, self.spend_page(sess), H
+        if path == "/new":
+            return 200, self.new_program_page(sess), H
         parts = [p for p in path.split("/") if p]
         if len(parts) >= 2 and parts[0] in ("p", "api") and (parts[0] == "p" or parts[1] == "p"):
             if parts[0] == "api":
@@ -686,10 +691,24 @@ class Dashboard:
                 return self.eva_page(program, pdir, ident, sess)
             if kind == "log" and not ident:
                 return 200, self.log_page(program, pdir, sess), H
+            if kind == "scope" and not ident:
+                return 200, self.scope_page(program, pdir, sess, (q.get("saved") or [""])[0]), H
         return 404, "not found", "text/plain; charset=utf-8"
 
     def act(self, path: str, form: dict) -> tuple[int, str, str]:
-        """POST /p/<program>/approval/<id> decision=approve|deny"""
+        """POST /p/<program>/approval/<id> decision=approve|deny, POST /p/<program>/scope text=...,
+        POST /new name=...&text=..."""
+        parts = [p for p in path.split("/") if p]
+        if parts == ["new"] or (len(parts) == 3 and parts[0] == "p" and parts[2] == "scope"):
+            if self.read_only:
+                return 403, "", "this dashboard runs read only (--read-only)"
+            text = (form.get("text") or [""])[0].replace("\r\n", "\n")
+            if parts == ["new"]:
+                return self.create_program((form.get("name") or [""])[0].strip(), text)
+            pdir = self.pdir(parts[1])
+            if pdir is None:
+                return 404, "", "no such program"
+            return self.save_scope(parts[1], pdir, text)
         parts = [p for p in path.split("/") if p]
         if len(parts) == 4 and parts[0] == "p" and parts[2] == "approval":
             if self.read_only:
@@ -714,6 +733,129 @@ class Dashboard:
                 return 409, "", f"not recorded: {exc}"
             return 303, f"/p/{quote(parts[1])}#approvals", ""
         return 404, "", "not found"
+
+    # ---- scopes -----------------------------------------------------------------
+    @staticmethod
+    def check_scope(text: str, program: str) -> str:
+        """"" when the text is a scope.yaml EVA accepts for this program, else why not."""
+        import yaml
+
+        from ..scope.model import ScopeError, parse_scope
+        if not text.strip():
+            return "scope.yaml is empty"
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as exc:
+            return f"not valid YAML: {str(exc)[:300]}"
+        try:
+            sc = parse_scope(data)
+        except ScopeError as exc:
+            return str(exc)[:400]
+        except Exception as exc:  # noqa: BLE001 - shown to you, never a traceback
+            return f"scope.yaml refused: {str(exc)[:300]}"
+        if sc.program != program:
+            return f"program: in scope.yaml says {sc.program!r}, but this program is {program!r}"
+        return ""
+
+    @staticmethod
+    def _write_scope(pdir: str, text: str) -> None:
+        sp = os.path.join(pdir, "scope.yaml")
+        if os.path.exists(sp):
+            hist = os.path.join(pdir, "scope-history")
+            os.makedirs(hist, exist_ok=True)
+            with open(sp, encoding="utf-8") as fh:
+                old = fh.read()
+            stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+            with open(os.path.join(hist, f"scope-{stamp}-{secrets.token_hex(3)}.yaml"), "w", encoding="utf-8") as fh:
+                fh.write(old)
+        tmp = sp + f".tmp-{secrets.token_hex(4)}"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(text if text.endswith("\n") else text + "\n")
+        os.replace(tmp, sp)
+
+    def save_scope(self, program: str, pdir: str, text: str) -> tuple[int, str, str]:
+        why = self.check_scope(text, program)
+        if why:
+            return 400, "", f"not saved: {why}"
+        sp = os.path.join(pdir, "scope.yaml")
+        if os.path.exists(sp):
+            with open(sp, encoding="utf-8") as fh:
+                if fh.read().rstrip("\n") == text.rstrip("\n"):
+                    return 303, f"/p/{quote(program)}/scope?saved=same", ""
+        self._write_scope(pdir, text)
+        return 303, f"/p/{quote(program)}/scope?saved=1", ""
+
+    def create_program(self, name: str, text: str) -> tuple[int, str, str]:
+        from ..workspace import NAME, init_program
+        if not NAME.match(name):
+            return 400, "", "program name: lowercase letters, digits, - and _ only (64 at most)"
+        if os.path.lexists(os.path.join(self.pbase, name)):
+            return 409, "", f"{name} already exists; edit its scope instead"
+        why = self.check_scope(text, name)
+        if why:
+            return 400, "", f"not created: {why}"
+        pdir = init_program(self.root, name)
+        self._write_scope(pdir, text)
+        return 303, f"/p/{quote(name)}/scope?saved=new", ""
+
+    def _scope_form(self, action: str, text: str, sess: dict, name_field: str = "") -> str:
+        dis = " disabled" if self.read_only else ""
+        return (f"<form method='post' action='{e(action)}'><input type='hidden' name='csrf' value='{e(sess['csrf'])}'>"
+                + name_field +
+                f"<textarea name='text' spellcheck='false' rows='34' style='width:100%;font-family:ui-monospace,"
+                f"Menlo,Consolas,monospace;font-size:13px'{dis}>{e(text)}</textarea>"
+                f"<p><button type='submit'{dis}>Check and save</button></p></form>")
+
+    def scope_page(self, program: str, pdir: str, sess: dict, saved: str = "") -> str:
+        from ..scope.golive import scope_sha256
+        sp = os.path.join(pdir, "scope.yaml")
+        text = ""
+        if os.path.exists(sp):
+            with open(sp, encoding="utf-8") as fh:
+                text = fh.read()
+        sc, err = self.scope(pdir)
+        go, go_why = self.go(pdir)
+        out = [f"<h1>{e(program)}: scope</h1>",
+               f"<p><a href='/p/{quote(program)}'>Back to {e(program)}</a></p>"]
+        msg = {"1": "Saved. The old copy is in scope-history/.", "same": "No change: the file was already this.",
+               "new": "Program created with this scope."}.get(saved)
+        if msg:
+            out.append(f"<div class='note ok'>{e(msg)}</div>")
+        if err:
+            out.append(f"<div class='note bad'>The saved scope.yaml is refused: {e(err)}</div>")
+        elif sc is not None:
+            hosts = ", ".join(h.pattern + (f":{h.port}" if h.port else "") for h in sc.hosts)
+            out.append(f"<p class='mut'>In scope now: {e(hosts[:600])}</p>")
+        out.append("<div class='note'>Saving checks the file the same way <span class='mono'>eva prepare</span> "
+                   "does and keeps the old copy in scope-history/. A go belongs to one scope.yaml: after a change "
+                   f"the go is no longer valid, and runs wait until you read <span class='mono'>eva prepare {e(program)}"
+                   f"</span> and give <span class='mono'>eva go {e(program)}</span> again in a terminal. "
+                   "The dashboard never gives a go or starts a run. If a save is refused, go back in the browser to "
+                   "keep your edits.</div>")
+        out.append(f"<p>Go: <b class='{'ok' if go else 'warn'}'>{'given for this file' if go else 'not given'}</b>"
+                   + ("" if go else f" <span class='mut'>({e(go_why)})</span>")
+                   + (f" <span class='mut mono'>sha256 {e(scope_sha256(sp)[:16])}</span>" if os.path.exists(sp) else "")
+                   + "</p>")
+        if self.read_only:
+            out.append("<p class='mut'>This dashboard runs read only, so the editor is off.</p>")
+        out.append(self._scope_form(f"/p/{quote(program)}/scope", text, sess))
+        return self.page(f"EVA: {program} scope", "".join(out), sess)
+
+    def new_program_page(self, sess: dict) -> str:
+        from ..workspace import SCOPE_TEMPLATE
+        name = ("<p><label>Program name <input name='name' pattern='[a-z0-9][a-z0-9_-]{0,63}' required "
+                "placeholder='acme' autocomplete='off'></label> <span class='mut'>lowercase letters, digits, - and _"
+                "</span></p>")
+        body = ("<h1>New program</h1><p><a href='/'>Back to programs</a></p>"
+                "<div class='note'>Copy the program's rules into the scope below: its hosts, what is out of scope, "
+                "and whether it allows automated and AI-assisted testing. EVA refuses a scope.yaml whose "
+                "<span class='mono'>program:</span> differs from the name, or that does not allow automation. "
+                "Creating it gives no go: read <span class='mono'>eva prepare &lt;program&gt;</span> and give "
+                "<span class='mono'>eva go &lt;program&gt;</span> in a terminal before any run.</div>"
+                + ("<p class='mut'>This dashboard runs read only, so you cannot add a program here.</p>"
+                   if self.read_only else "")
+                + self._scope_form("/new", SCOPE_TEMPLATE.format(name="PROGRAM_NAME"), sess, name))
+        return self.page("EVA: new program", body, sess)
 
     # ---- pages ----------------------------------------------------------------
     def overview(self, sess: dict) -> str:
@@ -746,8 +888,9 @@ class Dashboard:
         table = ("<table><tr><th>program</th><th>service</th><th>why</th><th>heartbeat</th><th>go</th>"
                  "<th>waiting approvals</th><th>drafts</th><th>proven findings</th><th>need your call</th></tr>"
                  + "".join(rows) + "</table>") if rows else \
-            "<p>No programs yet. Make one with <span class='mono'>python -m eva init &lt;program&gt;</span>.</p>"
-        body = (f"<h1>Programs</h1><div class='grid'>{cards}</div><h2>Each program</h2>{table}"
+            "<p>No programs yet. Add one below, or with <span class='mono'>python -m eva init &lt;program&gt;</span>.</p>"
+        add = "" if self.read_only else "<p><a href='/new'>Add a program</a></p>"
+        body = (f"<h1>Programs</h1><div class='grid'>{cards}</div><h2>Each program</h2>{table}{add}"
                 "<p class='mut'>EVA never submits anything. Drafts wait for you to read and submit yourself. "
                 "This page refreshes by itself.</p>")
         return self.page("EVA: programs", body, sess, api="/api/overview")
@@ -774,7 +917,8 @@ class Dashboard:
             out.append(f"<div class='note'>No go: {e(s['go_why'])}. Read <span class='mono'>eva prepare "
                        f"{e(program)}</span>, then give <span class='mono'>eva go {e(program)}</span> in a terminal. "
                        "The dashboard cannot give a go.</div>")
-        out.append(f"<p><a href='/p/{P}/log'>Service log</a></p>")
+        out.append(f"<p><a href='/p/{P}/log'>Service log</a> &middot; <a href='/p/{P}/scope'>"
+                   + ("Scope" if self.read_only else "Edit scope") + "</a></p>")
 
         # approvals
         out.append("<h2 id='approvals'>Requests waiting for your approval</h2>")

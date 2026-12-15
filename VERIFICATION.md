@@ -719,3 +719,46 @@ The 7 skips in the full suite are the Docker tests, which were run separately ab
 - The dashboard in a real browser on a real VPS through an SSH tunnel; tested with HTTP requests.
 - Everything still listed under earlier phases: a real agent scan of a live program, Windows,
   real model calls, real inboxes, Chromium against a real site.
+
+## Phase 14: your skills built in, hunter playbook, RAG, scopes in the dashboard, disk guards
+
+What was built: your 122 skills shipped in `eva/user_skills/` and upgraded per run with bug
+classes and disclosed reports; six new EVA skill pages; the hunter playbook loaded by every agent
+(`EVA_SHARED_SKILLS`, one change in eva_core/agents/prompt.py, listed in NOTICE.md); carry-over
+from hunt.db into the brief; knowledge base schema 2 with Devox, OWASP WSTG and two writeup
+lists, facts-only sources on by default (`--licensed-only` to leave them out); RAG retrieval
+(cards, read with focus, top reports, repeat detection, budgets, per-program log); a grounding
+measure in `eva measures --agents`; add and edit scopes in the dashboard; `EVA_DISK_GUARDS`.
+Fixed on the way: three skill pages named a gateway header (`X-Eva-Gate`) the gateway never
+sends; they now name `X-Eva-Refused` and `X-Eva-Approval-Needed`.
+
+Results (raw output in the files named):
+
+```
+test_phase14                  Ran 19 tests  OK   (test-output-phase14.txt)
+Full EVA suite                Ran 315 tests OK (skipped=7)   (test-output-phase14-full-suite.txt)
+Docker: agents stack bypass, VPS service, gateway bypass, sandbox hunt
+                              Ran 6 tests   OK   (test-output-phase14-docker.txt, images rebuilt)
+eva_core suite                2965 passed, 4 skipped, 3 xfailed   (test-output-phase14-core.txt)
+PowerShell ASCII + parser     all 11 script files ok   (test-output-phase14-pscheck.txt)
+docker compose config (agents and vps files): valid
+```
+
+A full knowledge-base build was run in this workspace (sources cloned at the pinned commits,
+Devox's LFS file downloaded and its SHA-256 checked): 50,039 entries. Per source:
+devox-kb 28,233, hackerone-reports 15,316, owasp-cheatsheets 2,367, core-skills 1,185,
+owasp-wstg 1,139, payloadsallthethings 998, writeups-awesome 577, writeups-reference 224.
+Spot checks of retrieval (IDOR invoice download, 2FA response manipulation, DOM XSS, Cloudflare
+WAF XSS, SSRF AWS metadata, GraphQL IDOR, password reset host header, race conditions) returned
+relevant disclosed reports and techniques first; a search took about 36 ms. The index is not in
+the repo.
+
+### Not verified (Phase 14)
+
+- Whether the playbook, the upgraded skills and RAG find more real bugs: that needs real model
+  runs on a live program, which have not happened. The grounding measure is tested with a
+  sample run only.
+- The knowledge-base build on Windows (`scripts\kb.ps1 -Import`); built on Linux here.
+- The dashboard scope editor in a real browser; tested with HTTP requests.
+- `EVA_DISK_GUARDS` with real Windows drive letters; tested with a stand-in for free space.
+- Everything still listed under earlier phases.
