@@ -5,7 +5,10 @@ description: 'Zero-false-positive XSS hunting skill (v2: context-first discovery
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
-# 🚨 ZERO FALSE-POSITIVE GATE — single rule that overrides everything
+> Tools: this page names sourcemapper, webcrack, unwebpack, gau, waybackurls, dalfox, playwright, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/xss_hunter_final.md`.
+
+# ZERO FALSE-POSITIVE GATE — single rule that overrides everything
 
 ## Dupe Radar — score before you write (0–10; higher = more likely a duplicate)
 Run this before the report writer. Add the points; 6+ means very likely a dupe — downgrade or drop.
@@ -462,11 +465,5 @@ produce, in this order:
 1. **`autopoc.py --help`** to confirm the harness is callable.
 2. **One run** against a guaranteed-inert target (e.g. `https://example.com/`)
    to confirm Tier-0/1 doesn't false-positive.
-3. **`context_mapper.py`** on each candidate URL/parameter (PART 0); DOM pages get
-   `dom_sink_hooks.js`; stored inputs get `--plant` then `--hunt`.
-4. **Per-URL eval** against any candidate URL, with the real `--param` and the
-   mapper's `--payload-class`.
-5. **Severity** only after `verdict=PASS`.
 
-
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/xss_hunter_final.md` (24106 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/xss_hunter_final.md` (34120 characters).

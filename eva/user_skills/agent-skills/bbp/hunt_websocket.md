@@ -5,6 +5,9 @@ description: Hunt WebSocket vulnerabilities — Cross-Site WebSocket Hijacking (
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, smuggler, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_websocket.md`.
+
 # HUNT-WEBSOCKET — WebSocket Security
 
 ## Crown Jewel Targets
@@ -270,12 +273,12 @@ brew install websocat                # alt client; supports text/binary + autore
 
 ## Validation (mandatory before reporting)
 
-- ✅ **CSWSH:** attacker-origin PoC HTML, opened with a *different* victim account logged in, must **receive that victim's data** (verified by a unique planted marker / distinct PII) and exfil it to **Collaborator/OAST**. A bare `101` from a foreign Origin is NOT a finding.
-- ✅ **No per-message auth:** privileged frame produces a **verifiable server-side effect** (state change confirmed via a second channel / REST API), not merely "accepted".
-- ✅ **Message tampering:** tampered value **persists server-side** (confirmed via order/balance API), not just echoed in the UI.
-- ✅ **Namespace/room bypass:** received **`42` event frames with another user's data**, not just a `40` namespace ack.
-- ✅ **Upgrade smuggling:** desync proven by timing/differential probe **and** real-world impact, **OAST-confirmed**. No single-response guesses.
-- ❌ Reject: a 101 alone, an accepted-but-ignored frame, a self-echoed message, a connected-but-empty namespace, or any "confirmed" claim lacking out-of-band/cross-account proof.
+- Yes **CSWSH:** attacker-origin PoC HTML, opened with a *different* victim account logged in, must **receive that victim's data** (verified by a unique planted marker / distinct PII) and exfil it to **Collaborator/OAST**. A bare `101` from a foreign Origin is NOT a finding.
+- Yes **No per-message auth:** privileged frame produces a **verifiable server-side effect** (state change confirmed via a second channel / REST API), not merely "accepted".
+- Yes **Message tampering:** tampered value **persists server-side** (confirmed via order/balance API), not just echoed in the UI.
+- Yes **Namespace/room bypass:** received **`42` event frames with another user's data**, not just a `40` namespace ack.
+- Yes **Upgrade smuggling:** desync proven by timing/differential probe **and** real-world impact, **OAST-confirmed**. No single-response guesses.
+- No Reject: a 101 alone, an accepted-but-ignored frame, a self-echoed message, a connected-but-empty namespace, or any "confirmed" claim lacking out-of-band/cross-account proof.
 
 **Severity:**
 - CSWSH leaking session/refresh token → ATO: **Critical**

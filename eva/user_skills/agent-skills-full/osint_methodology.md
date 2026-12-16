@@ -1,5 +1,8 @@
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names dnsx, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/osint_methodology.md`.
+
 # OSINT Methodology — External Red-Team Edition
 
 ## 0. When to use this skill / When NOT
@@ -116,15 +119,15 @@ When citing a source in your output, prefer durable references (CVE, vendor advi
 
 ## 5. Do NOT (hard rules)
 
-- DO NOT paste creds, session tokens, API keys, real PII, infostealer logs, or unique pivots into cloud LLMs (ChatGPT, Claude.ai, Gemini, Perplexity). Use local models (Ollama, LM Studio, GPT4All) for sensitive analysis.
-- DO NOT assume vendor labels are ground truth. Cross-label sanity: TRM, Chainalysis, Arkham can disagree. Treat every label as a hypothesis.
-- DO NOT assume 1:1 bridge flows. Bridges/mixers/wrappers introduce mint/burn semantics; validate with on-chain proofs.
-- DO NOT assert ownership from a single signal. Favicon-hash overlap, shared CT issuer, shared NS — each is a hypothesis. Need rule-of-three.
-- DO NOT run fuzzing, SYN scans, masscan, or `nuclei fuzzing/*` templates outside an explicit DEEP / `--aggressive` mode.
-- DO NOT use a credential validator to do anything except read-only verification (no create/delete/send).
-- DO NOT mirror-image (assume the target thinks like you do). Separate capability from intent and sponsorship.
-- DO NOT confuse correlation with control.
-- DO NOT escalate when you encounter active defenses; back off and document (see §6.4).
+- Do not paste creds, session tokens, API keys, real PII, infostealer logs, or unique pivots into cloud LLMs (ChatGPT, Claude.ai, Gemini, Perplexity). Use local models (Ollama, LM Studio, GPT4All) for sensitive analysis.
+- Do not assume vendor labels are ground truth. Cross-label sanity: TRM, Chainalysis, Arkham can disagree. Treat every label as a hypothesis.
+- Do not assume 1:1 bridge flows. Bridges/mixers/wrappers introduce mint/burn semantics; validate with on-chain proofs.
+- Do not assert ownership from a single signal. Favicon-hash overlap, shared CT issuer, shared NS — each is a hypothesis. Need rule-of-three.
+- Do not run fuzzing, SYN scans, masscan, or `nuclei fuzzing/*` templates outside an explicit DEEP / `--aggressive` mode.
+- Do not use a credential validator to do anything except read-only verification (no create/delete/send).
+- Do not mirror-image (assume the target thinks like you do). Separate capability from intent and sponsorship.
+- Do not confuse correlation with control.
+- Do not escalate when you encounter active defenses; back off and document (see §6.4).
 
 ---
 
@@ -281,7 +284,7 @@ When budget is constrained, work in this order:
 1. **Breaches** — infostealer logs (HudsonRock Cavalier free tier) + HIBP + DeHashed. Highest ROI for red teams; often gives valid plaintext creds for corp SSO. Requires emails as input.
 2. **GitHub recon** — code-search dorks. Finds AWS keys, Slack tokens, JWT secrets, `.env` files. Fastest path to cloud pivot.
 3. **Nuclei misconfig sweep** — exposed admin panels, CVEs with public POCs.
-4. **Cloud buckets** — permutate company name + subdomain stems. Listable bucket = CRITICAL.
+4. **Cloud buckets** — permutate company name + subdomain stems. Listable bucket = critical.
 5. **Ports** — Shodan InternetDB first (free, keyless). VPN concentrators, RDP, Jenkins, GitLab-CE, Elasticsearch are the high-value pivot points.
 6. **Email OSINT** — feeds breaches; feeds phishing list.
 7. **Web tech / WAF / screenshots** — triage thousands of hosts; know the stack before probing.
@@ -410,7 +413,7 @@ When you have a mixed bag of assets and limited probe budget, prioritize by what
 
 Severity is operational, not subjective. Use these anchors:
 
-### 9.1 CRITICAL
+### 9.1 critical
 
 Pre-auth code execution, confirmed valid credentials, listable production data, fundamental trust violations.
 
@@ -503,8 +506,8 @@ Examples:
 - Wildcard CORS + credentials → **MED → HIGH**.
 - Wildcard CORS + sensitive endpoint → **LOW → MED**.
 - API endpoint with score ≥70 on the interest rubric (companion skill §20) → at least **HIGH**.
-- Domain breach severity ≥10 employees → **CRITICAL** regardless of stale-data caveats.
-- Vendor product version matches CISA KEV entry → **CRITICAL**.
+- Domain breach severity ≥10 employees → **Critical** regardless of stale-data caveats.
+- Vendor product version matches CISA KEV entry → **Critical**.
 - DMARC `p=reject` + SPF strict + DKIM rotated → no escalation; well-postured.
 
 ---
@@ -637,7 +640,7 @@ SAML metadata XML contains: `EntityID`, signing certs, `SingleSignOnService` URL
 
 ### 11.9 Output
 
-Each discovered IdP becomes a `Service` asset with `attrs.product`, `attrs.tenant_id`, `attrs.discovery_endpoint`. Then in Stage 4, correlate with breach data: every compromised user under a discovered tenant becomes an SSO_EXPOSURE finding (CRITICAL — see §22.3).
+Each discovered IdP becomes a `Service` asset with `attrs.product`, `attrs.tenant_id`, `attrs.discovery_endpoint`. Then in Stage 4, correlate with breach data: every compromised user under a discovered tenant becomes an SSO_EXPOSURE finding (Critical — see §22.3).
 
 ### 11.10 Microsoft 365 Deep Surface
 
@@ -717,11 +720,11 @@ How to determine each field:
 
 ### 12.3 Interest score (0–100)
 
-See companion skill §20 for the full rubric. **Score ≥ 70 → HIGH/CRITICAL finding** with `attack_path_hint` in evidence.
+See companion skill §20 for the full rubric. **Score ≥ 70 → HIGH/critical finding** with `attack_path_hint` in evidence.
 
 ### 12.4 Attack-path hints
 
-When emitting a HIGH/CRITICAL finding, include a one-sentence attack-path hint in the evidence so the operator knows where to start exploiting. Templates in companion skill §39.
+When emitting a HIGH/critical finding, include a one-sentence attack-path hint in the evidence so the operator knows where to start exploiting. Templates in companion skill §39.
 
 ---
 
@@ -801,7 +804,7 @@ Every discovered hostname becomes a `subdomain` asset. Write sidecar `mobile_end
 
 | Manifest attribute | Severity |
 |---|---|
-| `android:debuggable="true"` | CRITICAL |
+| `android:debuggable="true"` | Critical |
 | `android:allowBackup="true"` (without whitelist) | MEDIUM |
 | `android:usesCleartextTraffic="true"` | MEDIUM |
 | Exported activity/service/receiver without `android:permission` | MEDIUM |
@@ -812,7 +815,7 @@ Every discovered hostname becomes a `subdomain` asset. Write sidecar `mobile_end
 ### 14.7 Firebase canonical probe
 
 For every Firebase project ID extracted:
-- **Realtime DB** — GET `https://{project-id}.firebaseio.com/.json`. Returns JSON tree → CRITICAL `OPEN_FIREBASE_RTDB`.
+- **Realtime DB** — GET `https://{project-id}.firebaseio.com/.json`. Returns JSON tree → critical `OPEN_FIREBASE_RTDB`.
 - **Firestore** — `https://{project-id}.firebaseapp.com/`.
 - **Storage** — corresponding GCS bucket.
 - **Remote Config** — only readable with extracted API key + app ID.
@@ -839,13 +842,13 @@ S3, GCS, Azure Blob templates — see companion skill §16.8.
 ### 15.3 Probe technique
 
 - HEAD first. Status code 200/301 = exists; 403 = exists, private; 404 = skip.
-- If exists, GET on bucket root. Listable XML/JSON listing → **CRITICAL**.
+- If exists, GET on bucket root. Listable XML/JSON listing → **Critical**.
 
 ### 15.4 Severity mapping
 
 | Outcome | Severity |
 |---|---|
-| Bucket listable | CRITICAL |
+| Bucket listable | Critical |
 | Bucket exists, objects readable by direct URL but not listable | HIGH |
 | Bucket exists, ACL private | INFO |
 
@@ -1037,14 +1040,14 @@ This is the highest-ROI single technique for external red teams. Execute it on e
 
 | Stat | Severity |
 |---|---|
-| ≥10 employees compromised | CRITICAL |
+| ≥10 employees compromised | Critical |
 | 1–9 employees compromised | HIGH |
 | ≥1 end-user (non-employee) compromised | MEDIUM |
 | Domain seen in breach with 0 named accounts | INFO |
 
 ### 22.3 SSO_EXPOSURE correlation
 
-After Stage 3 has run identity-fabric mapping AND breach lookups have completed: for every discovered IdP tenant, intersect with breach corpus on the tenant's domain. Non-empty intersection → `SSO_EXPOSURE` finding, severity **CRITICAL**. Evidence: tenant ID + product + employee count + per-account source attribution.
+After Stage 3 has run identity-fabric mapping AND breach lookups have completed: for every discovered IdP tenant, intersect with breach corpus on the tenant's domain. Non-empty intersection → `SSO_EXPOSURE` finding, severity **Critical**. Evidence: tenant ID + product + employee count + per-account source attribution.
 
 ### 22.4 Operational handling of stealer logs
 
@@ -1412,7 +1415,7 @@ Affected component
 
 ### 30.3 Severity inference per program
 
-- HackerOne uses CVSS v3 with program-specific multipliers (some programs cap at HIGH; some pay 10x for CRITICAL).
+- HackerOne uses CVSS v3 with program-specific multipliers (some programs cap at HIGH; some pay 10x for critical).
 - Bugcrowd VRT: P1 (Critical) → P5 (Informational); maps roughly to CRIT/HIGH/MED/LOW/INFO.
 - Intigriti uses `Exceptional / Critical / High / Medium / Low` tiers.
 - For programs that pay flat rates per severity tier, **don't inflate**. Conservative severity → trust → repeat awards.
@@ -1564,10 +1567,10 @@ Engineers think in CVSS. Executives think in business outcomes. Translate.
 ### 31.4 Reporting cadence for engagements > 1 day
 
 - **Day 1 EOD** — short kickoff confirmation: "Stage 1 complete. Identified <N> assets so far. Initial posture: <one paragraph>."
-- **Mid-engagement check-in** — when you find your first CRITICAL OR at the 50% time mark, whichever first. Heads-up to engagement lead: "Found <CRIT description>; recommend you alert <client contact> now to begin remediation prep."
+- **Mid-engagement check-in** — when you find your first critical OR at the 50% time mark, whichever first. Heads-up to engagement lead: "Found <CRIT description>; recommend you alert <client contact> now to begin remediation prep."
 - **End-of-engagement preliminary** — same day as last probe: top 5 findings + plan for full report delivery within X business days.
 - **Final report** — formal deliverable; both exec summary + technical report.
-- **Re-test offer** — proactive: "We're available for a re-test in <window>; recommend re-testing CRITICAL/HIGH findings after remediation."
+- **Re-test offer** — proactive: "We're available for a re-test in <window>; recommend re-testing critical/HIGH findings after remediation."
 
 ### 31.5 Reproduction package contents
 

@@ -1267,8 +1267,19 @@ def cmd_agent_skills(args) -> int:
             print(f"refused: {exc}")
             return 1
         for r in rows:
-            print(f"  bbp/{r['name']:<32} {r['chars']:>7} chars" + ("  (cut; full text goes to the sandbox)" if r["cut"] else ""))
-        print(f"{len(rows)} skill(s) written to kb/agent-skills/bbp; the agents list them as yours.")
+            if r.get("merged_into"):
+                print(f"  bbp/{r['name']:<32} merged into bbp/{r['merged_into']}")
+                continue
+            where = "kb-only" if r.get("kb_only") else "bbp"
+            print(f"  {where}/{r['name']:<29} {r['chars']:>7} chars" + ("  (cut; full text goes to the sandbox)" if r["cut"] else ""))
+        live = [r for r in rows if not r.get("kb_only") and not r.get("merged_into")]
+        s = rows[0]["summary"] if rows else {}
+        print(f"{len(live)} skill(s) written to kb/agent-skills/bbp; the agents list them as yours.")
+        if s:
+            print(f"Tuned: {s['originals']} pages read, {s['merged']} merged, {s['kb_only']} kept for the knowledge"
+                  f" base only, {s['js_recon_copies']} JS recon copies kept once as bbp/js_recon,"
+                  f" {s['lesson_sections']} lesson sections kept once each in bbp/field_lessons."
+                  " Every original page is in kb/agent-skills-original.")
         return 0
     for d in agentskills.skill_dirs(root):
         n = sum(len([f for f in fs if f.endswith(".md")]) for _, _, fs in os.walk(d))

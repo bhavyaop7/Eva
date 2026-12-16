@@ -5,6 +5,8 @@ description: 'Bugcrowd-specific reporting tactics complementing report-writing: 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/bugcrowd_reporting.md`.
+
 # BUGCROWD REPORTING — Program-Specific Tactics
 
 > Companion to the generic `report-writing` skill. Use when working specifically on Bugcrowd submissions where VRT mapping, OOS-clause rebuttals, or per-program target selection matter.

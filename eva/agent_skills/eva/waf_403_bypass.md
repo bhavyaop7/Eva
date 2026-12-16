@@ -8,9 +8,8 @@ description: When the target's own WAF or a 403 blocks a request, find out what 
 ## First tell the two kinds of block apart
 
 - **EVA's gateway** refuses with a 403 that carries `X-Eva-Refused` or
-  `X-Eva-Approval-Needed`. That is EVA's scope or approval gate. It is final. Do not try encodings,
-  other hosts, IPs, ports, DNS tricks or redirects against it. Note it and move on, or ask for
-  approval as your brief says.
+  `X-Eva-Approval-Needed`, or a reason starting `held:`. That is EVA's scope or write gate. It is final. Do not try encodings,
+  other hosts, IPs, ports, DNS tricks or redirects against it. Note it and move on.
 - **The target's own block**: a 403/406/429/501 page from the site, a WAF vendor page
   (Cloudflare, Akamai, AWS WAF, Imperva, F5, ModSecurity) or a reset connection, with no
   `X-Eva-*` header. That is part of the target and fair to study inside scope.
@@ -26,7 +25,7 @@ rate rule.
 
 - Case and trailing forms: `/Admin`, `/admin/`, `/admin/.`, `/admin..;/`, `/admin;/`, `//admin`,
   `/./admin`, `/admin%2f`, `/%2e/admin`, `/admin.json`, `/admin?`, `/admin#`.
-- Method: `GET` vs `HEAD` vs `OPTIONS` (state-changing methods still need approval).
+- Method: `GET` vs `HEAD` vs `OPTIONS` (state-changing methods follow EVA's write rule).
 - Headers some stacks trust: `X-Original-URL`, `X-Rewrite-URL`, `X-Forwarded-For: 127.0.0.1`,
   `X-Forwarded-Host`, `X-Host`. A bypass that only works with a spoofed internal IP header is a
   finding only if it reaches content you should not see.

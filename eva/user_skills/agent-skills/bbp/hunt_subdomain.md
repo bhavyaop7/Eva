@@ -5,6 +5,9 @@ description: Hunting skill for subdomain takeover vulnerabilities. Includes mode
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names dnsx, amass, assetfinder, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_subdomain.md`.
+
 ## Crown Jewel Targets
 
 Subdomain takeover is high-value because it allows an attacker to serve content from a **trusted, company-owned domain** — bypassing browser same-origin trust, phishing filters, and user skepticism simultaneously.
@@ -331,6 +334,5 @@ Cross-references:
 - **`hunt-oauth`** — A takeover on an OAuth `redirect_uri` host = persistent ATO across the entire SSO surface. Chain primitive: Subdomain takeover at `auth.target.com` + OAuth redirect_uri allowlist → auth code theft → ATO every user that re-authenticates.
 - **`hunt-api-misconfig`** — CORS regexes routinely allowlist a takeoverable subdomain. Chain primitive: Subdomain takeover + CORS `*.target.com` with credentials → credentialed cross-origin API read → mass IDOR.
 - **`hunt-xss`** — A claimed subdomain is same-origin to session-cookie-domain siblings. Chain primitive: Subdomain takeover at `feedback.target.com` + cookie scope `.target.com` → JS hosted on takeover host reads main-app cookies → session hijack.
-- **`security-arsenal`** — Load the 27+ Subdomain Takeover Fingerprint Table (NoSuchBucket, "no such app", GitHub Pages 404 strings, Heroku, Shopify, Fastly) and the `subzy`/`subjack` automation patterns.
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_subdomain.md` (24059 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_subdomain.md` (24278 characters).

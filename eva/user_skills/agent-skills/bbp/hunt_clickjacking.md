@@ -5,6 +5,8 @@ description: Hunt Clickjacking — missing X-Frame-Options / CSP frame-ancestors
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_clickjacking.md`.
+
 ## What is Clickjacking
 
 Clickjacking (UI Redressing) lets an attacker load a target page inside a transparent iframe on a malicious site. The victim sees the attacker's decoy UI but clicks the hidden target UI beneath it. No JavaScript on the target is required.

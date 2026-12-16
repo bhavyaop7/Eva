@@ -5,6 +5,8 @@ description: 'Hunt file upload bugs — RCE via webshell, XSS via SVG/HTML, SSRF
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_file_upload.md`.
+
 ## 9. FILE UPLOAD
 
 ### Content-Type Bypass

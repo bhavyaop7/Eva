@@ -1,5 +1,8 @@
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/redteam_mindset.md`.
+
 ## When to use this skill
 
 Trigger when:
@@ -10,7 +13,7 @@ Trigger when:
 - You're about to spend time on IDOR/CSRF/XSS instead of access-yielding bugs
 - You found a vuln on app A and there are sister apps B, C, D you haven't touched
 
-DO NOT use for:
+Do not use for:
 - Bug bounty programs (use bug-bounty skill — different scope rules)
 - WAPT/PCI-style assessments (use OWASP-aligned skills)
 - Pure compliance audits
@@ -25,7 +28,7 @@ These produce DIFFERENT decisions at every blocker. Internalize the difference b
 
 ---
 
-## DO NOT STOP — primary directive (read this twice)
+## Do not STOP — primary directive (read this twice)
 
 The 9 corrections below are nuance. THIS is the core. If you only retain one thing from this skill, retain this.
 
@@ -41,7 +44,7 @@ Read this twice. The bundle's discipline rules — OOB-Or-It-Didn't-Happen, Mark
 
 When you confirm impact on bug class X, don't keep escalating class X (no need to pivot from `id=1` IDOR to dumping the whole user table). But classes Y and Z have not been tested yet. Run Y. Then Z. Then the rest of the Pattern Library.
 
-### The data-minimization boundary is AS LOUD as "DO NOT STOP". Read this twice.
+### The data-minimization boundary is AS LOUD as "do not STOP". Read this twice.
 
 "Keep digging" applies to **coverage** (untested surfaces, classes, hosts), NOT to **extraction**. These pull in opposite directions and the persistence directive must NOT bleed into over-collection:
 

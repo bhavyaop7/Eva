@@ -1,9 +1,13 @@
 ---
 name: hunt_oauth
-description: Hunting skill for oauth vulnerabilities. Built from 19 public bug bounty reports. Use when hunting oauth on any target.
+description: Hunting skill for oauth vulnerabilities. Built from 19 public bug bounty reports.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Field lessons: 6 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, playwright, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_oauth.md`.
 
 ## Crown Jewel Targets
 
@@ -267,7 +271,7 @@ curl -v "https://idp/authorize?client_id=APP&redirect_uri=https://app/cb&respons
 ## Bypass Techniques
 
 ### Defender: Exact-match `redirect_uri` whitelist
-**Bypass:** Find an open redirect on the whitelisted domain itself, then use that URL as the redirect_uri. The OAuth server validates the registered domain ✓, but the open redirect bounces the code/token to attacker.
+**Bypass:** Find an open redirect on the whitelisted domain itself, then use that URL as the redirect_uri. The OAuth server validates the registered domain Yes, but the open redirect bounces the code/token to attacker.
 ```
 redirect_uri=https://legit.com/logout?next=https://evil.com
 ```
@@ -388,9 +392,5 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 
 ## Browser-parse vs server-parse — redirect_uri prefix-match bypass shapes
 
-A server-side prefix-match flaw on `redirect_uri` is **necessary but not sufficient** to land the OAuth code on the attacker. The server check passing is one gate; the browser actually navigating cross-origin is another. They behave differently. Always confirm both before writing the finding as a chain → ATO.
 
-| Server `redirect_uri` validator | Attack URL | Server `startswith()` | Browser actual host | Exploit? |
-|---|---|---|---|---|
-
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_oauth.md` (44814 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_oauth.md` (28746 characters).

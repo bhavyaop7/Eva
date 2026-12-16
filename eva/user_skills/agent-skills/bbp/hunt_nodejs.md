@@ -5,6 +5,8 @@ description: Hunt Node.js specific vulnerabilities — Prototype Pollution → R
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_nodejs.md`.
+
 # HUNT-NODEJS — Node.js Specific Vulnerabilities
 
 ## Crown Jewel Targets
@@ -207,9 +209,9 @@ curl -s "https://$TARGET/api/file?path=/proc/self/cwd"       # working directory
 
 ## Validation
 
-✅ Prototype pollution: key appears in subsequent API responses without being sent
-✅ RCE chain: OOB callback received OR `id` output in response
-✅ Trust proxy: spoofed IP accepted, bypasses rate limit or allowlist
+Yes Prototype pollution: key appears in subsequent API responses without being sent
+Yes RCE chain: OOB callback received OR `id` output in response
+Yes Trust proxy: spoofed IP accepted, bypasses rate limit or allowlist
 
 **Severity:**
 - Prototype pollution → RCE: Critical

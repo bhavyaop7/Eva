@@ -5,6 +5,8 @@ description: 'Hunt cloud / infrastructure misconfigurations. AWS: public S3 buck
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_cloud_misconfig.md`.
+
 ## 16. CLOUD / INFRA MISCONFIGS
 
 ### S3 / GCS / Azure Blob

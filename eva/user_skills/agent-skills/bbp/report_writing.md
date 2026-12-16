@@ -5,13 +5,15 @@ description: Bug bounty report writing for H1/Bugcrowd/Intigriti/Immunefi — re
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/report_writing.md`.
+
 # REPORT WRITING
 
 Impact-first. Human tone. No theoretical language. Triagers are people.
 
 ---
 
-## THE MOST IMPORTANT RULE
+## THE MOST important RULE
 
 > **Never use "could potentially" or "could be used to" or "may allow".**
 > Either it does the thing or it doesn't. If you haven't proved it, don't claim it.
@@ -487,7 +489,7 @@ Authorization: Bearer ACCOUNT_A_TOKEN
 
 ## Related Skills & Chains
 
-- **`triage-validation`** — When deciding whether to write a report at all. Workflow primitive: NEVER open this skill before `triage-validation`'s 7-Question Gate passes; a finding that fails the gate should be killed, not written up.
+- **`triage-validation`** — When deciding whether to write a report at all. Workflow primitive: Never open this skill before `triage-validation`'s 7-Question Gate passes; a finding that fails the gate should be killed, not written up.
 - **`bugcrowd-reporting`** — When the target is a Bugcrowd program. Workflow primitive: this skill's body template is the foundation; `bugcrowd-reporting` overlays VRT selection, severity-request paragraph, OOS-clause rebuttals on top.
 - **`evidence-hygiene`** — When PoC screenshots / HARs are being attached to the report. Workflow primitive: every artifact referenced in the "Supporting Materials" / "Proof of Concept" section gets routed through `evidence-hygiene` for cookie + PII redaction before attachment.
 - **`redteam-report-template`** — When the engagement is an external red team (NOT bug bounty). Workflow primitive: confirm engagement mode via `bb-methodology` PART 0; if red-team, swap this skill out for `redteam-report-template` (different audience, different structure: Subject / Observations / Description / Impact / Recommendation / PoC).

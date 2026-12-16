@@ -5,6 +5,8 @@ description: Hunt source code and build artifact leakage — JavaScript source m
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_source_leak.md`.
+
 # HUNT-SOURCE-LEAK — Source Code & Build Artifact Leakage
 
 ## Crown Jewel Targets
@@ -56,10 +58,10 @@ done
 > it is a new build.
 >
 > ```bash
-> # ALWAYS derive the hash live, never reuse a recorded URL
+> # Always derive the hash live, never reuse a recorded URL
 > HASH=$(curl -s "https://$TARGET/" | grep -oE 'main\.[a-f0-9]+\.js' | head -1)
 > curl -s -o /dev/null -w '%{http_code} %{size_download} %{content_type}\n' \
->   "https://$TARGET/static/js/${HASH}.map"
+> "https://$TARGET/static/js/${HASH}.map"
 > ```
 >
 > **Lesson from an authorized engagement.** A large production map was found at
@@ -288,10 +290,10 @@ trufflehog filesystem /tmp/repo/
 
 ## Validation
 
-✅ Source map: reconstructed TypeScript source contains API endpoints or hardcoded secrets
-✅ Swagger: JSON contains internal endpoints not visible in UI
-✅ .git exposed: git-dumper successfully clones repo, secrets in history
-✅ .env exposed: DATABASE_URL, API_KEY, SECRET_KEY visible in plaintext
+Yes Source map: reconstructed TypeScript source contains API endpoints or hardcoded secrets
+Yes Swagger: JSON contains internal endpoints not visible in UI
+Yes .git exposed: git-dumper successfully clones repo, secrets in history
+Yes .env exposed: DATABASE_URL, API_KEY, SECRET_KEY visible in plaintext
 
 **Severity:**
 - .env with credentials: Critical

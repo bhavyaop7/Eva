@@ -1,9 +1,12 @@
 ---
 name: hunt_rce
-description: Hunting skill for rce vulnerabilities. Built from 67 public bug bounty reports. Use when hunting rce on any target.
+description: Hunting skill for rce vulnerabilities. Built from 67 public bug bounty reports.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Tools: this page names burp, ysoserial, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_rce.md`.
 
 ## Autonomous Testing Priority
 
@@ -442,7 +445,5 @@ RCE in 2020-2026 rarely arrives at a single sink. Every modern RCE is composed o
 
 - **A.** File upload accepts images (`image/png`, `image/jpeg`). The server saves with the user-supplied filename or only validates Content-Type, not actual content.
 - **B.** Upload a `.aspx`/`.jsp`/`.php` file with the correct image magic-bytes (`GIF89a` + PHP after) and a filename containing `../` to write outside the upload directory into the web-root (`../../../public/webshell.php`).
-- **C.** Request `https://target/webshell.php?cmd=id` — server's PHP/ASP.NET handler runs the script regardless of extension policy because the path doesn't pass through the upload-dir filter.
-- **Impact:** Unauthenticated or low-priv attacker gets webshell on the application server with the web-server's process privileges.
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_rce.md` (31522 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_rce.md` (31719 characters).

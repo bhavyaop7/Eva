@@ -5,6 +5,9 @@ description: Hunt Laravel specific vulnerabilities — Debug mode leakage (APP_D
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names phpggc, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_laravel.md`.
+
 # HUNT-LARAVEL — Laravel Specific Vulnerabilities
 
 ## Crown Jewel Targets
@@ -199,10 +202,10 @@ php phpggc Laravel/RCE5 system 'id' | base64
 
 ## Validation
 
-✅ Ignition RCE: `id` command output returned in response
-✅ Telescope: API responses contain DB queries with credentials or user tokens
-✅ APP_KEY: Forged session cookie accepted, returns another user's profile
-✅ Mass assignment: `is_admin: true` accepted, account now has admin privileges
+Yes Ignition RCE: `id` command output returned in response
+Yes Telescope: API responses contain DB queries with credentials or user tokens
+Yes APP_KEY: Forged session cookie accepted, returns another user's profile
+Yes Mass assignment: `is_admin: true` accepted, account now has admin privileges
 
 **Severity:**
 - Ignition RCE: Critical

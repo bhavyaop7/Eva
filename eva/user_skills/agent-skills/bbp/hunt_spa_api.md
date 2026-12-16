@@ -5,6 +5,8 @@ description: Discover a single-page-app's hidden backend API from its public JS 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_spa_api.md`.
+
 ## When to use this skill
 
 Trigger when:
@@ -15,7 +17,7 @@ Trigger when:
 
 The core insight: **a SPA is a client to a backend API, and it ships the full map of that API — hosts, routes, sometimes keys — to anyone who views source.** The login page being protected says nothing about whether the API behind it checks tokens. Auth is frequently enforced on the *gateway/login* and missing on a *route group* of the API.
 
-DO NOT skip this because "the app needs login" — that's exactly when this pays off.
+Do not skip this because "the app needs login" — that's exactly when this pays off.
 
 ---
 

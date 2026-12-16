@@ -866,3 +866,36 @@ Tests run:
 - Windows: Chrome detection and the browser on Windows are untested.
 - While Chrome runs, its DevTools port is open on 127.0.0.1, so other programs on the same
   machine could connect to it. It closes when EVA stops the browser.
+
+## Skills update for Claude Opus 5.5 (Dec 16)
+
+Approved by the operator with: keep all prior knowledge, back up the skills first, add reports,
+WAF bypass and encoding material.
+
+### Verified (run here)
+
+- Backup: `skills_backup/2026-12-16/` made before any change; `diff -r` of its `user_skills/`
+  against `eva/user_skills` at commit ba7773d showed no difference. A git tag could not be pushed
+  through this environment's proxy, so the backup is the folder plus commit ba7773d.
+- The source zip: a fresh import of `skills newhackbot.zip` with the old code produced exactly
+  the shipped pages, so the tuned pack was regenerated from the same input.
+- Tuner result: 111 pages, 4 merged, 9 knowledge-base only, 31 cut (was 53), 39 JS recon copies
+  kept once, 580 lesson sections kept once, 122 originals kept unchanged.
+- No loss: every paragraph of every original after rewording (20,572) is found in a page, a full
+  text or a knowledge-base page (`test_skills_update.ShippedPack.test_nothing_lost`, 0 missing).
+- The originals equal the pages shipped before the update (`test_originals_match_backup`).
+- EVA suite: 392 tests, OK (skipped=9), output in `test-output-skills-update.txt`.
+- Engine suite (tests_core): 2,968 passed, 4 skipped, 3 xfailed, after the two engine skill
+  changes (listed in third_party/eva_core/NOTICE.md).
+- EVA's own loader (`test_eva_loads_them`, run with the engine's Python): the three new EVA pages
+  are offered and load.
+
+### Not verified
+
+- No live hunt has run with the tuned pages, so whether agents find more P1/P2 bugs with them
+  is not measured.
+- The WAF bypass page is a reference written for EVA; none of its techniques were tried against
+  a real WAF here.
+- Proposal points that turned out to need no change: the "step-by-step reasoning" lines were
+  methodology headings, the old model names were real fingerprinting examples, and most "never
+  stop" lines were technique advice. They were left as they were.

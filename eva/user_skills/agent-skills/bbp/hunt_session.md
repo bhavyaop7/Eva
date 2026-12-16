@@ -5,6 +5,9 @@ description: Hunt Session Management vulnerabilities — session fixation (no re
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 6 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_session.md`.
+
 ## Autonomous Testing Priority
 
 **Missing HttpOnly on cookies is auto-detected — focus your active testing on lifecycle invalidation (higher impact).**
@@ -298,82 +301,3 @@ Before claiming ANY session finding:
 - Missing `HttpOnly`/`SameSite` standalone: **Low/Informational** until chained
 
 <!-- 2026-12 P1-PHASE PART-2 LESSONS -->
-
-## The P1-phase lessons, part 2 (2026-12-01) -- the count, the owner, the library, the hosted UI
-
-**The page size is not the count.** A list that answers with a `statistics` block
-(`{"pageSize": 5}`) and a `next` link has given you **one page**. A filed report's "5 objects"
-was the **default page size**; the paged read showed **21 objects across 15 other principals**,
-which made the prior report's own "**the lists are empty**" disclaimer false -- and correcting a
-filed report's premise is a finding.
-
-**The ownership filter is a per-person lookup.** `?owner=<email>` returns **that person's**
-objects; the controls are the attacker's own address (**0**) and an address that does not exist
-(**0**). A real address returning rows is an account-existence oracle over the directory.
-
-**The role name states the intended scope.** `ROLE_..._OWN_ADMIN` means own-scoped; if the list
-endpoint returns other principals' objects anyway, the defect is that the endpoint does not apply
-the scope the role already implies -- a one-line, precise fix.
-
-**A parameter name found in JavaScript is not a parameter.** Measured false positives: `file` in
-the `xlsx` writer and in **wow.js**, `device_id` in the **Countly SDK**, `xml`/`url` as **Vuetify**
-component props. A candidate parameter counts only when it is tied to a **request construction**.
-
-**A literal string check on an obfuscated bundle is a false negative.** Obfuscator-style bundles
-hide the credential in a rotated string array + custom-alphabet base64 + RC4. Decode it -- that
-decode *is* the proof that no secret is needed.
-
-**An `app_key` is a public identifier, not a credential.** Issue the same request **with and
-without** it: identical answers mean it changes nothing.
-
-**Your own malformed request is a void.** An IdP's hosted UI answers 400 until the full parameter
-set is supplied; the corrected shape answers 200. And the hosted UI's own "Create account" link is
-the cheapest proof of whether self-registration is enabled.
-
-**A bare HTML 403 is the edge, not the application.** A structured JSON error is the app's own
-verdict; a generic `403 Forbidden` page is a filter rejection that says nothing either way.
-
-The full lesson set is in `lessons-2026-12-01-the-p1-phase-part-2-lessons.md` in this skill folder. The ids:
-
-`L-PAGINATION`, `L-CANONICALHOST`, `L-COUNTDIFF`, `L-OWNERSTR`, `L-OWNERPIVOT`, `L-OWNSCOPE`, `L-OBFUSCATED`, `L-LIBPARAM`, `L-PUBLICID`, `L-SCOPEBOUND`, `L-SAMESPREAD`, `L-CONTROLVOID`, `L-HOSTEDUI`, `L-EDGEDENY`, `L-COUNTPROOF`
-
-<!-- 2026-12 P1-PHASE PART-3 LESSONS -->
-
-## The P1-phase lessons, part 3 (2026-12-01) -- the OAuth route, the cookie, the IdP, the agent's gap
-
-**The trailing-slash form of the same path is the perfect control.** `/login/callback` and
-`/login/callback/` are the same application, the same host, the same client_id, the same
-redirect_uri, one character apart -- so when they differ, the difference is a **choice on that
-route**, not a routing artefact. Pair it with a sibling route that emits the parameters
-correctly and the omission becomes a fixable root cause.
-
-**The error-text order reveals what a callback checks.** `?code=X` -> 400, `?code=X&state=` -> 400,
-`?code=X&state=anything` -> 401: the callback requires a **non-empty** `state` and then fails on
-the code. It checks the **presence** of a `state`, never its value -- and an application that never
-issued one has nothing to compare against, so the CSRF binding is **structurally absent**.
-
-**Rule out the cookie-based binding before claiming the parameter is missing.** An app that omits
-the OAuth `state` may set a `signature` cookie instead. Test the app's own cookie, its
-percent-decoded form, a wrong one and none, against the cookie-less control: if none differs, the
-cookie does not participate. (And a cookie value is only the part **before the first `;`** --
-sending the attributes makes the test silently prove nothing.)
-
-**Ask the IdP whether it cares.** Compare the client's own stateless authorize URL against the
-same URL **plus** a state **plus** a PKCE challenge. If both are accepted identically, the
-omission is entirely the application's. The IdP's first gate is usually a **session cookie** --
-without it every form answers "cookie not found", which is a void, not a verdict.
-
-**One void cell is reported as a void** -- not averaged in, not dropped silently, and not turned
-into a second finding.
-
-**An undemonstrated impact is stated in three places:** the severity line, a "why it is not rated
-higher" section, and a "not claimed" list.
-
-**A subagent's candidate is a hypothesis, and its matrix holds the gap.** Re-measure it yourself,
-then ask **"what did it never try?"** -- here the callback matrix was entirely cookie-less, and
-that untried case was the one alternative that would have refuted the finding.
-
-The full lesson set is in `lessons-2026-12-01-the-p1-phase-part-3-lessons.md` in this skill folder. The ids:
-
-
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_session.md` (35431 characters).

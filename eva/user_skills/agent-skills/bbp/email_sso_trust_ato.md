@@ -5,6 +5,9 @@ description: Identity-trust account takeover hunting for authorized bug bounty a
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/email_sso_trust_ato.md`.
+
 # Email / SSO Trust ATO
 
 **Core idea:** many apps decide *who you are* or *which org you belong to* from a string — the email address, its domain, or an IdP's `email` claim — instead of an immutable, verified identifier. When two components read that string differently, or the app trusts a claim the IdP never verified, you become someone else or join an org you don't belong to. These are P1/P2 because the result is account takeover or tenant access with no victim interaction.

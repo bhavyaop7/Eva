@@ -1,6 +1,6 @@
 ---
 name: mass_assignment
-description: Find fields the server accepts but should not let you set (role, owner, price, verified, tenant) by comparing what the API returns with what it accepts - with approval for every write.
+description: Find fields the server accepts but should not let you set (role, owner, price, verified, tenant) by comparing what the API returns with what it accepts - writes only on EVA's own test accounts' objects.
 ---
 
 # Mass assignment and hidden fields
@@ -15,7 +15,9 @@ description: Find fields the server accepts but should not let you set (role, ow
 
 ## Test
 
-Each test is a write, so it needs approval through the gateway first (say which field and why).
+Each test is a write on your own object. It goes through by default; on an object EVA does not
+know as its own it is held (`held:`). Under `approval.writes: ask` it waits for approval, so say
+which field and why in `X-Eva-Why`.
 Use your own objects only.
 
 1. Baseline update with the normal fields.

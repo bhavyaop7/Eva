@@ -5,6 +5,8 @@ description: Proxy / server parser-differential hunting for authorized bug bount
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/parser_differential_hunter.md`.
+
 # Parser Differential Hunter
 
 **Core idea:** an access rule is only as good as its agreement with the thing behind it. Find which layer says no, learn how each layer decodes and splits the path, then send the one request the guard reads as harmless and the backend reads as the protected resource. Orange Tsai's Apache "Confusion Attacks" (Black Hat USA 2024) turned this into ACL bypass, source disclosure and RCE across default Apache setups.

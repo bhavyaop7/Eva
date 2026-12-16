@@ -1,9 +1,13 @@
 ---
 name: hunt_idor
-description: Hunting skill for idor vulnerabilities. Built from 26 public bug bounty reports. Use when hunting idor on any target.
+description: Hunting skill for idor vulnerabilities. Built from 26 public bug bounty reports.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Field lessons: 7 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_idor.md`.
 
 ## Crown Jewel Targets
 
@@ -293,10 +297,10 @@ Before writing the report, answer all three:
    Map to CIA triad: confidentiality (data exposed), integrity (data modified), or availability (data deleted). "Victim loses confidentiality of private financial records" or "Victim's content is deleted by a third party" — vague answers fail.
 
 3. **Can it be reproduced in 10 minutes from scratch?**
-   - Two fresh accounts created ✓
-   - Exact HTTP request documented with victim's ID ✓
-   - 200 OK response showing victim's data (or confirmed state change) ✓
-   - No reliance on pre-existing state or timing ✓
+   - Two fresh accounts created Yes
+   - Exact HTTP request documented with victim's ID Yes
+   - 200 OK response showing victim's data (or confirmed state change) Yes
+   - No reliance on pre-existing state or timing Yes
    
    If you can't demo it reproducibly, do not file the report.
 
@@ -422,11 +426,3 @@ a missing check, not a demonstrated cross-tenant read. Reach for the free-tier i
 A portal may hide all records in the UI while its `/_api/<table>?$top=1&$count=true&$select=<primary key>` response exposes a global count and a real GUID. The actual PII often comes from a custom `/data/<entity>?id=<GUID>` route, not from Dataverse. Test one record under two new/unverified accounts, compare owner/current-physician IDs, and confirm an anonymous control returns no object. Direct Web API field denials do not close this lead.
 
 <!-- 2026-12 P1-PHASE LESSONS -->
-
-## The P1-phase verdict and gate lessons (2026-12-01)
-
-**Every verdict needs a CONTROL and a DOCUMENT — a status code alone is a hypothesis.**
-The full lesson set is in `lessons-2026-12-01-the-p1-phase-verdict-and-gate-lessons.md` in this skill folder. The ids:
-
-
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_idor.md` (40760 characters).

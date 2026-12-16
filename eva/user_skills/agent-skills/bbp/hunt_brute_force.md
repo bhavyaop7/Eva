@@ -5,6 +5,10 @@ description: Hunt Missing/Weak Rate Limiting — login brute force, OTP/2FA brut
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 1 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_brute_force.md`.
+
 # HUNT-BRUTE-FORCE — Rate Limiting / Brute Force / Enumeration
 
 > Grounding note: this skill is built from published technique classes, not from a
@@ -47,7 +51,7 @@ You cannot brute-force millions of combinations in automated testing. Focus on t
 
 ---
 
-## CRITICAL: Four rate-limit states — do not collapse them
+## Critical: Four rate-limit states — do not collapse them
 
 A `200`/`401` with no `429` does **not** mean "no rate limiting". A rate-limiting
 skill that only checks for `429`/lockout produces false negatives. Classify the
@@ -297,40 +301,3 @@ Before writing the report, each must hold:
 - Attacker-triggerable hard lockout (account DoS): **Medium**
 
 <!-- 2026-12 P1-PHASE PART-7 LESSONS -->
-
-## The P1-phase lessons, part 7 (2026-12-01) -- the two-stage session, the rate limiter as a state changer, and the app's own CSRF flow
-
-**A `200` on the session route is not an authenticated session.** A login that answers `204` and
-sets a cookie may only set a **validation session** (user id only) while every data route still
-answers `401`. **Read the session-s own flags** (`is_authenticated`, `is_registered`, `role`,
-`scope`) -- **not the status code** -- and **read the cookie names**, because they are the
-architecture in one line.
-
-**A `429` in one half of a pair voids the pair.** A differential measured across a server-state
-change is not a differential: the first request answers `204`, the rate limiter fires, the second
-answers `429` -- and the `429` reads exactly like "this address does not exist". **Measure the
-limiter first, space the pair inside its window, INTERLEAVE it (A, B, A, B), and repeat it.** When
-the window is longer than your time, the honest answer is a **VOID, not a negative**.
-
-**The rate limiter tells you its own window.** A `429` with a `Retry-After: 504` is a measurement:
-the limit is seven failed logins and an eight-minute window. And the decider for "is this endpoint
-rate-limited?" is **the `429` itself** -- a lockout is a `401` with a lockout message and is a
-DIFFERENT (and better) control. **The reportable defect is an endpoint with NO limit at all.**
-
-**The app's own CSRF helper is the way past a global origin filter.** A filter that answers `403`
-on EVERY `POST` proves nothing about the route. The application always ships its own way through:
-**fetch the CSRF token, keep the cookies, send the token header and the `Origin`** -- and carry
-**the same POST without the token** as the control.
-
-**A bundle-s "parameters" are often a library-s option names** -- `html:` in select2 is a render
-callback, `html`/`url` in DOMPurify are its configuration. **A candidate parameter counts only when
-it is tied to a request construction.**
-
-**An empty body to a REGISTRATION endpoint cannot create anything**, and its rejection names the
-schema -- a free oracle. **And the registration route-s own payload is in the bundle**: read it,
-do not guess it. **A field the client deliberately DROPS (here `affiliation`) is a field the server
-must DERIVE** -- and that is where a mass-assignment test belongs.
-
-The full lesson set is in `lessons-2026-12-01-the-p1-phase-part-7-lessons.md` in this skill folder. The ids:
-
-`L-VALIDATIONSESSION`, `L-RATELIMITSTATE`, `L-RETRYAHEADER`, `L-RATELIMITDECIDER`, `L-APPCSREFFLOW`, `L-LIBPARAM`, `L-EMPTYBODYWRITE`

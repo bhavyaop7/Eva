@@ -5,6 +5,8 @@ description: Triage ASM/recon output for ownership before testing — separate t
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/recon_scope_triage.md`.
+
 ## When to use this skill
 
 Trigger when:

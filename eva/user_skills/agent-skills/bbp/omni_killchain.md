@@ -1,131 +1,14 @@
 ---
 name: omni_killchain
-description: 'Elite end-to-end offensive bug-bounty hunting orchestrator. ALWAYS activate for: full-scope recon, killchain, bug hunting strategy, target triage, attack sur...'
+description: Elite end-to-end offensive bug-bounty hunting orchestrator.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
-<!-- MANDATORY-JS-RECON-DOCTRINE v1 — injected across EVERY skill. Do not delete or gate behind a condition. -->
-
-# 🚨 MANDATORY JS RECON GATE — NO SKIP, NO EXCEPTIONS
-
-**This block is law in every skill.** Whatever else this skill does, if a web/HTTP target is
-anywhere in scope you MUST complete the JS recon pipeline below BEFORE you conclude recon,
-rank surface, declare "nothing found," or move to the next phase. Skipping any step is a
-**process failure, not an optimization.** There is no file-count exception, no time-pressure
-exception, no "it's a small app / SPA / static site" exception.
-
-> Client-side JS is the attack-surface map of the entire application. Every bundle, chunk,
-> worker, and source map leaks endpoints, secrets, roles, feature flags, and business logic
-> the server never meant you to see. Hunters who skip JS lose the P1s.
-
----
-
-## RULE 1 — The three crawlers are MANDATORY on EVERY live host
-
-Run **all three** — never just one, never "pick your favourite." Enumerate subdomains first,
-then run this per host (each subdomain can ship its own bundle, secrets, and logic):
-
-```bash
-subfinder -d "$T" -all -silent | httpx -silent -mc 200 -o live_hosts.txt   # per-host, not per-apex
-
-# PASSIVE (zero-touch history — catches dead/forgotten/rotated-but-still-live JS)
-echo "$HOST" | waybackurls | grep -iE '\.js(\?|$)' | anew js.txt
-echo "$HOST" | gau --subs   | grep -iE '\.js(\?|$)' | anew js.txt   # gauplus --subs = same
-
-# ACTIVE (live DOM, dynamic <script>, chunk loads)
-katana   -u "https://$HOST" -jc -jsl -d 5 -silent | grep -iE '\.js(\?|$)' | anew js.txt
-hakrawler -u "https://$HOST" -d 3 -subs 2>/dev/null | grep -iE '\.js'     | anew js.txt
-gospider  -s "https://$HOST" -d 3 --js 2>/dev/null  | grep -oE 'https?://\S+\.js' | anew js.txt
-```
-
-**MANUAL CRAWL is equally mandatory — tools miss auth-gated and lazy-loaded routes:**
-- Open the app in a real browser with Burp/mitmproxy inline. **Log in.**
-- Click through **every** route, tab, modal, multi-step wizard, settings/admin area.
-- Watch the Network panel: every `.js`, every XHR/fetch, every chunk pulled on navigation
-  goes into `js.txt` / the endpoint list. SPAs load chunks lazily — a route you never
-  visited = a bundle you never saw = bugs you never found.
-- Toggle every feature you can and note the JS that loads behind each one.
-- Burp extensions **JS Miner** + **Param Miner** run passively while you browse — enable both.
-
----
-
-## RULE 2 — Recover, beautify, and READ every file (never grep-only)
-
-```bash
-sort -u js.txt -o js.txt && mkdir -p js_files beautified recovered
-xargs -a js.txt -P20 -I@ sh -c 'curl -sL -A "Mozilla/5.0" "@" -o "js_files/$(echo @ | md5sum | cut -c1-16).js"'
-for f in js_files/*.js; do js-beautify "$f" > "beautified/$(basename "$f")"; done
-
-# SOURCE MAPS = full original source (readable, real var names, internal paths). A 200 is game over.
-while read u; do curl -so /dev/null -w "%{http_code} $u.map\n" "$u.map"; done < js.txt | grep '^200'
-sourcemapper -url "https://$HOST/static/main.js.map" -output ./recovered/   # or unwebpack / webcrack
-
-# WEBPACK: pull the runtime bootstrap's chunk-id→hash map to enumerate LAZY chunks no crawler triggered
-grep -oE '[0-9]+:"[0-9a-f]{6,}"' beautified/*runtime* 2>/dev/null | head -50
-```
-
-**Grep is a triage pass to prioritize — NEVER the analysis itself.** Grep finds `apikey` and
-`fetch(`. It does not tell you a URL-upload feature silently proxies server-side (SSRF), or that
-a role flag is set client-side and never re-checked. **Every beautified/deobfuscated file gets
-read end to end.** No exception for hundreds of files across dozens of hosts — budget the time;
-this step is supposed to be slow.
-
----
-
-## RULE 3 — Hunt these in every file (the money list)
-
-Static-scan to triage, then READ to confirm. Scanners: `trufflehog filesystem js_files/` (verifies
-live keys), `jsluice urls|secrets js_files/*.js`, `mantra -f js.txt`, `SecretFinder -i <f> -o cli`,
-`LinkFinder -i beautified/ -o cli`, `xnLinkFinder`, `nuclei -t http/exposures/ -l js.txt`, `retire.js --js`.
-
-- **Secrets / tokens** — AWS `AKIA…`, GCP `AIza…`, Stripe `sk_live_`, GitHub `ghp_`/`github_pat_`,
-  Slack `xox…`, SendGrid `SG.`, Twilio `AC…`, JWTs `eyJ…`, `Authorization: Basic` blobs,
-  `client_id`+`client_secret`, Firebase config, Algolia **admin** key, Mapbox `sk.`, private PEM keys.
-- **Hidden / internal / staging endpoints** — every endpoint in JS is an UNTESTED endpoint. Grep
-  `/api/`, `/internal/`, `/admin/`, `/graphql`, `v1|v2|v3`, `*-dev|staging|uat|sandbox`. Real payout
-  pattern: `/api/v2/internal/users` recovered from obfuscated JS → full user DB → $25k.
-- **Client-side auth & roles** — `isAdmin`, `role === 'admin'`, `hasPermission`, `parseJwt`,
-  `atob(token)`, `localStorage.setItem('admin',…)`. Any UI/route gated ONLY client-side is a
-  BAC/BFLA lead — call the endpoint directly with a low-priv token.
-- **Hidden routes & feature flags** — dump the SPA router table (React Router / Vue Router / Angular
-  route config) from the bundle → visit admin/beta/internal routes the nav never links. **Flip
-  feature flags** (`localStorage`, `?feature=`, cookie, JSON config) to unlock ungated functionality.
-- **Hardcoded IDs / IDOR seeds** — UUIDs and numeric `userId/orgId/accountId` belonging to other
-  tenants → cross-tenant test material.
-- **DOM XSS sinks** — `innerHTML`, `outerHTML`, `document.write`, `eval`, `new Function`,
-  `setTimeout("…")`, jQuery `$()`, `.html()`; sources `location.hash/search/href`, `postMessage`,
-  `document.referrer` → trace source→sink.
-- **Prototype pollution** — `__proto__`, unsafe `merge/extend/Object.assign(x.prototype…)`,
-  query-string parsers → gadget chain to XSS/RCE.
-- **Cloud & 3rd-party refs** — `*.amazonaws.com`/`s3://`, `firebaseio.com`, `storage.googleapis.com`,
-  `*.blob.core.windows.net`, `cloudfront.net` → test bucket/Firebase/Firestore misconfig + takeover.
-- **postMessage** — `addEventListener('message',…)` with no origin check → cross-origin data theft / DOM XSS.
-- **Dependency CVEs** — map bundled lib versions to OSV/Snyk (`retire.js`, `nuclei` tech-detect).
-  One bundled vulnerable lodash / axios / DOMPurify / jQuery = your bug.
-- **Historical / version diffing** — pull OLD JS from Wayback and **diff vs live**. Secrets and
-  endpoints "removed" from current JS are frequently STILL LIVE server-side; forgotten APIs survive
-  in old bundles.
-
----
-
-## RULE 4 — Confirm dynamically, THEN it's a finding (kill false positives)
-
-Nothing gets reported on a regex hit alone. Prove it live:
-- **OAuth client creds** → mint a real token:
-  `curl -sX POST https://apigw.$T/token -H "Authorization: Basic <BLOB>" -d grant_type=client_credentials`
-  → `access_token` returned = confirmed High/Crit (can't rotate without breaking prod).
-- **"Internal" endpoint** → hit it unauth / cross-tenant and diff the response.
-- **Params from JS** → fuzz `debug=true`, `admin=1`, `callback=`, `redirect=` and JS-seeded names
-  (`x8` / `Arjun` from bundle var names) against the endpoints they belong to.
-- **DOM XSS** → drive source→sink in real headless Chrome; screenshot the alert/exfil.
-- Feed confirmed secret keys to the **jsmax** skill for exploitation; DOM-XSS / prototype-pollution
-  gadgets to the **xss-hunter-agent** skill for payload crafting.
-
-**Only then write the report.** No "could potentially" — prove it or drop it.
-
----
-
+> JS recon: the JS recon steps that were copied into this page are on the page `bbp/js_recon` (load it when the target serves JavaScript).
+> Field lessons: 18 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, turbo intruder, gau, waybackurls, amass, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/omni_killchain.md`.
 
 # OMNI-KILLCHAIN — Elite Bug Hunting Orchestrator
 
@@ -226,18 +109,18 @@ Hunt highest-EV first. From HackerOne data, these archetypes consistently pay $1
 
 > **Empirical payout model** — from the TOP100PAID set (every entry ≥ $10K, ceiling $50K):
 > - **Class share of the $10K+ tier:** RCE ~28% · arbitrary file-read / IDOR / info-disclosure ~22% ·
->   credential/token exposure ~18% · ATO / auth-bypass ~14% · injection (SQLi/XSS/SSTI/SSRF) ~12% ·
->   memory-kernel ~6%. Rough EV order — hunt top-down.
+> credential/token exposure ~18% · ATO / auth-bypass ~14% · injection (SQLi/XSS/SSTI/SSRF) ~12% ·
+> memory-kernel ~6%. Rough EV order — hunt top-down.
 > - **The $30K–$50K ceiling is always blast radius:** leaked token/cert → internal infra
->   (Shopify GitHub token **$50K**, Uber Phabricator cert **$39,999**), pre-auth RCE on a core
->   platform (GitLab **$33.5K**), dependency confusion (**$30K**), 0-interaction ATO / password-reset
->   (**$35K**), or an exposed cluster with creds (Zeppelin / K8s **$25–35K**).
+> (Shopify GitHub token **$50K**, Uber Phabricator cert **$39,999**), pre-auth RCE on a core
+> platform (GitLab **$33.5K**), dependency confusion (**$30K**), 0-interaction ATO / password-reset
+> (**$35K**), or an exposed cluster with creds (Zeppelin / K8s **$25–35K**).
 > - **Target-value multiplier — pick the program, not just the bug.** The SAME bug pays more on a
->   mature, high-blast-radius target. GitLab, PayPal, Shopify, Mail.ru, Snapchat, PlayStation
->   dominate the list. A stored XSS on PayPal signin paid **$20K** — target × impact beats class.
+> mature, high-blast-radius target. GitLab, PayPal, Shopify, Mail.ru, Snapchat, PlayStation
+> dominate the list. A stored XSS on PayPal signin paid **$20K** — target × impact beats class.
 > - **The $10K floor:** narrow single-feature RCE and memory/kernel bugs bottom out at exactly $10K.
->   To *clear* the bar you need one of: code exec · infra/credential access · cross-tenant data at
->   scale · 0-interaction ATO. Single-user / single-record / interaction-required rarely clears it.
+> To *clear* the bar you need one of: code exec · infra/credential access · cross-tenant data at
+> scale · 0-interaction ATO. Single-user / single-record / interaction-required rarely clears it.
 
 ### TIER S ($20K–$50K) — Shoot for these
 1. **Pre-auth RCE on production / VPN / SSO host** → `references/rce-archetypes.md` § "Pre-auth"
@@ -398,5 +281,18 @@ Stay paranoid. Stay scoped. Stack chains. Hunt the $10K+ tier first.
 Two high-yield classes that do not fit the old tier list — route to them explicitly:
 
 - **URL secret → third-party analytics egress** (HubSpot/GA/LinkedIn/GTM tags read
+  `document.location.href`): typically **$1.5K–$5K** when the leaked secret unlocks the
+  customer's whole app. Not defeated by `strict-origin-when-cross-origin` — that governs
+  the `Referer` header, not JS. Requires: capture every request → classify per host and
+  per location → form-path negative control → weaponise the leak. See
+  `triage-validation` → SIGNAL A.
+- **Browser-signed request captured to an attacker host, redeemable with no secret**:
+  **$500–$1.5K**, time-boxed by the page's hard-coded capability/TTL. Capture and redeem
+  **atomically** in one script. See `bug-chaining` → Pattern Q.
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/omni_killchain.md` (129762 characters).
+Both were proven end-to-end on a live production target on 2026-11-04.
+
+
+<!-- 2026-11 cross-cutting lessons (appended by a mobile-CIAM programme session) -->
+
+---

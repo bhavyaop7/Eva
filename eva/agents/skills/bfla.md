@@ -8,6 +8,8 @@
   the same request without a login is refused.
 - Not a BFLA: the function is open to everyone (then it is a different
   question), or it answers 2xx with an empty or generic body.
-- Only GET here.
+- Prove with reads (the proof replays as GET, HEAD or OPTIONS). An admin
+  write on an object your accounts don't own is held by the gateway: note
+  it as a lead for the operator instead.
 - Deeper guides: kb_search bug_class=bfla source=core-skills; your
   operator's own pack: kb_search bug_class=bfla source=user_skills.

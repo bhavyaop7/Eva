@@ -5,6 +5,8 @@ description: Hunt shadow / zombie / undocumented API surface (OWASP API9 Imprope
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_shadow_api.md`.
+
 ## OWASP API9 — Improper Inventory Management (Shadow / Zombie APIs)
 
 As an API evolves, old versions and internal/staging routes routinely stay reachable without
@@ -23,7 +25,7 @@ Trigger when:
 - Multiple OpenAPI/Swagger specs are discoverable, or `info.version` in one spec implies others
   exist.
 
-DO NOT use for single-version APIs with no version history — there's nothing to diff; go
+Do not use for single-version APIs with no version history — there's nothing to diff; go
 straight to `hunt-api-misconfig` for direct exploitation of the one surface that exists.
 
 ---

@@ -5,6 +5,9 @@ description: Hunt Insecure Deserialization — Java gadget chains (ysoserial), P
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names ysoserial, phpggc, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_deserialization.md`.
+
 # HUNT-DESERIALIZATION — Insecure Deserialization
 
 ## Crown Jewel Targets
@@ -172,7 +175,7 @@ git clone https://github.com/pimps/JNDI-Exploit-Kit
 
 ## Validation
 
-✅ DNS/HTTP callback from COLLAB host: blind deserialization confirmed
-✅ Command output in response: full RCE confirmed
+Yes DNS/HTTP callback from COLLAB host: blind deserialization confirmed
+Yes Command output in response: full RCE confirmed
 
 **Severity:** Almost always **Critical** — RCE with server process privileges.

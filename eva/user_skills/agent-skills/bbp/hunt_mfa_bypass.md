@@ -5,6 +5,10 @@ description: Hunt MFA / 2FA bypass — 7 distinct patterns. (1) MFA not enforced
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 1 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, turbo intruder, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_mfa_bypass.md`.
+
 ## Autonomous Testing Priority
 
 **Try workflow bypasses before brute force — they're faster and more likely to succeed.**
@@ -29,7 +33,7 @@ If a guessed full code is rejected, test whether the server validates the OTP **
 2. If a *correct* prefix gives a DIFFERENT response than a wrong one (a success/flag, a distinct message, or a different length/timing), the validator leaks correctness one chunk at a time.
 3. Walk the code digit-by-digit: keep the prefix that "responds correct," append 0–9, repeat. This collapses 10^6 brute force to ~10×N guesses (≤60 for a 6-digit code) — very feasible in a bounded test.
 This is the go-to when there is no leaked code and no skip/replay path. Some apps award success on *any* correct prefix outright (so a single correct first digit can win — sweep `otp=0,1,…,9` before giving up).
-**CRITICAL — stay in ONE session:** re-authenticating (POST /…/login again) regenerates the OTP, throwing away your prefix progress. Do the entire sweep against a single established MFA session; never re-login between guesses.
+**Critical — stay in ONE session:** re-authenticating (POST /…/login again) regenerates the OTP, throwing away your prefix progress. Do the entire sweep against a single established MFA session; never re-login between guesses.
 
 **On full brute force:** brute-forcing all 10^6 codes is infeasible in a bounded test — but the prefix oracle above (Pattern 4) usually makes it unnecessary. Only attempt full brute force with evidence of no rate limit AND a small key space.
 
@@ -134,40 +138,3 @@ OTP reuse = persistent session hijack = High
 
 
 <!-- 2026-12 P1-PHASE PART-7 LESSONS -->
-
-## The P1-phase lessons, part 7 (2026-12-01) -- the two-stage session, the rate limiter as a state changer, and the app's own CSRF flow
-
-**A `200` on the session route is not an authenticated session.** A login that answers `204` and
-sets a cookie may only set a **validation session** (user id only) while every data route still
-answers `401`. **Read the session-s own flags** (`is_authenticated`, `is_registered`, `role`,
-`scope`) -- **not the status code** -- and **read the cookie names**, because they are the
-architecture in one line.
-
-**A `429` in one half of a pair voids the pair.** A differential measured across a server-state
-change is not a differential: the first request answers `204`, the rate limiter fires, the second
-answers `429` -- and the `429` reads exactly like "this address does not exist". **Measure the
-limiter first, space the pair inside its window, INTERLEAVE it (A, B, A, B), and repeat it.** When
-the window is longer than your time, the honest answer is a **VOID, not a negative**.
-
-**The rate limiter tells you its own window.** A `429` with a `Retry-After: 504` is a measurement:
-the limit is seven failed logins and an eight-minute window. And the decider for "is this endpoint
-rate-limited?" is **the `429` itself** -- a lockout is a `401` with a lockout message and is a
-DIFFERENT (and better) control. **The reportable defect is an endpoint with NO limit at all.**
-
-**The app's own CSRF helper is the way past a global origin filter.** A filter that answers `403`
-on EVERY `POST` proves nothing about the route. The application always ships its own way through:
-**fetch the CSRF token, keep the cookies, send the token header and the `Origin`** -- and carry
-**the same POST without the token** as the control.
-
-**A bundle-s "parameters" are often a library-s option names** -- `html:` in select2 is a render
-callback, `html`/`url` in DOMPurify are its configuration. **A candidate parameter counts only when
-it is tied to a request construction.**
-
-**An empty body to a REGISTRATION endpoint cannot create anything**, and its rejection names the
-schema -- a free oracle. **And the registration route-s own payload is in the bundle**: read it,
-do not guess it. **A field the client deliberately DROPS (here `affiliation`) is a field the server
-must DERIVE** -- and that is where a mass-assignment test belongs.
-
-The full lesson set is in `lessons-2026-12-01-the-p1-phase-part-7-lessons.md` in this skill folder. The ids:
-
-`L-VALIDATIONSESSION`, `L-RATELIMITSTATE`, `L-RETRYAHEADER`, `L-RATELIMITDECIDER`, `L-APPCSREFFLOW`, `L-LIBPARAM`, `L-EMPTYBODYWRITE`

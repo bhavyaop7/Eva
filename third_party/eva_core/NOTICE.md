@@ -52,3 +52,8 @@ Paths below are the current ones; the upstream path has eva_core/ in place of ev
   With EVA_CONTROL_DIR set, it reads commands appended to control.jsonl (say, pause, resume, stop),
   answers each in control-log.jsonl and writes live.json (agents and their status).
 - eva_core/interface/cli.py, eva_core/interface/tui/runtime.py: start and stop that watcher with the scan.
+- eva_core/skills/__init__.py: the packaged pages reconnaissance/internal_network and
+  technologies/active_directory are not offered to hunts (bug bounty scopes are public-facing); the
+  files are unchanged and stay searchable in the knowledge base.
+- eva_core/skills/vulnerabilities/weak_password_detection.md: a note at the top limits the page to
+  default credentials, password policy and rate limits on EVA's own test accounts; the rest is unchanged.

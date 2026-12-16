@@ -5,6 +5,9 @@ description: 'Hunt SAML / SSO attacks. Patterns: XML Signature Wrapping (XSW) â€
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_saml.md`.
+
 ## 20. SAML / SSO ATTACKS
 > SSO bugs frequently pay Highâ€“Critical. XML parsers are notoriously inconsistent.
 

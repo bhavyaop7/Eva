@@ -5,6 +5,9 @@ description: Plan and run OSINT for authorized red-team reconnaissance and exter
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names dnsx, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/osint_methodology.md`.
+
 # OSINT Methodology — External Red-Team Edition
 
 ## 0. When to use this skill / When NOT
@@ -121,15 +124,15 @@ When citing a source in your output, prefer durable references (CVE, vendor advi
 
 ## 5. Do NOT (hard rules)
 
-- DO NOT paste creds, session tokens, API keys, real PII, infostealer logs, or unique pivots into cloud LLMs (ChatGPT, Claude.ai, Gemini, Perplexity). Use local models (Ollama, LM Studio, GPT4All) for sensitive analysis.
-- DO NOT assume vendor labels are ground truth. Cross-label sanity: TRM, Chainalysis, Arkham can disagree. Treat every label as a hypothesis.
-- DO NOT assume 1:1 bridge flows. Bridges/mixers/wrappers introduce mint/burn semantics; validate with on-chain proofs.
-- DO NOT assert ownership from a single signal. Favicon-hash overlap, shared CT issuer, shared NS — each is a hypothesis. Need rule-of-three.
-- DO NOT run fuzzing, SYN scans, masscan, or `nuclei fuzzing/*` templates outside an explicit DEEP / `--aggressive` mode.
-- DO NOT use a credential validator to do anything except read-only verification (no create/delete/send).
-- DO NOT mirror-image (assume the target thinks like you do). Separate capability from intent and sponsorship.
-- DO NOT confuse correlation with control.
-- DO NOT escalate when you encounter active defenses; back off and document (see §6.4).
+- Do not paste creds, session tokens, API keys, real PII, infostealer logs, or unique pivots into cloud LLMs (ChatGPT, Claude.ai, Gemini, Perplexity). Use local models (Ollama, LM Studio, GPT4All) for sensitive analysis.
+- Do not assume vendor labels are ground truth. Cross-label sanity: TRM, Chainalysis, Arkham can disagree. Treat every label as a hypothesis.
+- Do not assume 1:1 bridge flows. Bridges/mixers/wrappers introduce mint/burn semantics; validate with on-chain proofs.
+- Do not assert ownership from a single signal. Favicon-hash overlap, shared CT issuer, shared NS — each is a hypothesis. Need rule-of-three.
+- Do not run fuzzing, SYN scans, masscan, or `nuclei fuzzing/*` templates outside an explicit DEEP / `--aggressive` mode.
+- Do not use a credential validator to do anything except read-only verification (no create/delete/send).
+- Do not mirror-image (assume the target thinks like you do). Separate capability from intent and sponsorship.
+- Do not confuse correlation with control.
+- Do not escalate when you encounter active defenses; back off and document (see §6.4).
 
 ---
 
@@ -286,7 +289,7 @@ When budget is constrained, work in this order:
 1. **Breaches** — infostealer logs (HudsonRock Cavalier free tier) + HIBP + DeHashed. Highest ROI for red teams; often gives valid plaintext creds for corp SSO. Requires emails as input.
 2. **GitHub recon** — code-search dorks. Finds AWS keys, Slack tokens, JWT secrets, `.env` files. Fastest path to cloud pivot.
 3. **Nuclei misconfig sweep** — exposed admin panels, CVEs with public POCs.
-4. **Cloud buckets** — permutate company name + subdomain stems. Listable bucket = CRITICAL.
+4. **Cloud buckets** — permutate company name + subdomain stems. Listable bucket = critical.
 5. **Ports** — Shodan InternetDB first (free, keyless). VPN concentrators, RDP, Jenkins, GitLab-CE, Elasticsearch are the high-value pivot points.
 6. **Email OSINT** — feeds breaches; feeds phishing list.
 7. **Web tech / WAF / screenshots** — triage thousands of hosts; know the stack before probing.
@@ -340,10 +343,5 @@ Treat every discovery as a typed asset in a graph, not a free-floating string.
 | **Cloud / Storage** | `bucket`, `firebase_project` |
 | **Web** | `webapp`, `wayback_endpoint`, `api_endpoint`, `api_spec`, `graphql_schema` |
 | **Mobile** | `mobile_app`, `deep_link`, `exported_component` |
-| **Phishing / Adversarial** | `typosquat_domain` |
-| **Collaboration / SaaS** | `postman_collection`, `postman_workspace`, `postman_api_key`, `stack_post`, `saas_public_surface` |
 
-### 8.2 Asset Schema
-
-
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/osint_methodology.md` (91459 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/osint_methodology.md` (91661 characters).

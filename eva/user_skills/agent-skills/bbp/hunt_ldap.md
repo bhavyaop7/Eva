@@ -5,6 +5,9 @@ description: Hunt LDAP Injection and XPath Injection — authentication bypass, 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_ldap.md`.
+
 # HUNT-LDAP — LDAP Injection & XPath Injection
 
 > Grounding note: LDAP injection is rarely disclosed with verbatim payloads on
@@ -31,7 +34,7 @@ exfiltration of credentials/secrets = **High**. AD enumeration alone = Medium-Hi
 
 ---
 
-## CRITICAL — Active Directory vs generic LDAP
+## Critical — Active Directory vs generic LDAP
 
 Do **not** conflate the two. They behave very differently:
 
@@ -83,7 +86,7 @@ filter-syntax error instead of executing.
 
 ### The special-character set — TEST EACH ONE
 
-These characters are syntactically meaningful and MUST be escaped by a safe app
+These characters are syntactically meaningful and must be escaped by a safe app
 (RFC 4515 §3). If the app reflects an error or behaves differently when you send
 them raw, the input is unescaped → injectable:
 
@@ -93,7 +96,7 @@ them raw, the input is unescaped → injectable:
 | `(`  | `\28` | opens a filter group |
 | `)`  | `\29` | closes a filter group |
 | `\`  | `\5c` | escape char itself |
-| NUL  | `\00` | string terminator — truncates filter in C-backed servers |
+| NUL | `\00` | string terminator — truncates filter in C-backed servers |
 | `/`  | (DN context) | RDN separator — relevant for DN injection |
 
 **Search-filter context vs DN injection** are different bugs:

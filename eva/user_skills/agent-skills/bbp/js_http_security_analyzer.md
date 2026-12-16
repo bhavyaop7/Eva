@@ -1,9 +1,12 @@
 ---
 name: js_http_security_analyzer
-description: 'Deep security analysis skill for bug bounty hunting and penetration testing. Trigger this skill whenever the user pastes or references: JavaScript source cod...'
+description: Deep security analysis skill for bug bounty hunting and penetration testing.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/js_http_security_analyzer.md`.
 
 # JS & HTTP Security Analyzer
 

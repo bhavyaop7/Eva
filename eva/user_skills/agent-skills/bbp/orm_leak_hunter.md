@@ -5,6 +5,8 @@ description: ORM leak hunting for authorized bug bounty and pentests — user-co
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/orm_leak_hunter.md`.
+
 # ORM Leak Hunter
 
 **Core idea (elttam, 2024–2025):** the app is safe from SQL injection but passes the *shape* of the query to the ORM — field names, relation paths, operators — straight from the request. You filter a list you can see on a field you can't see (`author.password startsWith "pbkdf2_sha256$6"`), and whether rows come back is a yes/no oracle. Through relations you reach other users' secrets. Disclosed cases led to admin takeover via reset-token leaks (Strapi CVE-2023-22894).

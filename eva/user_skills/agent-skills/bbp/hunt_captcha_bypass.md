@@ -5,6 +5,8 @@ description: 'Hunt CAPTCHA Bypass — 6 distinct patterns: (1) CAPTCHA field sim
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_captcha_bypass.md`.
+
 ## Autonomous Testing Priority
 
 **The fastest test: just omit the CAPTCHA field entirely. Most CAPTCHA bypass bugs are client-side-only validation.**
@@ -106,8 +108,8 @@ solved on a login form verifies on a completely different endpoint.
 * Selection classes are `rc-imageselect-tileselected` (4×4 dynamic) and
   `rc-imageselect-dynamic-selected` (3×3). Note there is **no hyphen** in `tileselected`; a
   naive `rc-imageselect-tile-selected` regex silently never matches.
-* **The blue ✓ overlay is NOT a correctness signal** — Google paints it on every tile you
-  click, wrong ones included. A round where every unambiguous tile got ✓ and the challenge
+* **The blue Yes overlay is NOT a correctness signal** — Google paints it on every tile you
+  click, wrong ones included. A round where every unambiguous tile got Yes and the challenge
   still failed means the *set* was wrong (usually incomplete), not that the tiles were wrong.
 * Two families: **3×3 static** ("Click verify once there are none left") → on failure Google
   replaces the pictures of the tiles you selected and says *"Please select all matching

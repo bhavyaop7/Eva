@@ -1,9 +1,11 @@
 ---
 name: hunt_nosqli
-description: Hunt NoSQL Injection — MongoDB operator injection ($where, $regex, $gt, $ne), CouchDB, Redis command injection, auth bypass via NoSQLi, data dump. Use when t...
+description: Hunt NoSQL Injection — MongoDB operator injection ($where, $regex, $gt, $ne), CouchDB, Redis command injection, auth bypass via NoSQLi, data dump.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_nosqli.md`.
 
 # HUNT-NOSQLI — NoSQL Injection
 
@@ -156,9 +158,9 @@ curl "https://$TARGET/fetch?url=gopher://127.0.0.1:6379/_*1%0d%0a%248%0d%0aflush
 
 ## Validation
 
-✅ Auth bypass: logged in without valid credentials, received valid session token
-✅ Data dump: returned users/documents you shouldn't have access to
-✅ Blind injection: confirmed via time-delay (>4 seconds consistent)
+Yes Auth bypass: logged in without valid credentials, received valid session token
+Yes Data dump: returned users/documents you shouldn't have access to
+Yes Blind injection: confirmed via time-delay (>4 seconds consistent)
 
 **Severity:**
 - Auth bypass as admin: Critical

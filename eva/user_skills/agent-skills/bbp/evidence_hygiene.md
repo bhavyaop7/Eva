@@ -5,6 +5,9 @@ description: 'Evidence-capture and PoC-redaction discipline for bug-bounty submi
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/evidence_hygiene.md`.
+
 # EVIDENCE HYGIENE — PoC Capture & Redaction Discipline
 
 > Use this skill BEFORE capturing any screenshot, exporting any HAR, or attaching any evidence to a bug-bounty submission. It catches the most common evidence-hygiene mistakes that cause cookies to leak, PII to be shared without consent, or screenshots to be unsuitable for triage.
@@ -364,7 +367,7 @@ This skill is meant to be loaded together with `report-writing` and (for Bugcrow
 - **How** to demonstrate exploitation (that's `security-arsenal`'s job — payloads to send)
 - **Where** to find the assets (that's `offensive-osint`'s job — recon)
 
-This skill covers ONLY the redaction / sanitization / hygiene layer that sits between "I have evidence" and "I'm attaching it to the platform."
+This skill covers only the redaction / sanitization / hygiene layer that sits between "I have evidence" and "I'm attaching it to the platform."
 
 ---
 

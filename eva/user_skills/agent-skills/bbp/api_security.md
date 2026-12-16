@@ -1,9 +1,12 @@
 ---
 name: api_security
-description: Deep offensive security analysis of REST, GraphQL, and WebSocket APIs for bug bounty hunting and penetration testing. Trigger this skill when the user mentio...
+description: Deep offensive security analysis of REST, GraphQL, and WebSocket APIs for bug bounty hunting and penetration testing.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Tools: this page names burp, turbo intruder, gau, waybackurls, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/api_security.md`.
 
 # API Security — Offensive Analysis
 

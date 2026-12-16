@@ -5,15 +5,15 @@ description: Guide a bug bounty task from recon and HackerOne scope through rese
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 4 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, turbo intruder, jsluice, secretfinder, gau, waybackurls, dnsx, assetfinder, dalfox, smuggler, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/bug_bounty.md`.
+
 # Bug Bounty Master Workflow
 
 Full pipeline: Recon -> Learn -> Hunt -> Validate -> Report. One skill for everything.
 
-## 2026 learning — source/CI archive extraction is an attack surface
-
-During repository and CI-action audits, trace every `git archive`, `tar::Archive::unpack`, `shutil.unpack_archive`, `unzip`, or equivalent extraction path. If reviewed content can contain symlinks or hard links, test a mode-`120000` relative link that escapes the destination and have a harmless fake consumer read it. Destination-path checks alone do not constrain link targets. Report only the proven file-read boundary; do not escalate it to RCE without code execution.
-
-## THE ONLY QUESTION THAT MATTERS
+## THE only QUESTION THAT MATTERS
 
 > **"Can an attacker do this RIGHT NOW against a real user who has taken NO unusual actions -- and does it cause real harm (stolen money, leaked PII, account takeover, code execution)?"**
 >
@@ -36,7 +36,7 @@ During repository and CI-action audits, trace every `git archive`, `tar::Archive
 
 ---
 
-## CRITICAL RULES
+## Critical RULES
 
 1. **READ FULL SCOPE FIRST** -- verify every asset/domain is owned by the target org
 2. **NO THEORETICAL BUGS** -- "Can an attacker steal funds, leak PII, takeover account, or execute code RIGHT NOW?" If no, STOP.
@@ -50,7 +50,7 @@ During repository and CI-action audits, trace every `git archive`, `tar::Archive
 10. **STOP SHALLOW RECON SPIRALS** -- don't probe 403s, don't grep for analytics keys, don't check staging domains that lead nowhere
 11. **BUSINESS IMPACT over vuln class** -- severity depends on CONTEXT, not just vuln type
 12. **UNDERSTAND THE TARGET DEEPLY** -- before hunting, learn the app like a real user
-13. **DON'T OVER-RELY ON AUTOMATION** -- automated scans hit WAFs, trigger rate limits, find the same bugs everyone else finds
+13. **Don't OVER-RELY ON AUTOMATION** -- automated scans hit WAFs, trigger rate limits, find the same bugs everyone else finds
 14. **HUNT LESS-SATURATED VULN CLASSES** -- XSS/SSRF/XXE have the most competition. Expand into: cache poisoning, Android/mobile vulns, business logic, race conditions, OAuth/OIDC chains, CI/CD pipeline attacks
 15. **ONE-HOUR RULE** -- stuck on one target for an hour with no progress? SWITCH CONTEXT
 16. **TWO-EYE APPROACH** -- combine systematic testing (checklist) with anomaly detection (watch for unexpected behavior)
@@ -477,23 +477,6 @@ HIGHEST PRIORITY (crown jewel x easiest entry):
 3. **Pattern-match forward** -- search for the same anti-pattern in current code
 4. **Focus on wide attack surfaces** -- JS engines, parsers, anything processing untrusted external input
 
-## Rust/Blockchain Source Code (Hard-Won Lessons)
-
-**Panic paths: encoding vs decoding** -- `.unwrap()` on an encoding path is NOT attacker-triggerable. Only panics on deserialization/decoding of network input are exploitable.
-
-**"Known TODO" is not a mitigation** -- A comment like `// Votes are not signed for now` doesn't mean safe.
-
-**Pattern-based hunting from confirmed findings** -- If `verify_signed_vote` is broken, check `verify_signed_proposal` and `verify_commit_signature`.
-
-```bash
-# Rust dangerous patterns (network-facing)
-grep -rn "\.unwrap()\|\.expect(" --include="*.rs" | grep -v "test\|encode\|to_bytes\|serialize"
-grep -rn "if let Ok\|let _ =" --include="*.rs" | grep -i "verify\|sign\|cert\|auth"
-grep -rn "TODO\|FIXME\|not signed\|not verified\|for now" --include="*.rs" | grep -i "sign\|verify\|cert\|auth"
-```
-
----
-
 # VULNERABILITY HUNTING CHECKLISTS
 
 ## IDOR -- Insecure Direct Object Reference
@@ -554,5 +537,30 @@ grep -rn "TODO\|FIXME\|not signed\|not verified\|for now" --include="*.rs" | gre
 | Redirect chain | `http://attacker.com/302->http://169.254.169.254` | Check each hop |
 | DNS rebinding | Register domain resolving to 127.0.0.1 | First check = external, fetch = internal |
 | URL encoding | `http://127.0.0.1%2523@attacker.com` | Parser confusion |
+| Enclosed alphanumeric | `http://①②⑦.⓪.⓪.①` | Unicode numerals |
+| Protocol smuggling | `gopher://127.0.0.1:6379/_INFO` | Redis/other protocols |
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bug_bounty.md` (79861 characters).
+### SSRF Impact Chain
+- DNS-only = Informational (don't submit)
+- Internal service accessible = Medium
+- Cloud metadata readable = High (key exposure)
+- Cloud metadata + exfil keys = Critical (code execution on cloud)
+- Docker API accessible = Critical (direct RCE)
+
+## OAuth / OIDC
+
+- [ ] Missing `state` parameter -> CSRF
+- [ ] `redirect_uri` accepts wildcards -> ATO
+- [ ] Missing PKCE -> code theft
+- [ ] Implicit flow -> token leakage in referrer
+- [ ] Open redirect in post-auth redirect -> OAuth token theft chain
+
+### Open Redirect Bypass Table (11 Techniques)
+
+Use these when chaining open redirect into OAuth code theft:
+
+| Bypass | Payload | Notes |
+|--------|---------|-------|
+| Double URL encoding | `%252F%252F` | Decodes to `//` after double decode |
+
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bug_bounty.md` (75152 characters).

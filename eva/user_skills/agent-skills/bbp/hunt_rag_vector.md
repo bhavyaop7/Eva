@@ -5,6 +5,8 @@ description: Hunt vector-store / embedding-layer weaknesses in RAG pipelines (OW
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_rag_vector.md`.
+
 ## LLM08 — Vector & Embedding Weaknesses (RAG Pipeline Attacks)
 
 `hunt-llm-ai` already owns *session-scoped* indirect injection — a hidden instruction in one

@@ -1,107 +1,14 @@
 ---
 name: pii_hunter
-description: 'Elite PII (Personally Identifiable Information) leak hunting skill for authorized bug bounty and pentests. ALWAYS activate for: mass PII exposure, data breac...'
+description: Elite PII (Personally Identifiable Information) leak hunting skill for authorized bug bounty and pentests.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
-<!-- MANDATORY-JS-RECON-DOCTRINE v1 — injected across EVERY skill. Do not delete or gate behind a condition. -->
-
-# 🚨 MANDATORY JS RECON GATE — NO SKIP, NO EXCEPTIONS
-
-**This block is law in every skill.** Whatever else this skill does, if a web/HTTP target is
-anywhere in scope you MUST complete the JS recon pipeline below BEFORE you conclude recon,
-rank surface, declare "nothing found," or move to the next phase. Skipping any step is a
-**process failure, not an optimization.** There is no file-count exception, no time-pressure
-exception, no "it's a small app / SPA / static site" exception.
-
-> Client-side JS is the attack-surface map of the entire application. Every bundle, chunk,
-> worker, and source map leaks endpoints, secrets, roles, feature flags, and business logic
-> the server never meant you to see. Hunters who skip JS lose the P1s.
-
----
-
-## RULE 1 — The three crawlers are MANDATORY on EVERY live host
-
-Run **all three** — never just one, never "pick your favourite." Enumerate subdomains first,
-then run this per host (each subdomain can ship its own bundle, secrets, and logic):
-
-```bash
-subfinder -d "$T" -all -silent | httpx -silent -mc 200 -o live_hosts.txt   # per-host, not per-apex
-
-# PASSIVE (zero-touch history — catches dead/forgotten/rotated-but-still-live JS)
-echo "$HOST" | waybackurls | grep -iE '\.js(\?|$)' | anew js.txt
-echo "$HOST" | gau --subs   | grep -iE '\.js(\?|$)' | anew js.txt   # gauplus --subs = same
-
-# ACTIVE (live DOM, dynamic <script>, chunk loads)
-katana   -u "https://$HOST" -jc -jsl -d 5 -silent | grep -iE '\.js(\?|$)' | anew js.txt
-hakrawler -u "https://$HOST" -d 3 -subs 2>/dev/null | grep -iE '\.js'     | anew js.txt
-gospider  -s "https://$HOST" -d 3 --js 2>/dev/null  | grep -oE 'https?://\S+\.js' | anew js.txt
-```
-
-**MANUAL CRAWL is equally mandatory — tools miss auth-gated and lazy-loaded routes:**
-- Open the app in a real browser with Burp/mitmproxy inline. **Log in.**
-- Click through **every** route, tab, modal, multi-step wizard, settings/admin area.
-- Watch the Network panel: every `.js`, every XHR/fetch, every chunk pulled on navigation
-  goes into `js.txt` / the endpoint list. SPAs load chunks lazily — a route you never
-  visited = a bundle you never saw = bugs you never found.
-- Toggle every feature you can and note the JS that loads behind each one.
-- Burp extensions **JS Miner** + **Param Miner** run passively while you browse — enable both.
-
----
-
-## RULE 2 — Recover, beautify, and READ every file (never grep-only)
-
-```bash
-sort -u js.txt -o js.txt && mkdir -p js_files beautified recovered
-xargs -a js.txt -P20 -I@ sh -c 'curl -sL -A "Mozilla/5.0" "@" -o "js_files/$(echo @ | md5sum | cut -c1-16).js"'
-for f in js_files/*.js; do js-beautify "$f" > "beautified/$(basename "$f")"; done
-
-# SOURCE MAPS = full original source (readable, real var names, internal paths). A 200 is game over.
-while read u; do curl -so /dev/null -w "%{http_code} $u.map\n" "$u.map"; done < js.txt | grep '^200'
-sourcemapper -url "https://$HOST/static/main.js.map" -output ./recovered/   # or unwebpack / webcrack
-
-# WEBPACK: pull the runtime bootstrap's chunk-id→hash map to enumerate LAZY chunks no crawler triggered
-grep -oE '[0-9]+:"[0-9a-f]{6,}"' beautified/*runtime* 2>/dev/null | head -50
-```
-
-**Grep is a triage pass to prioritize — NEVER the analysis itself.** Every beautified/deobfuscated
-file gets read end to end. No exception for hundreds of files across dozens of hosts.
-
----
-
-## RULE 3 — Hunt these in every file (the money list)
-
-Static-scan to triage, then READ to confirm. Scanners: `trufflehog filesystem js_files/`,
-`jsluice urls|secrets js_files/*.js`, `mantra -f js.txt`, `SecretFinder -i <f> -o cli`,
-`LinkFinder -i beautified/ -o cli`, `nuclei -t http/exposures/ -l js.txt`.
-
-**For PII hunting specifically — hunt these patterns in every JS file:**
-- **User data API endpoints** — `/api/users`, `/api/members`, `/api/profiles`, `/api/accounts`,
-  `/api/customers`, `/api/admin/users`, `/api/v*/export`, `/api/v*/search?q=`
-- **PII field names in API responses** — `email`, `phone`, `ssn`, `dob`, `address`, `fullName`,
-  `firstName`, `lastName`, `nationalId`, `passport`, `driverLicense`, `medicalRecord`, `salary`
-- **Export/download features** — `?format=csv`, `?export=true`, `downloadReport`, `bulkExport`
-- **Admin endpoints** — `/admin/users`, `/dashboard/users`, `/internal/customers`
-- **GraphQL queries with PII fields** — any query returning `email`, `phoneNumber`, `address`
-- **Autocomplete/search endpoints** — `/api/search/users`, `/typeahead`, `/suggest`
-- **Notification APIs** — endpoints sending emails/SMS that reflect user data in responses
-
----
-
-## RULE 4 — Confirm dynamically, THEN it's a finding (kill false positives)
-
-Nothing gets reported on a grep/static hit alone. Prove PII access live:
-- **API endpoint** → hit it unauth + cross-tenant, confirm real user data in response
-- **Export endpoint** → trigger export as User A, confirm it returns User B's records
-- **Search/autocomplete** → query another user's email/phone, confirm match returned
-- **GraphQL** → query PII fields cross-tenant with low-priv token
-- **Cache** → hit `/account/profile` as User B after User A warmed the cache
-
-**Exfil hard cap: 1 redacted record + count metadata. Never extract bulk data.**
-
----
-
+> JS recon: the JS recon steps that were copied into this page are on the page `bbp/js_recon` (load it when the target serves JavaScript).
+> Field lessons: 16 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, sourcemapper, jsluice, secretfinder, gau, waybackurls, amass, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/pii_hunter.md`.
 
 # PII HUNTER — ELITE PII LEAK HUNTING SKILL
 
@@ -552,5 +459,140 @@ curl -s "$HOST/api/members/lookup?phone=555"
 # "User with this email already exists" → confirms email is in database
 curl -s -X POST "$HOST/api/signup" \
   -H "Content-Type: application/json" \
+  -d '{"email":"victim@example.com","password":"X"}' | grep -i "email\|exist\|taken\|already"
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/pii_hunter.md` (147769 characters).
+# Password reset PII enum
+curl -s -X POST "$HOST/api/password-reset" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"victim@example.com"}' | grep -i "email\|sent\|found\|account"
+
+# Phone number enumeration
+curl -s -X POST "$HOST/api/search" \
+  -H "Content-Type: application/json" \
+  -d '{"phone":"5551234567"}' | head -5
+```
+
+**Escalation**: email enumeration alone = Low/Info. Email enumeration + returns full profile
+(name, phone, address) = High. Email enum + allows account-level action (password reset,
+account merge) = Critical.
+
+---
+
+### CLASS 6 — Exposed Cloud Storage with PII (S3 / GCS / Azure / Firebase)
+
+**What it is**: User-uploaded files (avatars, documents, invoices, exports) stored in
+publicly-accessible cloud buckets, or Firebase/Firestore databases readable without auth.
+
+**Hunt vectors:**
+
+```bash
+T="target.com"
+
+# Step 1: Discover bucket names from JS, HTML, API responses
+grep -rihE 's3\.amazonaws\.com|storage\.googleapis\.com|blob\.core\.windows\.net|firebaseio\.com' \
+  beautified/ js_files/ | grep -oE 'https?://[^"'"'"' ]+' | sort -u | tee cloud_refs.txt
+
+# Also check: company name variations as bucket names
+for VARIANT in "$T" "${T%.*}" "${T%.*}-prod" "${T%.*}-backup" "${T%.*}-data" \
+               "${T%.*}-export" "${T%.*}-users" "${T%.*}-uploads"; do
+  aws s3 ls "s3://$VARIANT" 2>&1 | grep -v "NoSuchBucket\|AccessDenied"
+  echo "---s3://$VARIANT"
+done
+
+# Step 2: S3 bucket permission tests
+for BUCKET in $(cat cloud_refs.txt | grep -oE '[a-z0-9.-]+\.s3\.amazonaws\.com' | \
+  sed 's/\.s3\.amazonaws\.com//' | sort -u); do
+  echo "=== $BUCKET ==="
+  aws s3 ls "s3://$BUCKET" --no-sign-request 2>&1 | head -5      # Public list?
+  curl -s "https://$BUCKET.s3.amazonaws.com/?list-type=2" | \
+    python3 -c "import sys; data=sys.stdin.read(); \
+      print('LISTABLE' if '<Key>' in data else 'NOT-LISTABLE')"
+done
+
+# Step 3: GCS bucket tests
+for BUCKET in $(cat cloud_refs.txt | grep -oE '[a-z0-9.-]+\.storage\.googleapis\.com' | \
+  sed 's/\.storage\.googleapis\.com//' | sort -u); do
+  curl -s "https://storage.googleapis.com/storage/v1/b/$BUCKET/o" | \
+    python3 -c "import sys,json; d=json.load(sys.stdin); \
+      items=d.get('items',[]); \
+      print(f'GCS BUCKET {\"$BUCKET\"}: {len(items)} objects listed')" 2>/dev/null
+done
+
+# Step 4: Firebase Realtime Database
+for DB in $(cat cloud_refs.txt | grep 'firebaseio\.com' | grep -oE '[a-z0-9-]+\.firebaseio\.com' | sort -u); do
+  curl -s "https://$DB/.json?shallow=true" | \
+    python3 -c "import sys,json; d=json.load(sys.stdin); \
+      print(f'FIREBASE {\"$DB\"}: {list(d.keys()) if isinstance(d,dict) else \"ACCESS DENIED\"}')" 2>/dev/null
+  # Try user collection specifically
+  curl -s "https://$DB/users.json?shallow=true" | head -3
+done
+
+# Step 5: Azure Blob Storage
+for BLOB in $(cat cloud_refs.txt | grep 'blob\.core\.windows\.net' | \
+  grep -oE '[a-z0-9-]+\.blob\.core\.windows\.net' | sort -u); do
+  curl -s "https://$BLOB/?comp=list&restype=container" | grep -o '<Name>[^<]*</Name>' | head -5
+done
+
+# Step 6: Check if user-uploaded files are guessable
+# Find upload path pattern from JS/API, then enumerate
+# Pattern: /uploads/{user_id}/{filename} → try different user IDs
+curl -s "https://$HOST/uploads/$ACCOUNT_B_ID/profile.jpg" -o /dev/null -w "%{http_code}"
+```
+
+---
+
+### CLASS 7 — Open Datastores (Elasticsearch / MongoDB / Redis / CouchDB)
+
+**What it is**: Production databases exposed to the internet without authentication,
+containing user records, PII, logs with PII.
+
+**Hunt vectors:**
+
+```bash
+# Get IP ranges from Shodan for the target org
+SHODAN_IPS=$(shodan search "org:\"Target Corp\"" --fields ip_str | head -50)
+
+# Elasticsearch (port 9200)
+for IP in $(cat shodan_ips.txt); do
+  # Check if accessible
+  CODE=$(curl -so /dev/null -w "%{http_code}" --connect-timeout 3 "http://$IP:9200/")
+  if [[ "$CODE" == "200" ]]; then
+    echo "[OPEN ES] http://$IP:9200/"
+    # List indices
+    curl -s "http://$IP:9200/_cat/indices?v" | grep -iE "user|customer|member|profile|order|log"
+    # Sample 1 record from most promising index
+    curl -s "http://$IP:9200/users/_search?size=1" | \
+      python3 -c "import sys,json; d=json.load(sys.stdin); \
+        hits=d.get('hits',{}).get('hits',[]); \
+        print(list(hits[0]['_source'].keys()) if hits else 'empty')"
+  fi
+done
+
+# MongoDB (port 27017)
+for IP in $(cat shodan_ips.txt); do
+  # mongostat to check open instances (passive)
+  # Use mongosh only against confirmed test/sandbox instances
+  timeout 3 bash -c "echo '' | nc -w 1 $IP 27017" 2>/dev/null && echo "[OPEN MONGO] $IP:27017"
+done
+
+# Redis (port 6379)
+for IP in $(cat shodan_ips.txt); do
+  RESP=$(timeout 2 redis-cli -h "$IP" -p 6379 PING 2>/dev/null)
+  if [[ "$RESP" == "PONG" ]]; then
+    echo "[OPEN REDIS] $IP:6379"
+    # What keys look like PII?
+    timeout 2 redis-cli -h "$IP" -p 6379 KEYS "*user*" 2>/dev/null | head -5
+    timeout 2 redis-cli -h "$IP" -p 6379 KEYS "*session*" 2>/dev/null | head -5
+  fi
+done
+```
+
+**Exfil rule**: Confirm access with `_cat/indices` count + one sample record with fields
+redacted. Do NOT dump. `GET /users/_count` → `{"count": 2847391}` is sufficient proof.
+
+---
+
+### CLASS 8 — Error / Debug / Log Endpoints Leaking PII
+
+
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/pii_hunter.md` (57941 characters).

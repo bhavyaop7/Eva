@@ -87,7 +87,8 @@ on one character) are where bugs start. Write them down.
 ## 5. Mutate and get past the target's filters
 
 When the target's own WAF or a 403 blocks you, find the smallest blocked change and work around
-it (`eva/waf_403_bypass`). Never treat EVA's gateway refusals as something to bypass.
+it (`eva/waf_403_bypass`, then `eva/waf_bypass_encoding` for encodings, normalization and
+parser tricks per context). Never treat EVA's gateway refusals as something to bypass.
 
 ## 5b. Avoid duplicates
 
@@ -115,8 +116,9 @@ anything that fails one question.
 
 Report only confirmed impact, with the exact request (method, URL, parameter, session label),
 the response that proves it, the baseline or control, severity with a one-line reason, and the
-CWE. EVA re-checks findings with its own validators and the operator reviews and submits;
-nothing is ever submitted by an agent.
+CWE. Load `eva/report_quality` for the title, impact and severity a P1/P2 report needs.
+EVA re-checks findings with its own validators and the operator reviews and submits; nothing is
+ever submitted by an agent.
 
 ## 9. Leave notes for the next run
 
@@ -128,6 +130,13 @@ result, open leads, and the exact next step. Keep it current: a run can stop at 
 Go back over `/workspace/surface.md`: which routes, parameters, roles and flows were never
 tested? Test the most promising, or list them as next steps. Stop when the list is done, the
 budget is spent, or the operator stops the run.
+
+## Shared pages
+
+- `bbp/js_recon`: the JS recon method every hunting page used to repeat, kept once.
+- `bbp/field_lessons`: lessons from real hunts, grouped by the page they came from.
+- `eva/tool_map`: what to use when a page names a tool EVA does not ship.
+- Each page's untouched original is in `/workspace/eva-skills/original/`.
 
 ## Cost discipline
 

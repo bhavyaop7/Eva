@@ -1,5 +1,9 @@
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 19 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, jsluice, linkfinder, gau, waybackurls, amass, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/p1_unauth_recon_agent.md`.
+
 # P1-UNAUTH-RECON-AGENT — Critical Bugs from Just a TLD
 
 > **Scope reminder**: Confirm `target.tld` is in-scope for an active bug-bounty program / pentest engagement / CTF before any active probing. Many findings below are passive-discoverable, but PoCs require authorization.
@@ -297,7 +301,7 @@ may honour only one of them. Measured on a real ForgeRock AM CIAM: AM reads the 
 *identical* request with the value moved into the header returned `200` with the victim's id bound into the
 response. A tester who copies the client's request shape concludes "the endpoint is closed" and drops a live P1.
 
-> ⚠️ **CORRECTED 2026-11-04.** An earlier revision of this section claimed the shipped client sends the id as a
+> Caution **CORRECTED 2026-11-04.** An earlier revision of this section claimed the shipped client sends the id as a
 > **query parameter** (`@Query("username")`). That was wrong: the obfuscated Retrofit annotation the client uses is
 > **`@Header`** (`{boolean allowUnsafeNonAsciiValues() default false; String value();}`), so the app sends the id as
 > a **header** — the very shape AM honours. The finding is therefore **stronger** than first written: the exploit
@@ -710,420 +714,6 @@ shodan censys-cli
 
 ---
 
-## Cross-cutting lessons — 2026-11 (CIAM / gateway auth-surface session)
-
-**An empty-body `403` from an API gateway is an input-filter rejection, not an authentication verdict.** Gateways
-run input filters that reject malformed header values (a non-numeric id, the literal string `None` from a failed
-variable interpolation, a missing version header) with `403 Access Denied` and an empty body. That is a *filter*
-rejection, not the origin's auth result. **Re-run the identical request on a brand-new cookie jar with a brand-new
-throwaway account before drawing any conclusion from a 403.** A header you blamed for the 403 may be irrelevant —
-the same request succeeded with it, without it, and with two different values of it.
-
-**Never reuse one cookie jar across probes.** A shared `requests.Session` carries the previous principal's session
-cookie, so the same request can flip between `200` / `401` / `403` depending only on what ran before it. One fresh
-jar per probe. Attach a session deliberately, and only for the control probe that is *meant* to have one.
-
-**Where the identity travels is a separate axis from what the identity is.** A server may read the subject id from a
-raw HTTP header while the shipped client sends the same value as a query parameter (or the reverse). Test the value
-in every plausible carrier — header, query, body, path — before concluding an endpoint is closed. Copying the
-client's request shape is not the same as reproducing what the server actually reads; on one real CIAM the client's
-query-parameter form returned `401` while moving the identical value into a header returned `200` with the
-victim's id bound into the response.
-
-**One-shot server state creates false negatives.** If the resource is one-shot per identity, your own earlier probe
-consumed the slot and the next identical request now fails. Re-verify every "blocked" result against a fresh,
-reporter-created account.
-
-**Prove the state change, not the `200`.** Show the victim's own identical request being refused afterwards
-(`ALREADY_EXISTS` / `ERR_*_ALREADY_*`); that is what turns "I got a 200" into "I wrote state owned by another
-principal", which is a real integrity impact and survives triage.
-
-**Never let a blocked final step inflate the severity.** If the obvious next step of a chain (a vendor attestation,
-a signature, an approval) cannot be completed from your network, say **"this step was not completed and is not
-claimed"**, describe exactly what blocked it, and score the severity on what you actually proved. An overclaimed
-chain gets the whole report closed — including the parts you genuinely did prove.
-
-See §3.18 for the carrier-placement and fresh-jar-per-probe harness.
-
-## General lessons (2026-11-04 - CIAM stateless-identity session)
-
-General, target-agnostic rules distilled from a deep mobile-CIAM hunt. They apply to any programme; the identifiers in the lessons are placeholders.
-
-### L-STATS - A multi-step auth flow may be stateless and steerable: the target is a free parameter
-
-Some CIAM flows never put the principal in server-side state. The client sends the subject in a
-request header on *every* hop, and the flow handle (an `authId`, a session id, a continuation
-token) carries **no subject at all**. Four symptoms, each individually sufficient to suspect it:
-
-1. the flow handle decodes (base64url the middle segment of the JWT) to a payload with **no**
-   `sub` / customer id / principal claim;
-2. a continuation succeeds on a **brand-new cookie jar carrying no cookie at all** - there is no
-   client session to lose, so there is no session to attack;
-3. the flow **entry** does not need to name a target at all;
-4. a continuation that names a *different* principal is accepted and the server binds the response
-   to **that** principal.
-
-Procedure: decode the handle; run the continuation on a fresh jar with no cookies; run
-entry=A -> continue=B; and read back a response field that **echoes the resolved principal**
-(L-ECHO). If the echo follows the header, the flow is steerable and the impact is cross-customer,
-not merely "one request forgot to check a header".
-
-Mandatory control: drop the identity from the continuation entirely. If it fails outright with a
-specific error rather than falling back to the entry-time identity, the flow has **no entry-time
-binding either** - so do not claim a session-fixation variant; the only binding is the header.
-Report exactly what you proved and nothing beyond it.
-
-### L-PRECOND - A 401 on a branch is usually a missing state precondition, not an authorization verdict
-
-Before concluding "the server rejected the mismatched id", prove the precondition: call the
-endpoint that **creates** the state (the onboarding / registration call) with the same flow or
-journey header the real client uses, and confirm a challenge is actually issued. Two ways to
-fool yourself:
-
-- the staging call **silently downgrades** instead of erroring - without the flow header it returns
-  a *menu* (`200`) rather than a challenge, so no state exists and every later call `401`s. You
-  will read that as "the server compared the ids and rejected the mismatch";
-- the server performs **no comparison at all**, and the `401` was about *state*, not identity.
-
-Rule: rebuild the client's exact call shape from the client code - every header, in order - before
-drawing any conclusion from a negative result. One missing header produces a false negative that
-looks exactly like a working security control.
-
-### L-GW - Read the `source` on a gateway 403; it names the layer that produced the verdict
-
-A body like `{"errors":[{"code":"403","detail":"Access Denied","source":"apigw"}]}` came from the
-**API gateway**, as a deterministic input filter on the request shape - not from the origin's
-authorization logic, and not from a rate limiter. The gateway naming its own layer tells you which
-conclusion is safe to draw. Always re-run the identical request with the offending header removed:
-if it then succeeds, the filter protects nothing, and you have *proven* that rather than assumed it.
-
-Corollary: an origin-level `401`/`403` with no `source` field is the one that carries an auth
-verdict. The two must never be read the same way.
-
-### L-AM - Enumerate the CIAM's real surface before assuming paths exist
-
-Assumptions that cost hours and produced nothing:
-
-- a ForgeRock AM JSON base behind a gateway usually requires the **`/am` prefix**; the same path
-  without it 404s and looks like "there is no API here";
-- the authentication-service list is **small**: an unknown `authIndexValue` returns
-  `400 {"code":400,"message":"No Configuration found"}` while a valid one starts a flow - that 400
-  is a **working enumeration oracle**, so enumerate the values rather than guessing names;
-- sessions / users / session-properties / `/json/system/*` / console / XUI endpoints typically 404
-  behind the gateway;
-- the OAuth surface is `authorize` + `access_token` only, and the client registry may hold exactly
-  **one** client;
-- a scope outside the client's registered set returns **404, not 400** - a 404 on a scope you
-  invented is a scope-clamp oracle;
-- `client_credentials`, `password` and `refresh_token` grants all fail on a public mobile client;
-  the public PKCE code flow is the only usable one;
-- a `preRegistration`-style flow can mint a token whose claims are `sub=unbounddevice`, `acr=0`,
-  `auth_level=0` - an **unbound device token**. It is not a customer session and must never be
-  treated as one.
-
-### L-CARRIER - The carrier of an identity matters more than its value
-
-The same id in a header and in a query parameter can produce completely different verdicts
-(`200` vs `401`) because the server reads one and ignores the other. Read the client's interface
-annotations (Retrofit `@Header` vs `@Query`) to learn what the server actually reads, and test
-**every** plausible carrier - header, query, body, path - before concluding an endpoint is closed.
-
-Corollary: when a client sends an unauthenticated, attacker-chosen identifier in a header on a
-public flow, that is a **finding surface**, not a broken app - the server is trusting a
-client-supplied principal. Copying the shipped client's request shape is not the same as
-reproducing what the server actually reads.
-
-### L-REPORT - Severity follows the proven impact, and the impact follows the echo
-
-Score the finding on what you demonstrated, not on what the flow *could* lead to. Cross-customer
-binding proven with an echoed principal is a real customer-data impact. A chain that stops at a
-vendor attestation or an approval you cannot complete: say **"this step was not completed and is
-not claimed"**, describe exactly what blocked it, and score only the proven part. An overclaimed
-chain gets the whole report closed - including the parts you genuinely did prove.
-
----
-
-## Session lessons (appended 2026-11-05 — published-credential / P0-class session)
-
-### L-PUBKEY — A credential published by the vendor is NOT a finding by itself
-
-Most programmes exclude credentials that are **intentionally published** in interactive docs,
-demos or sandboxes ("exposed by design"). A finding that consists only of "this vendor serves an
-API key from a public route" is therefore excluded before severity is even considered. Recognise
-this early — it is the most expensive kind of wrong turn, because the whole hunt rests on it.
-
-Two things turn an excluded design choice into a reportable defect. You need **both**:
-
-1. **Over-privilege relative to the vendor's own baseline for the same class of credential.**
-   Find a second credential the vendor publishes for the same purpose and compare what each one
-   actually grants. When one published credential carries two operations and the other carries
-   fifteen, the vendor has published its own standard and the wider one fails it. That comparison
-   is the finding: it is a *misconfiguration*, not a design choice, and it is provable from the
-   vendor's own behaviour rather than from your opinion.
-2. **Binding to a live production application that carries other users' data.** A credential
-   scoped to an empty sandbox exposes nothing. A credential that reaches a production app with
-   real users in it turns "credential possession" into **cross-user impact**: reading other
-   people's data, injecting into channels they are watching, impersonating them.
-
-The framing that survives triage is therefore: *"the published credential is bound to a live
-application and its capability set is far wider than the demo requires, and here is the
-cross-user impact that follows."* Never: *"a key is published."*
-
-### L-PUBKEY2 — Prove the exposure re-opens, or "we rotated the key" ends the report
-
-A vendor that serves a rotating credential answers the triager's first question with "we
-rotate it". Two measurements defeat that answer:
-
-- fetch the route several times over a few minutes and show a **different key name each time**,
-  each one valid at the moment it is served;
-- if the disclosed value is a **signing** secret, mint a long-lived token from it and show that
-  the token **outlives the rotation**.
-
-Then the remediation is unambiguous: the route has to stop returning the secret, and revoking
-one key is not a fix. If you cannot demonstrate the re-opening, your finding is "one leaked
-credential" and must be scored as such.
-
-### L-PUBKEY3 — Bound the impact by what the server actually executed
-
-A capability list is what the authorizer allows; a second server-side feature flag can still
-refuse the operation at execution time. Common shapes: per-resource feature toggles, per-object
-flags, protocol-version gates, mutation paths that only exist in one API surface.
-
-Record three separate states for every claimed capability and let the report say which is which:
-**demonstrated** (executed, with the raw response) / **granted but not executable** (quote the
-server's refusal) / **not tested** (say why). Presenting a granted-but-blocked operation as
-working tampering is the fastest route to an inflated-severity closure that takes the genuinely
-proven parts down with it. An explicit "what the granted capability does *not* give you"
-section is worth more than a higher score.
-
-### L-PUBKEY4 — A capability set is the ceiling, so assess it by asking for everything
-
-When the server intersects a requested capability with the key's own capability, the key's own
-capability is the ceiling. Do not try to "request root" and read the failure as a wall — request
-a broad capability from the key itself and read what actually comes back. That single request is
-the capability inventory, and it is what your report compares against the vendor's baseline.
-
----
-
-## General lessons (2026-11-05 - vendor-RP-gated CIAM escalation session)
-
-### L-ONESHOT - A second attempt failing does not mean the first one succeeded
-
-When a flow is one-shot per principal (a registration slot, a nonce, a challenge, a
-verification code), the *second* call legitimately fails with an "already used / already
-registered / expired" style error - **even when the first call did nothing at all**. Reading
-that second error as proof that the first call succeeded is the single easiest way to report
-a takeover that never happened.
-
-Before claiming a state change from a second-call error:
-- re-read the first call's response and confirm it actually reported success;
-- confirm the state changed for a **principal you own** and that you can observe the change
-  from a **fresh** session, a fresh cookie jar, and a fresh token;
-- prove the same error does NOT appear after a deliberately failed first attempt (this is the
-  control that separates "it worked" from "the slot is simply consumed by the attempt").
-
-If the control fails, the second-call error proves only that the slot was spent, nothing more.
-
-### L-SHAPE - "The same error for every id" is usually a broken request shape
-
-A differential that returns one identical error for your own id, another tenant's id and a
-non-existent id is very often **not** a negative result - it is a request that never parsed.
-GraphQL input types with several non-null fields, REST endpoints with a required path
-segment, and SDK payloads with a required envelope all produce exactly this signature.
-
-Before reading a differential, resolve the **exact** input shape from the client itself
-(Apollo/GraphQL generated model classes, Retrofit method signatures, OpenAPI schemas) and
-replay with every required field present. Then re-run the three-way differential. Only a
-differential taken with a shape the real client uses is evidence.
-
-The same discipline applies in reverse: a finding that was parked on a bad shape should be
-re-tested before it is closed.
-
-### L-COOKIE - The session cookie is part of the credential
-
-When a login is split across several HTTP calls (enrolment -> authorize -> token, or a
-multi-leg SSO), each leg usually needs the **cookie set by the previous leg**. A probe that
-builds a fresh HTTP client per request silently loses that cookie and fails in ways that look
-like server-side policy: an OAuth code exchange that answers "missing parameter, code", a
-journey that answers "login failure", a step that answers "invalid session".
-
-Keep **one** cookie jar for the whole flow, log the `Set-Cookie` of every leg, and treat a
-"missing parameter / login failure" on a later leg as a **client bug first**.
-
-### L-RETRACTION - Withdraw an escalation with evidence, do not quietly keep the claim
-
-When a report says "this chain would become <higher impact> if step N completed", push step N
-to its end and then **say what happened**. If it fails, the report must carry the failure and
-its reason, and the higher-impact claim must be withdrawn explicitly.
-
-A report that documents its own failed escalation is markedly stronger than one that leaves
-the claim open: it shows the finding was taken to its boundary, and it stops the triager from
-spending the budget rediscovering the same wall. Rewrite the "outstanding step" paragraph
-rather than appending a footnote, and correct any **stated reason** that turned out to be
-wrong - a wrong reason is more damaging than a missing one.
-
-### L-STEER - Sweep identity steering across every entry point of the identity provider
-
-A missing authorization on one authentication journey does not mean the rest of the identity
-provider is loose - and the inverse is also true. A client-supplied identity header that one
-journey honours is worth testing everywhere the same identity can be supplied:
-
-- the **token endpoint / authorization endpoint**: `login_hint`, `username`, `id_token_hint`,
-  `prompt`, `acr_values`, a wider `scope`, a different `response_type`, dropping PKCE, and
-  dropping the anti-CSRF parameter;
-- the **authentication endpoint's index selectors**: `authIndexType` = `service`, `user`,
-  `resource`, `policy`, `scripted`, and the bare endpoint with no index at all;
-- the **session-establishment endpoint**: does the enrolment/registration leg honour the same
-  identity header as the challenge leg?
-- the **resource API**: does the API gateway honour the header the way the identity server
-  does, or only the identity server?
-
-Two checks make the result meaningful: decode the issued token and confirm the **subject and
-the customer/resource id claim** (a "successful" login can still issue an anonymous or
-unbound principal), and confirm the target used in the test is one you created.
-
-A negative sweep is worth writing down: "no identity-steering vector exists on the identity
-provider" is a real result that stops the next session from repeating it.
-
----
-
-## TARGET-AGNOSTIC LEARNINGS - 2026-11-05 (triPica / multi-tenant SaaS API)
-
-Verified this session. Generalise; drop the target names.
-
-### L1. A User-Agent check is not an access control (and it is usually two layers)
-Multi-tenant SaaS demo/prod APIs (React-Native + Java/Spring "use-case tier" stack) frequently
-restrict their mobile app's API with **nothing but a `User-Agent` string test**.
-* Browser-like UA -> app-layer `403` with a **constant** `errorId` (the same id is reused as the
-  generic "access denied" id, so it tells you nothing).
-* The mobile app's own UA (e.g. `okhttp/4.9.3`) -> **everything is served normally**.
-* **Empty** UA -> a *different*, lower-layer (nginx) 403 with an **HTML** body.
-Tell the layers apart by body shape: JSON `{"trpcStatus":403,...}` = app layer;
-`<html><title>403 Forbidden` = edge/proxy layer.
-**Always try the mobile UA first on any "browser-only" API.** Then the whole surface opens.
-Also record the *constant* errorId: if the same id appears on unrelated 403s, it is a generic
-denial, not a per-resource error.
-
-### L2. The anonymous token often arrives in the RESPONSE header, and write ops need it
-The anonymous/prospect JWT is echoed in the **`Authorization` response header** of a public GET,
-not in the body. It is easy to dismiss as a trap ("the token is in a header so it is fake").
-Check it: it is a **real signed token**, and write operations (e.g. creating an order) return
-`400` without it and `201` with it. Treat it as a *prospect* token - legitimate for creating
-prospect-scoped records, not a session.
-
-### L3. Validation runs BEFORE authorization - use the status code as a shape oracle
-Consistent ordering across the whole tier:
-* `400` = your body is wrong (reached the validator).
-* `403` = body was right, you are not allowed.
-* `412` **with a semantic `errorCode`** (e.g. `MISSING_<THING>_OUID`) = **the business layer ran
-  with no credential at all**. This is the strongest unauthenticated-reachability signal you can get.
-So bisect a `412` by satisfying the named precondition and watch it turn into `403`: that proves
-the business logic executed before the auth check. A `403` that flips to `400` when you fix the
-body means validation is *before* auth on that route.
-
-### L4. A 404 on one tenant's OpenAPI list means a REDUCED DEPLOYMENT, not a missing feature
-The same product runs several tenants with different module sets. Enumerate **at least two
-tenants** before concluding an endpoint does not exist. A tenant with a short path list usually
-is missing the whole use-case/agent tier - which changes where the interesting bugs live.
-Compare path counts across tenants: a tenant with 31 vs 86 vs 89 paths tells you which one has
-the customer/agent operations deployed.
-
-### L5. Use-case-tier registration usually cannot be completed - use the order tier instead
-Pattern: a "registration" endpoint that **creates a new Sandbox/order on every POST** can never
-validate an emailed PIN, because the PIN is bound to the *first* order and each retry makes a
-new one (error code stays `BAD_ORDER_VALIDATION_CODE` forever, with the correct code, the
-correct uuid, and every token variant).
-The working path is the lower-level order API:
-1. public GET -> take the **response-header** token;
-2. POST the order with `characteristics` containing the validation field **present but empty**
-   (if the key is missing you get `MISSING_ORDER_CHARACTERISTICS` and **no PIN mail at all**);
-3. read the 4-digit PIN from the mailbox;
-4. **PUT the same order back** with the field filled in;
-5. `POST .../login/jwt` -> real session.
-Build the order from **that tenant's own** catalogue, not from another tenant's.
-This is what unlocks every authenticated test (IDOR/BOLA/BAC) in a self-service SaaS.
-
-### L6. Prove a parameter is *used* before you call it an IDOR
-Two traps that produce false positives:
-* A response that differs between two inputs can be **LLM non-determinism**, not data switching.
-  Re-request with a **random/garbage identifier** and compare. If random == your own value,
-  the parameter is ignored -> no IDOR.
-* Some endpoints accept an id but **ignore it and return the caller's own object**. Diff the
-  caller's own id against a *random* id; identical bytes -> the endpoint ignores the parameter.
-Always run both controls (own id, random id) before writing an IDOR claim, and say so in the
-report. Negative controls that clear the bug are what keep a report alive.
-
-### L7. "Unauthenticated row factory" endpoints: real but bounded
-Password-reset style endpoints sometimes need no credential, **create a Login + Customer row for
-any supplied address**, and echo the whole internal object (including `password`,
-`oldPassword1/2`, `passwordToken`, `refreshTokens`, `customerOuid`).
-Prove the bound with these negative controls before reporting:
-* does it ever return a **populated** `passwordToken`? (empty -> no takeover)
-* does it ever touch the **existing** account row, or always mint a new one? (new -> no takeover)
-* can a victim still register / log in with an address the attacker pre-created? (yes -> no squat)
-* is the response identical for existing vs non-existing addresses? (yes -> **no existence oracle**)
-Report it as unauthenticated record creation + schema disclosure, at the score that matches -
-not as account takeover.
-
-### L8. Measure the throttle instead of asserting it
-"To establish that no rate limiting is enforced, N consecutive unauthenticated calls were issued
-from a single client; all N returned 2xx and produced N distinct persisted records in X seconds."
-Quote the count and the elapsed time. It converts an assertion into a measurement.
-
-### L9. Filter parameters that are silently ignored are a dead end
-Before probing an injectable filter/`query` parameter, **prove the filter changes the result set**
-(ask for `end:1` and count the rows). Many APIs accept a rich `filters=` JSON blob and ignore it
-entirely. If the row count never changes, there is no query builder to attack -> stop.
-A keyword WAF in front of the app (blocks `OR`/`UNION`/`SELECT`/`/*` in the raw query string and
-returns an HTML 403) is *not* evidence of an injection behind it - and finding a bypass of the
-WAF is only worth it if the value reaches a sink.
-
-### L10. Path traversal: let the proxy answer
-`..%2f` chains usually get **400 Bad Request** at the edge (normalised) and `..%252f` gets 403 -
-that is the proxy closing the door, not the app. Only a body that actually contains a foreign
-file's content is a finding. Check the *body*, not the status.
-
-### L11. Read the mobile app's JS bundle as the endpoint inventory
-The APK's React-Native bundle (`assets/index.android.bundle`) is a Hermes string blob: read it
-**directly** (never grep-only) and extract the hostnames, API paths, third-party endpoints and
-embedded keys. It named every host and several paths I had not guessed. It also distinguishes
-which hardcoded keys are **in scope** (present in the in-scope APK) from keys found in an
-out-of-scope sibling web app - check the in-scope artifact before filing a key finding.
-Also mine the bundle for the app's own **service credentials** (e.g. an APIM `apikey` header) and
-confirm them live with a plain `curl`.
-
-### L12. Temp-mail pragmatics
-`mail.tm`: the address must be **lowercase** or `POST /api/token` 401s (the service normalises);
-`POST /api/accounts` can 422 "already used"; the message body may be **HTML-only** and `html` is
-a JSON **array**, not a string - normalise it or you will "find no PIN" in a mail that has one.
-Localised templates break fixed regexes ("is your 4 digit PIN" vs "c'est votre code PIN") -
-use a loose standalone 4-digit fallback.
-
-### L16. HTTP 2xx on a write endpoint proves NOTHING — run a positive control
-**The single most valuable discipline in this class of work.** A write endpoint that returns
-`204`/`201` may be a **no-op stub** that accepts and discards any input. Before you ever call
-it a write, run two controls:
-
-* **Positive control (does it write at all?):** call it on **your own** object with a unique
-  marker, then read your own object back. If your own data did not change, the endpoint writes
-  nothing and the 2xx means nothing.
-* **Negative control (is it scoped?):** call it with a **random 32-hex identifier** and with a
-  **non-UUID string**. If a random id also returns 2xx, the endpoint does not even validate that
-  the object exists — it is a stub, and there is no authorisation bug, because there is no write.
-  If the random id is rejected (4xx) but the *other* customer's real id succeeds, that **is** a
-  genuine cross-tenant BOLA.
-
-Concrete instance: `PUT /api/private/v1/productOrder/uuid/{id}` and
-`POST /api/private/v1/sandBox/uuid/{uuid}/productOrder/note` both returned `204` for another
-customer's real ids — and also returned `204` for `00000000-0000-0000-0000-000000000000` and for
-the literal string `NOT-A-UUID`, and the victim's order state/description/notes never changed.
-They are unimplemented stubs. Filed on the 204 alone it would have been a false report.
-**Generalise:** on every candidate "cross-customer write", the mandatory trio is
-(victim id -> 2xx) + (own id with marker -> data changes?) + (random id -> 2xx or 4xx?).
-Only the combination (victim 2xx AND own-write visible AND random rejected) is a reportable BOLA.
-
----
-
 ## 3.20 — Headless CMS behind a marketing portal (Directus / Strapi / Sanity / Contentful / Payload)
 
 Every SPA marketing site usually has a **headless CMS** on the same host or a sibling path. The CMS is
@@ -1323,7 +913,7 @@ for a non-existent identifier tells you whether the oracle can be used at all.
 
 # APPENDIX — session 2026-11-06/07: mass sweeps, runtime configs, and the Keycloak estate
 
-## A. MASS SWEEPS MUST MATCH A CONTENT SIGNATURE, NOT A LENGTH
+## A. MASS SWEEPS must MATCH A CONTENT SIGNATURE, NOT A LENGTH
 
 A sweep that compares each response against a 404 baseline produces **100 % false positives** on
 any SPA: every catch-all returns `200` with the same page for every path, so "length differs from
@@ -1973,1002 +1563,6 @@ rotated** on that hop; the captured id is **accepted** when replayed over TLS.
 Sweep the estate for it - one request per host, flag any `Location: http://` -
 because the finding is the class, and list the out-of-scope hits so the scope
 exclusions are auditable.
-## Cross-cutting lessons — 2026-11-14d (form contracts · constant resets · lookup fields · missing tenants)
-
-### L-FORMCONTRACT — read the form's own markup before you post to it
-
-A legacy HTML form's **request contract is written in the page**, and it is usually not the one
-you would guess:
-
-* the **submit button's `name`/`value`** is often the *action discriminator* —
-  `<button type="submit" name="action" value="ResetPassword">` means the endpoint serves
-  several actions and the button chooses one;
-* a **hidden input** can carry the same name with a default value, and a **button's
-  `onclick`** can rewrite it — `onclick="document.resetPasswordForm.action.value='ResetPassword'"`
-  means the hidden field reads `Abbrechen` until the click;
-* the **endpoint may be shared** by the login and the reset (`POST /doLogin.do` served both
-  on one host, with `/resetPassword.do` on the other).
-
-Post without the discriminator and the servlet takes **another branch** — so the error you
-measure belongs to a different action entirely. In the measured case that produced a login
-error where a reset error was expected, and a `500` where a `200` was expected; both looked
-like the feature was broken. Four harnesses went into guessing a body that one `GET` of the
-HTML answered exactly.
-
-**Rule:** one GET of the page, then read `<form>`/`<button>`/`<input>` **verbatim** (print the
-tags at full width — a long inline `style` can push `name`/`value` past a truncation
-boundary) before writing the POST. Also read the page's own `<script>`: `paramCheck`,
-`action.value = …`, `form.submit()` and the jQuery-UI `close:` handler are where the real
-contract lives.
-
-### L-CONSTANTRESET — a constant answer closes the reset, even when it is unthrottled
-
-A self-service password reset whose credential model is a **triple** (username + organisation
-+ registered e-mail address) and which answers **one** message for every input shape is
-**closed on both axes at once**:
-
-* **not an account takeover** — it requires the *registered* e-mail, so knowing a username and
-  an organisation is not enough;
-* **not an enumeration oracle** — a username that cannot exist, a missing field, an empty
-  field and a malformed e-mail all produce the *identical* answer.
-
-Test the shapes, not just one payload: full nonexistent triple, a second nonexistent
-username, each field omitted, each field empty, a malformed e-mail, a wrong-format e-mail.
-If they collapse to one answer, that is the finding — and it is a *negative* finding.
-**No rate limit on that endpoint is not a finding on its own**: without a differential there
-is nothing to spray, so record "unthrottled, constant answer" and move on. Do not report
-"the reset is not rate-limited" — it is not a vulnerability by itself.
-
-### L-LOOKUPFIELD — a per-field error message is the signature of a lookup, and it is its own SQLi surface
-
-A message that names **one field** — *"Organisation name is wrong!"* — means the application
-resolved that field against a store before the credential check. That is a **query surface**,
-and it must be SQLi-tested **separately** from the username: an estate record that had
-proved "byte-identical answers for a normal and a quote-bearing username" had simply never
-looked at the organisation field.
-
-Test **every** field that carries its own error message, on **every** action that resolves
-it (login and reset usually resolve different fields). The boolean differential is the one
-that decides it and needs no valid tenant and no valid user:
-
-| payload | predicate |
-|---|---|
-| `zzq-nonexistent` | baseline — false |
-| `zzq-nonexistent' AND '1'='2` | false, same as baseline |
-| `' OR '1'='1` | **true** — if the answer differs, the field is injectable |
-
-A differing answer is the oracle, and it needs no data to be extracted. Run error-based
-(`'` → 500) and time-based (`SLEEP`/`WAITFOR`/`BENCHMARK`) alongside. **A negative on the
-username is not a negative on the organisation.**
-
-### L-NOVALUE — an oracle you cannot arm is a boundary, not a finding
-
-An enumeration oracle needs a **positive control**: one value that is known-good, so that the
-"known-good answer" and the "known-bad answer" can be compared. When the discriminator is a
-tenant / organisation / customer number and **no valid value can be obtained** — no roster in
-the bundle, no autocomplete endpoint, no numeric guess, no public page — then:
-
-* the per-field message may still be the **generic** error for that field. Prove that by
-  trying a spread of candidates and showing they all collapse to one message;
-* the residual question ("does a *valid* organisation answer differently?") is **unanswerable
-  from where you stand**, and that is a **boundary to record**, not a finding to report.
-
-Record it exactly: the message, the candidates tried, the count that collapsed, the places
-searched for a valid value, and the statement that the differential was **not** demonstrated.
-Do not inflate a per-field message into an enumeration oracle without the positive control —
-a triager who asks "which organisation did you use?" has no answer, and the report dies
-there. The same applies to a dummy credential set the client itself ships: an
-`?integration-mode` auto-fill of `username`/`organisation`/`password` is a **dummy**, so try
-it once because it is free, then drop it — it is not a credential and not a finding.
-
-### L-SIGPIPE — `| head` kills the producer mid-run
-
-`python harness.py | head -400` closes the pipe after 400 lines, the producer gets SIGPIPE and
-**dies before finishing** — silently, with exit code 0 in a pipeline. The output looks
-complete and the run is not. A sweep that died at the vendor libraries leaves the
-application's own scripts unfetched, and the next harness "finds" nothing where the file was
-never requested.
-
-**Rule:** `python harness.py > harness.log 2>&1; echo "exit=$?"` — write to a file, check the
-exit code, then read the file in slices. Use `| head` only on a command whose producer you do
-not care about.
-## Cross-cutting lessons — 2026-11-14e (realm identity vs URL · harvesting candidates from your own estate)
-
-### L-CASEFOLD — a name that differs only in case is the same realm until the document says otherwise
-
-An estate-wide realm enumeration reported a **second realm `Master` (capital M)** next to
-`master`, with the password grant running and the admin console exposed. It was one realm.
-The routing **case-folds**:
-
-```
-GET /realms/master/   -> 200, 614 bytes, "realm":"master", id=…, public_key=…
-GET /realms/Master/   -> 200, 614 bytes, "realm":"master", id=…, public_key=…   (the same)
-GET /realms/MASTER/   -> the same
-GET /realms/mAsTeR/   -> the same
-```
-
-**The discriminator is the realm document's own identity, never the URL string.** Compare
-three fields: the `realm` field, the internal `id`, and the `public_key`. If all three
-match, it is one realm reached through several URLs and there is nothing new. If the
-`realm` field echoes the case that was asked for, or the `id`/`public_key` differ, it is a
-second realm.
-
-This matters because the two cases are very different findings. A case-fold on a host
-**without** a deny rule is worth nothing (the console is open anyway). A case-fold on a host
-**with** a deny rule is report 215's class — the rule covers `/realms/master/` and the
-variant slips past it. So: measure the fold, then ask what the rule would have hidden.
-
-Corollary for the **newness test** in a sweep: "this realm name is not in my earlier list"
-is not evidence of a new realm. The earlier list stored **URLs**; compare **identities**.
-
-### L-REALMINVENTORY — harvest the candidate names from your own estate, and pay for it once
-
-Enumerating realms on an IdP estate is cheap if the candidate list is **harvested rather
-than guessed**: every `/realms/<name>` string in your own notes, every hostname, plus each
-host's own labels (a realm named after its host — `at` on `at.api`, `cim` on
-`keycloak.otc.cim`, `lux` on `account.roaming` — is found without a wordlist). One sweep of
-**288 harvested names × 37 hosts** produced the estate's complete realm inventory.
-
-Two rules that make the sweep worth doing once:
-
-* **a candidate is cheap** — `GET /realms/<name>/.well-known/openid-configuration` is one
-  request, and the realm document's `issuer` settles the question;
-* **the control decides trust** — a non-existent **client id** must answer
-  `invalid_client` on the token endpoint, or the instance is degraded and none of its
-  answers can be believed (this is the report-216 WAF-corruption signature).
-
-When the sweep comes back with **every hit already reported**, that is a real result: write
-the **complete inventory** (host → realms) into the estate note with the line *"do not
-re-run this sweep"*, so the next session inherits the closed list instead of repeating it.
-## Cross-cutting lessons — 2026-11-14f (the anti-bot's age · the oracle's blind spot · a pass filter that cannot fail)
-
-### L-ANTIBOT-AGE — "Sorry, that was too quick!" is a timing check on a token, and it costs one sleep
-
-A registration that is refused with *"Sorry, that was too quick! Please resubmit."* is
-usually **not** missing a cookie or a header. It is a **minimum-age check on a
-one-time token**: the anti-bot hands the client a token, and the client must send it back
-**after a pause**. The proof is one sleep:
-
-| the same request | answer |
-|---|---|
-| sent **immediately** | *"Sorry, that was too quick! Please resubmit."* |
-| sent **after 3 seconds** | `errors: []` — accepted |
-
-So when a flow refuses you with a time-flavoured message, **do not go looking for a missing
-header**: re-send the identical request after 3–10 seconds before changing anything else.
-The token usually rides in the mutation's input object as a **nullable** field, which is
-why it is invisible to the oracle below.
-
-### L-ORACLE-NONNULL — a GraphQL error oracle only names the NON-NULL fields
-
-The oracle walk is: send an incomplete input, read the field the server says it wanted,
-add it, repeat. It is reliable — but it reports only the fields that are **non-null** in
-the schema. **Nullable fields never appear**, and a nullable field is exactly where an
-anti-bot token, a tenant id or an optional flag lives.
-
-The full recipe that worked, end to end:
-
-```
-1  POST the captcha mutation      -> the token
-2  WAIT >= 3 s
-3  POST the real mutation          -> the token goes in the nullable input field
-```
-
-**Also:** a variable declared `Foo!` with a **custom input type** is rejected with
-*"Expected value to not be null"* when you send `{"input": {}}` — but accepted when you
-send `{"input": {"a": "b"}}`. So the shape has to come from the app's own call site (read
-the bundle), not from the error text. And the oracle's recursive form works: the error
-carries the **path** of the offending value, so an input tree can be walked one level at a
-time, building the whole object from the server's own complaints.
-
-### L-FALSEPASS — a "did it work?" filter that accepts an error is worse than no filter
-
-A harness reported *"the working shape: X"* after a filter of the form
-`if 'too quick' not in body and 'errors' in body`. The GraphQL answer it accepted was a
-**schema error** — *"Field is not defined on SignInUserInput"* — which contains the word
-`errors` and does not contain `too quick`. The filter therefore passed a request the
-server had **rejected**.
-
-**Rule:** a success check must require the *positive* shape of the answer — an **empty**
-`errors` array, a `200` with the expected body — and must **explicitly exclude** the
-error shapes it knows about. A check that can be satisfied by a failure is worse than no
-check, because it produces a confident, wrong conclusion (this harness wasted a whole
-matrix on it).
-
-### L-DEGRADED-PHASE — a service can be degraded for twenty minutes and then recover
-
-The same platform refused the captcha mutation on **every** call for roughly twenty
-minutes, returning *"Expected value to not be null"* and setting **no cookie** — and then
-answered correctly with a token on all twelve attempts, with a **distinct ETag each time**.
-
-So: a uniform failure across every request of one shape is **not** proof that the shape is
-wrong. Before believing a negative, re-probe the same request a dozen times and look at
-the **response identity** (the `ETag`, the request id, the body). Twelve distinct ETags
-mean twelve distinct responses; one repeated ETag means one cached error page.
-
-This is the same lesson as the Keycloak census signature (`500 unknown_error` on a
-non-existent client id) — a degraded instance reads as a policy. **When a batch fails
-uniformly, check whether the failure is identical every time before concluding it is the
-answer.**
-## Cross-cutting lessons — 2026-11-14g (the prefix first · the name list is the lever)
-
-### L-PREFIXFIRST — a 404 for `/realms/master` means "not at this prefix", not "not an IdP"
-
-An IdP's **path prefix** moves between deployments, and a census that hard-codes one prefix
-sees only part of the estate:
-
-```
-/realms/            most instances
-/auth/realms/       the customer self-service IdPs, keycloak.iotplatform,
-                    keycloak.keystone.ai.halo, login.brand-dialog, tua.5g-slicing
-/en/realms/  /idp/realms/  /sso/realms/  /keycloak/realms/  /kc/realms/
-/oauth2/realms/  /iam/realms/  /api/realms/  /v1/realms/  /v2/realms/  ...
-```
-
-Probe **25-30 prefixes** with the one realm that always exists (`master`) and read the
-realm document; the prefixes are cheap (one request each) and a host that answers at
-*some* prefix is an IdP that a one-prefix sweep would have discarded as "not a Keycloak".
-
-This is the same lesson as the deny-rule gap, one level up: **the rule is written per path
-prefix**, so the fix and the census both have to be per prefix.
-
-### L-HARVEST-NAMES — the candidate list is the lever, and the corpus is the list
-
-A sweep's reach is set by its **candidate list**, not by its probing. When a sweep keeps
-coming back empty, the list is the thing to fix — and the best list is **everything you
-have already written down**:
-
-* your **notes** (realm names you remembered recording), and
-* your **reports' evidence** — the harnesses' own output files, the sweep JSONs, the
-  downgrade logs. They record realm URLs nobody wrote a note about (`telekom-dpdhl-k2`,
-  `mace`, `dtmaceretail`, `roc`, `tmagic-suppliers`).
-
-A 1 700-file / 36 MB corpus yields ~13 000 raw `/realms/<x>` matches, and **that list is
-unusable as a generic sweep** (it is mostly path noise from the host harvest). So use it in
-two halves:
-
-| half | what it is | how to use it |
-|---|---|---|
-| **host-specific map** | realm names the corpus records **on a given host** (`<host>/…/realms/<name>`) | probe on that host and its siblings — this is the high-precision half, and it is what finds business realms |
-| **generic list** | ~300 names: the notes' realm names + each host's own labels | probe on every host |
-
-That is the difference between a census that reports *"the admin realm is 403"* and one that
-reports **a second business realm with the grant on**.
-
-### L-DNSCACHE — resolve once, not once per request
-
-A sweep that calls a DoH resolver *inside* its request function pays a DNS round trip for
-every request. 7 710 requests × ~200 ms = **25 minutes**, and the sweep dies of a timeout
-rather than of anything interesting. Resolution is a property of the **host**, not of the
-request: resolve once, cache it in a dict, and the same sweep finishes in minutes.
-
-And the same sweep needs a **liveness pre-pass**: a handful of hosts are unreachable from the
-hunting box (a TCP timeout, not a verdict), and probing 300 names against a host whose
-connect times out costs 300 × timeout seconds. One cheap probe per host, drop the dead ones
-with the reason recorded, and the sweep finishes. **A dropped host is "unreachable from
-here", never a verdict.**
-## Cross-cutting lessons — 2026-11-14h (close the class with the harness · the detector that cannot fail · a long session's 302)
-
-### L-BROWSERCLOSE — close a class with the allow-listed harness, not with a hand measurement
-
-A hand measurement ("the value arrives escaped") is evidence, but the **harness verdict** is
-what the programme's own method accepts. When a whole class looks negative, run the class's
-own harness over **every** candidate and publish the verdicts:
-
-| app | the reflection | the verdict |
-|---|---|---|
-| `digitalservices.wholesale.telekom.com` (production) | the whole query string, in the Next.js RSC payload | **KILL, tier 2** |
-| `dev.digitalservices.wholesale.telekom.com` | the same | **KILL, tier 2** |
-| `pangolin.orbit.otc-service.com` | the path and the query string | **KILL, tier 2** |
-| `levelup.telekom.com/campus/auth/sign_up` | — | **KILL, tier 2** |
-| `levelup.telekom.com/campus/messenger` | — | **KILL, tier 2** |
-| `careers.telekom.com` | the query string in a `308 Location` | **KILL, tier 2** (the edge answers 403) |
-
-Six verdicts, `executed_origin` = the target origin in every case, no tier-4 pass → **the
-class is closed, and the closure is reproducible**. A class closed by the harness is a result
-worth writing down; a class closed by "I looked and saw nothing" is not.
-
-### L-DETECTOR-CANNOT-FAIL — a reflection detector that substring-matches the payload lies
-
-The first detector asked *"is the payload a substring of the body?"*. A page full of HTML
-contains `<` and `</script>` by the thousand, so `<` and `</script>` were reported **LITERAL**
-when the value was in fact URL-encoded. The only honest detector uses a marker that **cannot
-occur naturally** — `zzq9k7v3<zztag>"quote"\mark9f2b` — and then exactly one of these can be
-present:
-
-```
-RAW         zzq9k7v3<zztag>"quote"\mark9f2b
-ESCAPED     zzq9k7v3\u003czztag\u003e\"quote\"\\mark9f2b
-URL-ENCODED zzq9k7v3%3Czztag%3E%22quote%22%5Cmark9f2b
-```
-
-The same rule applies to every "is X reflected?" question: **the marker has to be
-unmistakable**, and the verdict has to be one of a small, exhaustive set of forms.
-
-### L-LONGSESSION-302 — a 302 in a long session is usually an expired CSRF token
-
-A validation endpoint answered **302** for three of seventy addresses, scattered among the
-**200s**, which looks like a per-address verdict. It was **not**: with a **fresh CSRF pair**
-all three answered **200**. The 302 was the CSRF token expiring mid-run — the same shape as
-the missing-header refusal.
-
-**Rule:** a 302 (or any refusal) seen inside a long session is **not a verdict** until it has
-been re-issued with a fresh session. And when a matrix runs many requests, **renew the
-session** every N calls, or the noise costs you the finding.
-
-### L-HARVESTADDR — the same "harvest it from your own corpus" trick works for identifiers
-
-The realm-name harvest (names from the reports' own evidence) has a twin: **addresses**. 913
-distinct e-mail addresses appear in this programme's memory notes and reports; 90 are on a
-domain the target accepts. Sending them to a validator is one request each, and the **known-good
-address** is the positive control that proves the oracle is reachable at all.
-
-But the corpus harvest only works if the **positive control** exists — and here it did not:
-every known-good Telekom Login is on a domain the validator refuses *before* the existence
-check. **When the control cannot be reached, the class is a boundary, not a finding** — write
-down which check runs first, and what would be needed to arm it.
-### 2026-11-14 — the query-string reflection is INERT, verified by the browser harness
-
-The whole query string is reflected on the Next.js front end, in **two** places of the React
-Server Components flight payload:
-
-```
-0:["$","$L1",null,{"buildId":"…","urlParts":["","?q=<the query string>"], …
-…,"props":{"params":{},"searchParams":{"q":"<the value>"}}, …
-```
-
-**Both copies are inert**, and the measurement is unambiguous with a marker that cannot occur
-naturally (`zzq9k7v3<zztag>"quote"\mark9f2b`):
-
-| reflection point | what comes back |
-|---|---|
-| `urlParts` | the query string **URL-ENCODED** (`%3Czztag%3E%22quote%22%5C…`) |
-| `searchParams` | the value **escaped**: `<` → `<`, `"` → `\"`, `\` → `\\` |
-
-**The hosts:** `digitalservices.wholesale.telekom.com` (**production**) and
-`dev.digitalservices.wholesale.telekom.com` both reflect. The other five production apps
-(`cpaas`, `rbm`, `5g`, `numbersuniverse`, `identity`) do **not** reflect at all.
-
-**Closed with the xss-hunter harness** (`autopoc.py`, the only allow-listed PoC harness):
-**KILL at tier 2** on both WSEL hosts, on `pangolin.orbit.otc-service.com`, on two
-levelUP! routes and on `careers.telekom.com` — *"the sink never ran — payload inert
-(DOM/text-only/JSON)"*, `executed_origin` = the target origin in every case. Six browser
-verdicts, zero tier-4 passes → **the DOM XSS class is closed on this estate**.
-
-**A trap worth remembering:** a reflection detector that looks for the payload as a
-**substring** of the body reports "LITERAL" for `<` and for `</script>` — because a page full
-of HTML contains both by the thousand. Only a marker that cannot occur naturally gives an
-honest verdict.
-
-### 2026-11-14 — the `ALREADY_USED` oracle is still out of reach, and the CSRF token expires
-
-**Which check runs first:** the **domain** check. A *known-good* Telekom Login
-(`hilfe@t-online.de`, confirmed by the password-recovery oracle) answers
-`EXTMAIL_VALIDATOR_ALIAS_NOT_ALLOWED` — **byte-identical** to a made-up `@t-online.de`
-address. So the existence check is never reached for `@t-online.de`, and every known-good
-Telekom Login is on that domain. The oracle is therefore **not demonstrable** with the
-identifiers that exist. Only `@telekom.de` and `@gmail.com` reach the existence check, and
-**70 addresses harvested from this programme's own corpus** (published corporate and service
-mailboxes at `@telekom.de`/`@telekom.com`/`@gmail.com`) all answered the generic **200** —
-no `EXTMAIL_VALIDATOR_EMAIL_ALIAS_ALREADY_USED`. **The branch may well need a registration
-session** (it is a later step of the flow), which needs an e-mail **OTP** — so it is blocked
-by the same mailbox wall as everything else.
-
-**The 302 trap.** A long session (70 POSTs) produced three stray **302s** that looked
-address-specific. They were **not**: with a fresh CSRF pair every one of the three answers
-**200**. The 302 is the **CSRF token expiring** mid-run — the same shape as the missing-header
-302 (`/failure?page=null&code=FORBIDDEN`). **Never read a 302 in a long session as a
-verdict: re-run it with a fresh CSRF pair.**
-
-**The current request contract** (re-measured): `POST /api/registration/external-email/sendMail`
-with **`Content-Type: application/json`** and the body **`{"email": "…"}`** (form-encoded and
-text/plain are both **415**). The CSRF pair must come from an **API** call
-(`GET /api/appparams/read` sets `XSRF-TOKEN`, `JSESSIONID`, `INGRESSCOOKIE_EG`) — the SPA
-shell sets **no** cookie, so a POST without the API's cookie is always refused. The mobile
-twin is `{"phoneNumber": "…"}` and accepts the formats **`49123456789`**, `015212345678`
-and `0152 12345678` — **not** `+49…` (`PHONE_NUMBER_WRONG_FORMAT`).
-
-**The runtime config on the production host now reads `"version": "local-dev"` and
-`"apiBasePath": "http://localhost:4200/api"`**, and its `callbackTrackingUrl` points at a
-**test-login** pixel on `ebs04.telekom.de`. That is a hygiene problem, **not** a finding:
-the actuator is **not** exposed under any base path (`/`, `/account-manager`, `/api`,
-`/account-manager/api` — all 13 actuator paths answer the 46 393-byte SPA shell), there are
-no `ngDevMode`/`sourceMappingURL` markers in the bundle, and the built bundle hardcodes
-`http://localhost:8080/api` as it always did.
-
-## Cross-cutting lessons — 2026-11-14h (close the class with the harness · the detector that cannot fail · a long session's 302)
-
-### L-BROWSERCLOSE — close a class with the allow-listed harness, not with a hand measurement
-
-A hand measurement ("the value arrives escaped") is evidence, but the **harness verdict** is
-what the programme's own method accepts. When a whole class looks negative, run the class's
-own harness over **every** candidate and publish the verdicts:
-
-| app | the reflection | the verdict |
-|---|---|---|
-| `digitalservices.wholesale.telekom.com` (production) | the whole query string, in the Next.js RSC payload | **KILL, tier 2** |
-| `dev.digitalservices.wholesale.telekom.com` | the same | **KILL, tier 2** |
-| `pangolin.orbit.otc-service.com` | the path and the query string | **KILL, tier 2** |
-| `levelup.telekom.com/campus/auth/sign_up` | — | **KILL, tier 2** |
-| `levelup.telekom.com/campus/messenger` | — | **KILL, tier 2** |
-| `careers.telekom.com` | the query string in a `308 Location` | **KILL, tier 2** (the edge answers 403) |
-
-Six verdicts, `executed_origin` = the target origin in every case, no tier-4 pass → **the
-class is closed, and the closure is reproducible**. A class closed by the harness is a result
-worth writing down; a class closed by "I looked and saw nothing" is not.
-
-### L-DETECTOR-CANNOT-FAIL — a reflection detector that substring-matches the payload lies
-
-The first detector asked *"is the payload a substring of the body?"*. A page full of HTML
-contains `<` and `</script>` by the thousand, so `<` and `</script>` were reported **LITERAL**
-when the value was in fact URL-encoded. The only honest detector uses a marker that **cannot
-occur naturally** — `zzq9k7v3<zztag>"quote"\mark9f2b` — and then exactly one of these can be
-present:
-
-```
-RAW         zzq9k7v3<zztag>"quote"\mark9f2b
-ESCAPED     zzq9k7v3<zztag>\"quote\"\\mark9f2b
-URL-ENCODED zzq9k7v3%3Czztag%3E%22quote%22%5Cmark9f2b
-```
-
-The same rule applies to every "is X reflected?" question: **the marker has to be
-unmistakable**, and the verdict has to be one of a small, exhaustive set of forms.
-
-### L-LONGSESSION-302 — a 302 in a long session is usually an expired CSRF token
-
-A validation endpoint answered **302** for three of seventy addresses, scattered among the
-**200s**, which looks like a per-address verdict. It was **not**: with a **fresh CSRF pair**
-all three answered **200**. The 302 was the CSRF token expiring mid-run — the same shape as
-the missing-header refusal.
-
-**Rule:** a 302 (or any refusal) seen inside a long session is **not a verdict** until it has
-been re-issued with a fresh session. And when a matrix runs many requests, **renew the
-session** every N calls, or the noise costs you the finding.
-
-### L-HARVESTADDR — the same "harvest it from your own corpus" trick works for identifiers
-
-The realm-name harvest (names from the reports' own evidence) has a twin: **addresses**. 913
-distinct e-mail addresses appear in this programme's memory notes and reports; 90 are on a
-domain the target accepts. Sending them to a validator is one request each, and the **known-good
-address** is the positive control that proves the oracle is reachable at all.
-
-But the corpus harvest only works if the **positive control** exists — and here it did not:
-every known-good Telekom Login is on a domain the validator refuses *before* the existence
-check. **When the control cannot be reached, the class is a boundary, not a finding** — write
-down which check runs first, and what would be needed to arm it.
-
-## Cross-cutting lessons — 2026-11-15 (per-realm measurement · a closure with a scope · amending your own report)
-
-### L-JWKSORDER — a JWKS is **not** one key, and its array order is **not stable between requests**
-
-A Keycloak realm publishes **several** keys: `mace` and `dtmace` publish three each
-(RSA `use=enc`, RSA `use=sig`, EC `use=enc`), `maceretail` and `dtmaceretail` two each,
-`master` one. **The order of the `keys` array changes between requests.**
-
-So a script that reads `keys[0]`, or "the first RSA key", **measures a different key on
-different runs**. On one real realm this produced a **key rotation that never happened**: the
-same realm, the same key store, `use=sig` on one run and `use=enc` on the next. A script that
-"finds a rotation" and files it is wrong; a script that "finds no rotation" and closes the
-class may be wrong in the other direction.
-
-**Measure key identity in a way that cannot depend on order:**
-
-1. **The realm's own active key** — `GET /realms/<realm>` returns `public_key`
-   (a DER `SubjectPublicKeyInfo`). That is Keycloak's record of the realm's *active* signing
-   key. Compare it as a **raw string** — no parsing, no ordering, no ambiguity.
-2. **The JWKS as a canonical set** — index every key by its `kid`, with a fingerprint of the
-   key material (`kty|n|e`), and compare **set to set**. Never compare "the first key".
-3. **To prove the published key is the *active* one** (and not an orphan left behind by a
-   rotation), extract the RSA modulus from the DER and match it against the JWKS `use=sig`
-   key's `n`. Minimal DER walk: `SubjectPublicKeyInfo` → BIT STRING → `RSAPublicKey` →
-   INTEGER modulus; compare base64url without padding.
-
-**Corollary for the "one key shared across N deployments" class.** The sharing is usually
-**per realm**, not per host: a deployment that hosts five realms on one hostname can be
-replicating **five** key pairs, each across nine deployments, and a report that enumerates
-"one realm per host" understates the exposure by the number of realms. Enumerate **per
-realm**, and report the realm count and the key-pair count separately.
-
-### L-SCOPEDRIFT — a "checked and closed" list has a **scope**, and it is usually narrower than the finding
-
-Every report ends with a list of what was tested and closed. That list is only valid for the
-**surface it was run against**. When a later measurement **widens the finding's surface**,
-every closure in the list must be re-run against the newly found surface — or it is no longer
-a closure.
-
-A real case: a report proved a shared signing key across nine identity providers and closed
-the Direct Access Grant with "206 client ids swept, none with the grant on". The sweep had
-run against **one** realm, because the report believed the family had **one** realm per host.
-Re-enumerating per realm found **five**, and the four new ones had never been swept.
-
-**Rule:** when a finding's surface grows, **re-run every closure in the report against the new
-surface**, and say in the report which closures now cover which surface. A closure that is
-narrower than the finding is worse than no closure, because it reads as coverage.
-
-**And the sweep itself must carry its control.** The three-valued discriminator
-(`invalid_client` = no such client / `unauthorized_client` = exists, grant off /
-`invalid_grant` = **the grant RAN**) only yields a verdict if a **non-existent** client id is
-probed alongside, on **every** combination. Without the control you cannot distinguish
-"the client does not exist" from "the grant is off" — and you will close a class that is
-actually open. A realm where the control does not answer `invalid_client` is **unreliable**,
-and must be reported as such, never as a negative.
-
-### L-WITHDRAW — when a later measurement contradicts your **own** report, amend it in the open
-
-A report that is later shown to be **under-scoped** does not need a new report, and it must
-not be silently left as it was. The correct shape:
-
-1. **A prominent addendum block near the top** of the report, so a triager who reads only the
-   first screen sees the correction.
-2. **The withdrawn statement, quoted and struck through**, with the correction next to it —
-   the triager must be able to see *what* changed, not just be told something changed.
-3. **The full addendum section** at the end, with the new measurement, the harness, and the
-   corrected remediation.
-4. **Say explicitly what does *not* change** (here: the CVSS vector, because the class and the
-   vector are unchanged) and what does (the reach, the count of keys to rotate, the closure
-   scope). A correction that silently changes the severity reads as inflation; a correction
-   that says "the vector is unchanged, the reach is not" reads as measurement.
-
-**Never withdraw a finding you actually proved.** Narrow the claim to what the evidence
-supports, keep the part that stands, and mark the part that was wrong. In this case the
-finding *strengthened* (five key pairs instead of one, four of them business realms) while one
-supporting statement was withdrawn (the realms are not cross-wired) — both belong in the
-report, in those words.
-
-## Cross-cutting lessons — 2026-11-16 (the public proxy defeats the internal repository · compare content, not status · a public portal is a target list)
-
-### L-PUBLICPROXY — a public endpoint that re-publishes an internal artefact **defeats that artefact's access control**
-
-A portal on the internet served, anonymously, the **raw content** of four files that live in an
-internal Artifactory. The Artifactory itself refused every one of them to an anonymous
-caller. The portal had fetched them **server-side**, with its own service credential, and
-re-published the bytes.
-
-This is a distinct class from "a document is public": **the repository's access control is
-real, and something outside it launders the content out.** The impact is the combination.
-
-**The test that finds it — compare CONTENT, not status codes.** The Artifactory answered
-`302` (to the login page) for one request shape and `401` (JSON) for another, so a
-status-code comparison gave a false negative. The honest test is to take the artefact's
-first bytes *as the public proxy serves them* and search for them in whatever the repository
-returns:
-
-```
-probe = (the bytes the public proxy served)[:160].strip()
-delivered = probe[:60] in (the repository's answer)
-```
-
-`4/4 refused, the content delivered by 0` is a finding; `4/4 returned 401` is a *status*; only
-the first is a proof.
-
-**Corollary — a public endpoint must never be able to read something the internal repository
-refuses.** Whenever a public service fetches from an internal one, that pairing is a finding
-surface, and it is worth auditing on its own: the service needs a credential, and the
-credential's scope is the trust boundary.
-
-### L-FLAGIGNORED — a parameter that gates content and is ignored means the content is always public
-
-The endpoint had `?includeContent=true` to gate the file body — and returned **byte-identical
-229,720 bytes** with and without it. The flag was decoration.
-
-**Rule:** when you see a content-gating parameter, **always fetch both ways and compare the
-byte count**, and treat "the flag does nothing" as a finding in its own right — it is the
-difference between "an opt-in feature" and "always on". A parameter that does nothing is
-worse than no parameter, because a reader of the code will believe the content is gated.
-
-### L-MIRRORNOTLEAK — a public mirror of upstream content is not a finding; look for the internal artifacts *inside* it
-
-A container registry served 1,200+ public repositories with anonymous pulls, and a GitLab
-served 10 public projects. Both looked alarming. Both were **deliberate mirror services**:
-every GitLab project lived under `public-mirrors/github.com/...`, and the Quay repositories
-were upstream images in `MIRROR` state. The internal ones (`caas/*`, `mcsps/*`, `rancher/*`)
-were a minority, and their configs and layers contained **no credential**.
-
-**So the discipline is: separate the MIRRORED from the INTERNAL, and read the internal ones.**
-`state != MIRROR`; a namespace other than `public-mirrors`; a `visibility` other than
-`public`. Then, and only then, ask what an anonymous caller gets. A public mirror of
-open-source content is a *feature*; an internal artefact in the same registry is a finding.
-
-**And measure the artefact, not the surface.** For a container image the interesting part is
-the **config and the layers**, not the tag list; for a repository it is the **file tree**, not
-the project list. Pull with a `Range` header so a 450 MB layer is never fetched in full, and
-read enough to prove impact, then stop.
-
-### L-PUBLISHLIST — a public portal's payload is a TARGET LIST; mine it, then probe each target properly
-
-The public developer portal's own JSON payloads named **16 internal hosts** — an Artifactory,
-four SonarQubes, a container registry, a GitLab, Confluence, Jira, PlantUML, Shields — every
-one of them in scope. That is a free reconnaissance gift: the same list that took a name
-harvest to assemble.
-
-**Mine it, then probe each target with its own product's questions**, and expect most to be
-closed: the Artifactory API 401s everything, the SonarQubes 401/403 every anonymous API path,
-the GitLab exposes only upstream mirrors. The value is in knowing where **not** to look —
-and in the one that did answer.
-
-**Two directions from the same portal:** the *internal* list (above) and the *content* it
-re-publishes (L-PUBLICPROXY). Both came out of reading the portal's own payloads rather than
-guessing paths.
-
-### L-PORTALPAYLOAD — read the portal's own JSON, not just its HTML
-
-The Nuxt and React shells of the portal carried the **entire route table** (`/api/…`), the
-OAuth configuration, the per-product sidebar and the spec links — all in the shipped
-JavaScript and in the SSR payload. Following that route table turned a guessing game into a
-complete enumeration in one pass.
-
-The rule that generalises: **an SPA's bundle is the API map.** Harvest the bundles, extract
-the routes, and then probe the routes — rather than fuzzing paths and hoping to hit one.
-
-## Cross-cutting lessons — 2026-11-16 (b) — the duplicate check, and the withdrawal
-
-### L-DUPLICATE-CHECK — before you write a report, grep the **whole** report tree for the host
-
-A full candidate report was written for the `developer.telekom.de` catalogue — 221 KB of
-internal Artifactory artefacts, nine production OpenAPI specifications, the internal Grafana
-topology, sixteen internal host names — and then **withdrawn as a duplicate**. Every element
-of it already existed:
-
-| the candidate claimed | already in |
-|---|---|
-| the lint rulesets' raw content, the `includeContent` fails-open default | **report 75** (unsubmitted draft, in detail) |
-| the product specs' production server URLs and internal token endpoints | **reports 50, 46, 53, 15** |
-| the Grafana Cloud tenant, dashboard UID, `tracingLink`, owner mailboxes | **reports 15, 24, 29** |
-| the internal host inventory | **reports 46, 82, 145** |
-| the internal DevOps estate (Artifactory, SonarQube, Quay, GitLab) | **reports 122, 89, 66, 67, 80, 81** |
-| the MCP / AI-agent catalogues | **report 54** |
-
-That estate had been hunted **three times**. The report tree is the only record of that, and it
-is not where a newcomer looks first.
-
-**The check, before writing a single line of a report:**
-
-```bash
-grep -ril "<the host>" --include="*.md" Reports/ | grep -v "_NEW_BATCH_<today>"
-```
-
-and do it for **the endpoint path**, not just the host — and read the `_NEW_UNSUBMITTED`,
-`_KILLED` and `_P3_MEDIUM` folders, not just the batch root. A report in `_KILLED` is still a
-report somebody wrote and a triager rejected: **the finding may still be valid** (it was
-killed as a duplicate, or for scope), and the evidence in it is worth reading.
-
-**And when the candidate turns out to be a duplicate, the useful action is not to file a
-smaller version of it.** It is to take the measurements that are genuinely new and **add them
-to the existing draft** — here, an *Additional evidence* section on report 75 carrying the
-content-equality control against the Artifactory, the proof that the artefact is live and was
-rebuilt, and one internal host no companion report named. The queue gets one stronger report
-instead of two overlapping ones.
-
-### L-WITHDRAWFILE — withdraw loudly, and leave the evidence
-
-A withdrawn candidate is still a file in a folder, and someone may submit it. So the
-withdrawal is not a deletion:
-
-* the **report file** is removed and replaced by a **withdrawal note** that says, in its first
-  table row, `WITHDRAWN — duplicate. Do not submit this file.`;
-* the note **maps every claim to the report that already covers it** — that mapping is the
-  most useful artefact of the whole exercise, because it is the duplicate index nobody else
-  has;
-* the note keeps the **harness** and the evidence, because that harness is now the evidence
-  for the addendum on the existing draft;
-* the batch **INDEX** says `0 new reports, 1 withdrawal` and links the addendum.
-
-### L-DIFFERENTIAL-PAIR — compare the tautology against the contradiction, not against the control
-
-An injection sweep printed *"a contradiction — differs from the tautology? YES"* and looked
-like a live boolean SQL injection in the catalogue. It was a **bug in the sweep**: the
-comparison was made against the *control* body, not against the *tautology* body. Both the
-tautology and the contradiction returned **0 rows**; only the control returned 3.
-
-```
-control      -> 3 rows
-iot'         -> 0 rows
-iot AND 1=1  -> 0 rows
-iot AND 1=2  -> 0 rows      <- the tautology and the contradiction are IDENTICAL: no injection
-```
-
-**The differential in a boolean injection test is tautology-vs-contradiction.** The control
-only tells you the parameter is live. And when the sweep prints the comparison, it must
-compare the two payloads that are supposed to differ — otherwise the label lies, and a
-reviewer who reads the label will believe a false positive.
-
-### L-CODE-ORACLE — when the error message is masked, the error CODE is the oracle
-
-A GraphQL endpoint that masks its errors (`"An error occurred, request ID: …"`) still returns
-`extensions.code`, and the code separates the cases:
-
-```
-200                              -> the field resolved
-GRAPHQL_VALIDATION_FAILED        -> the field does not exist (or introspection is off)
-GRAPHQL_PARSE_FAILED             -> a syntax error
-UNAUTHENTICATED                  -> the field EXISTS and the resolver refused
-```
-
-That last one is the interesting answer: it names a **live root field** that is
-authentication-gated. With this oracle, a sweep of 118 candidate root fields produced a
-clean, complete answer — 117 do not exist, one exists and requires authentication, **no
-unauthenticated data read**. A masked message would have produced nothing.
-
-**The general rule:** when a server masks its error text, look for the machine-readable part
-of the response — the code, the extensions, the errno, the status — before concluding that the
-endpoint is opaque.
-
-### L-HARNESS-ROBUST — a harness must survive a transient network failure, and must never turn one into a verdict
-
-A harness that was **21/21 PASS** an hour earlier failed on re-verification with a
-`ValueError: not enough values to unpack (expected 3, got 2)` — because the helper returned a
-2-tuple on its failure path and a 3-tuple on its success path, and one JWKS fetch came back
-empty because the DNS on that box is flaky. The run died mid-report, leaving a log that ended
-in the middle of a table: **a partial log that looks like a partial result.**
-
-Three rules, all learned from that:
-
-1. **Every helper returns the SAME shape on every path.** A function that returns
-   `(kid, fp, modulus)` on success must return `(None, None, None)` on failure — never a
-   shorter tuple. Unpack errors in a harness are always a shape bug, and they hide behind a
-   network error that triggers them.
-2. **Retry the fetch, and treat an exhausted retry as a MISSING measurement.** A transient
-   failure must never be recorded as "the realm has no key", "the artefact is not served" or
-   "the endpoint is closed". Record it as missing, and **make the check that depends on it
-   FAIL** — a partial measurement must never be able to masquerade as a clean one.
-   ```python
-   # a missing measurement must be visible in the verdict, not absorbed by it
-   missing = [h for h in HOSTS if not measured.get(h)]
-   check('...', len(pks) == 1 and not missing,
-         '%d measurement(s) missing -> %s' % (len(missing), ', '.join(missing)))
-   ```
-3. **Re-run every harness before you file.** A harness that only ever passed once has not been
-   tested against failure. The re-run is what found this.
-
-And the corollary for the evidence itself: **the numbers did not change** — the same five
-fingerprints came back — so the *finding* was sound and the *harness* was not. Those are
-different things, and only the re-run tells you which one broke.
-
-### L-NEWHOST — the unreported host is found by harvesting the corpus, but filter by the LABEL
-
-The single most productive move in a long hunt is to take **every hostname the project has
-ever touched** and ask which of them no report names. The corpus (JS bundles, notes,
-reports, logs) is 10 MB+ of text and it yields **55,279** in-scope hostnames — of which
-**almost all are noise**: customer placeholder tenants (`*.shared.dih.telekom.com` answers
-"T-Systems Connect & Integrate"), IoT device names (`*.ram.m2m.telekom.com`), random ids,
-and test rigs.
-
-Filter **by the label**, not by the whole name:
-
-```python
-PLATFORM = set("""admin api auth account billing build cloud cms console container control
-dashboard db deploy devops dns docs edge enterprise envoy file firewall gateway grafana git
-gitlab harbor identity idm infra jenkins jira k8s kafka keycloak kibana kubernetes logs mail
-monitoring n8n nginx oauth portal prometheus proxy registry repo reports secret security
-server service sso storage support swagger vault velocity vpn webhook wiki workflow""".split())
-def is_platform(host):
-    return any(label in PLATFORM for label in host.lower().split('.')[:-1])
-```
-
-That takes 55,279 → **2,343** platform-shaped → **128 live and unreported** after probing.
-Those 128 are a short list of genuinely fresh surfaces — and it is where a fresh *Kibana*,
-two *Jira* instances, a *Harbor*, a *Grafana*, an *n8n* and a *log server* came from, all of
-which then had to be closed one by one with a control.
-
-Then: **every platform product has its own unauthenticated surface**, and a 403 on `/` says
-nothing about it. Probe the product's own API paths — `/api/status` (Kibana),
-`/rest/api/2/serverInfo` (Jira), `/api/v2.0/systeminfo` (Harbor), `/api/health`
-(Grafana) — and keep the control path of the same shape, because an ingress catch-all 403
-is not the product's answer.
-
-### L-SIBLINGNAME — a host that differs from a reported one by ONE label may still be a DIFFERENT server
-
-`5g-slicing.telekom.net` looked like the eleventh instance of a reported defect class whose
-list ended at `tua.5g-slicing.telekom.net`. It was not: the two names resolve to
-**disjoint address sets** (`35.158.82.131`/`63.178.86.66` vs `18.185.58.35`/`3.120.160.249`),
-so it is a separate deployment and a genuine new instance.
-
-**Never assume a near-miss hostname is the same asset — compare the DNS.** One `doh()` call
-decides whether a report is a new finding or a duplicate, and it is much cheaper than
-drafting the report and withdrawing it later (which happened this session with report 260).
-
-### L-PKCE — a malformed PKCE challenge makes `/authorize` answer 302 with an ERROR redirect
-
-The console's authorization request with a fake `code_challenge` came back:
-
-```
-HTTP/1.1 302 Found
-Location: https://…/auth/admin/master/console/?error=invalid_request&error_description=Invalid+parameter%3A+code_challenge&state=…
-```
-
-That is a 302 to the right place and it **looks** like a live flow. It is an error redirect.
-With a real base64url SHA-256 challenge the same request returns **200** with the sign-in
-page and its username/password fields.
-
-Always use a well-formed challenge (`base64.urlsafe_b64encode(sha256(verifier))`, `.rstrip('=')`),
-and read the `Location` for `error=` before believing a 302.
-
-### L-HEURISTIC-LANG — a heuristic that greps for an English word gives a false NEGATIVE on a German page
-
-"Does this page contain the word *registration*?" returned **True** on the English `master`
-realm and **False** on the German `fivegslice` realm — and **True for a client that cannot
-exist too**, which is the real tell. The measurement was meaningless.
-
-**Compare the same request against a control** rather than matching a word. A heuristic that
-fires on the control is a detector, not a signal.
-
-### L-TENANTECHO — a tenant parameter that is echoed into the page is not a cross-tenant leak
-
-The docs platform is multi-tenant (`?orgId=`, `/branding/:orgId/`, `&vendorId=`). The
-responses differed by ~30 bytes between `orgId=deutsche-telekom`, `orgId=vonage` and
-`orgId=<a tenant that cannot exist>` — **the same way in all three cases**, because the
-value is simply echoed into the SSR payload.
-
-The test that settles it: **the non-existent tenant must differ the same way.** It did
-(only the echo), the title never changed, the spec endpoint 404'd for every `vendorId`,
-and there was no timing difference at all → the server never fetched the value → no
-cross-tenant access and no SSRF.
-
-### L-REG-INCONCLUSIVE — the registration endpoint answering the same page for a real and a fake client proves nothing
-
-`/realms/<r>/protocol/openid-connect/registrations?client_id=account` and the same request
-with `client_id=zz-not-a-client` returned **byte-identical 400 login pages**. There is no
-signal there in either direction.
-
-**Record it as inconclusive and move on.** An inconclusive measurement that is written up
-as a finding is worse than no measurement, because a triager will check it.
-
-### L-CATALOGUE-LIMIT — the whole listing is one request
-
-A paginated catalogue that answers `{"page":1,"total":22,"limit":6}` and needs 22 pages of
-6 items returns **everything** in one call: `?limit=100` → 19,332 bytes, 22 subgroups, 59
-product entries.
-
-Before walking a listing page by page, try the page-size parameter (`limit`, `per_page`,
-`pageSize`, `size`). It turns a 22-request crawl into one, and it reveals the true size of
-the exposure — which is exactly the number a report needs.
-
-And the parameter that used to be a bypass may no longer be one: here `?showUnexposed=true`
-returned **less** than the plain listing, because the catalogue had simply become fully
-public.
-
-### L-DIFFERENTIAL-ORACLE — a differential is only an oracle when the two answers mean DIFFERENT THINGS
-
-This session a 403/404 split looked like a route-table oracle for a Spring Boot service:
-
-```
-403  /api/v1/products        135 B  application/json
-403  /api/v1/customers       135 B  application/json
-403  /api/zz9k7v3-not-a-path 520 B  text/html      <- THE CONTROL, also 403
-404  /swagger-ui.html        111 B  application/problem+json
-```
-
-The inference "403 = the route exists, 404 = it does not" **was wrong**. The control — a path
-that cannot exist — also answers 403. The only difference between the two 403s is the
-**body**: the app's own security filter answers with a 135-byte JSON problem, while the
-**edge** answers with a 520-byte nginx HTML page. So the split is a **path-prefix filter**
-("does this URL start with `/api/`?"), not route existence. One control killed it.
-
-**The rule:** before you read a differential as an oracle, ask **what each answer would be
-if the thing you are testing did not exist**. If both answers are the same shape, the
-difference is a filter and not a signal.
-
-Two more shapes of the same mistake, both caught this session:
-
-* **The tenant echo.** A multi-tenant page answered ~30 bytes differently for
-  `?orgId=deutsche-telekom`, `?orgId=vonage` and `?orgId=<a tenant that cannot exist>` —
-  **the same way in all three**, because the value is echoed. Compare against the
-  non-existent tenant, not against the page you like.
-* **The content heuristic.** "Does this page contain the word *registration*?" was True on an
-  English realm and False on a German one, and True for a client that cannot exist too.
-  A heuristic that fires on the control is a detector, not a signal.
-
-And the positive form, which is the one worth aiming for: a differential is an oracle when
-the two answers **carry different meanings**. `invalid_grant` vs `invalid_client` vs
-`unauthorized_client` on one token endpoint is an oracle because each value *means* something
-about the server's decision. A status code vs a different status code usually is not.
-
-### L-BUILDFARG — a secret passed to a build as an ARG is baked into the image, and the HISTORY says so
-
-The layer scan found the private key; the **image config** found the root cause:
-
-```
-ARG SSH_KEY_FILE
-ARG PUB_SSH_KEY_FILE
-ARG DEPLOYMENT_REPO
-COPY SSH/ssh_key_ceremony-deployment-2023-11-24-32744 /root/.ssh/id_ed25519
-COPY SSH/ssh_key_ceremony-deployment-2023-11-24-32744.pub /root/.ssh/id_ed25519.pub
-```
-
-and **no later step removes it**. A build ARG is not a secret channel — it lands in the
-image config, in the layer and in the registry's stored blobs. **Read the image config's
-`history`, not only the layers**: the `COPY`/`ARG` lines are the remediation, and they tell
-the maintainer exactly what to change (a BuildKit `--mount=type=secret`, or a removal in the
-same `RUN` layer).
-
-Two registry-format traps on the way:
-* the manifest format depends on the **Accept header** — Quay serves a **v1** view
-  (`fsLayers[].blobSum`, and the image config inside `history[0].v1Compatibility`) with one
-  Accept and a **v2** view (`layers[].digest`, a separate `config` blob) with another, and
-  the two lists do **not** agree;
-* the blob endpoint **302s to the object store**, so a fetch that does not follow the
-  redirect gets the redirect page instead of the blob — and a v1 manifest's config is not
-  reachable as a blob at all.
-
-### L-KEYCOMMENT — the comment on an SSH key can be a hard-coded label and proves nothing
-
-The key's comment was `scontain.ceo@gmail.com`, which reads like the personal key of a
-named individual — and the first candidate report said exactly that. The image's own
-generator script says otherwise:
-
-```bash
-ssh-keygen -t ed25519 -C "scontain.ceo@gmail.com" -f "$key_file" -N ""
-```
-
-The comment is a **constant applied to every key the script generates**. The key was a
-per-ceremony **deploy key**, not a person's account key, and the claim about "a named
-individual's identity" had to be struck out. **Read the generator, not the comment.**
-
-### L-EXPIRED-CERT — a published private key is not automatically a live credential
-
-The same layer also carried `server_key.pem` and two certificates. Checking their validity
-windows changed the finding:
-
-* `CN=ceremony.scone.cloud` (Let's Encrypt R3) — expired **2023-12-11**;
-* `CN=cas-init-operator` (self-signed) — expired **2024-09-05**.
-
-So the key material is published, but **these two authenticate to nothing today**. The
-honest severity came from the measurement: `C:L` for the SSH key whose trust target's state
-cannot be established, `I:N` because nothing was written, and an explicit note that the two
-certificates are expired. Claiming "live TLS credential" would have been the kind of
-overclaim that gets the whole report closed.
-
-And the **same discipline applies to the target of the SSH key**: the repository it names
-answers 404, so the key's registration state is **unknown**, not "live". Say exactly that,
-and say that the key was never used.
-
-### L-UPSTREAM-DEFAULT — a "secret" that is also published upstream is a default, not a secret
-
-The same image held `export DCAP_KEY="aecd5ebb…"` and a `subscription_key`. The first
-candidate reported them as live secrets. They are **an upstream public default**:
-`scontain/SH` publishes `DEFAULT_DCAP_KEY="aecd5ebb682346028d60c36131eb2d92"` in
-`master/5.8.0-rc.26/kubectl-provision`, the same constant appears across **33** upstream
-releases, upstream's own script prints *"No DCAP API Key specified! Using default — this is
-not recommended for production!"*, and upstream later replaced it with all zeros.
-
-The tell is the **inference**: the candidate read "byte-identical in two images" as "this is
-the shared deployment secret". Identical across two images **and** across 33 upstream
-releases is the signature of a **default**. **Always look for the value in the upstream
-project before calling it a secret** — and look for it in the *published source*, not only
-in the artefact.
-
-### L-UNLISTED — compare the catalogue with the content endpoints
-
-The registry's public catalogue listed **4,400** repositories and the `osc/` namespace was
-**not among them**, yet:
-
-```
-/v2/<repo>/manifests/latest   -> 200, 43 layers
-/v2/<repo>/blobs/<digest>     -> 200
-/v2/<repo-that-cannot-exist>  -> 401
-```
-
-So the registry hides a repository from its listing while serving its manifest and every
-one of its blobs to an anonymous caller. **A listing is not an access-control boundary** —
-always compare the catalogue against the content endpoints, and treat "absent from the list
-but downloadable" as its own finding (here: an inconsistent access control, CWE-284).
-
-### L-VERIFY-THEN-BELIEVE — an agent's candidate is a hypothesis, and the adversarial verdict can be wrong too
-
-This session's workflow produced a candidate with an internally inconsistent severity
-("Medium - CVSS 3.1 … = 7.1", where 7.1 is High and the stated vector computes to 8.2), and
-claimed a named individual owned the key. The adversarial verifier caught a **second**
-error in the opposite direction — it refuted the *DCAP* half of the claim by finding the
-upstream default — and a third agent independently reproduced the surviving half from a
-clean session.
-
-**The only thing that settled it was reading the artefacts myself**: the generator script
-(comment), the certificate validity windows, the upstream default, and the target's 404.
-The lesson cuts both ways — the agents' work was valuable and the verification phase caught
-a false claim — but **the report may only cite measurements this project made itself**.
-
----
-
 ## 2026-11-17 — counting and filing a report corpus without losing reports
 
 When a hunt produces many reports across several batch folders, the *count* is itself a
@@ -3141,83 +1735,6 @@ OpenBao 2.6.1, that `ai.tcloudlz` is Open WebUI with signup closed, and that
 lets the next session skip straight to the one endpoint that might misbehave.
 ---
 
-## Method lessons — 2026-11-20 (whole-scope SQLi / XSS / smuggling sweep)
-
-### Sweep the classes with ZERO coverage, not the ones with forty reports
-
-A class-coverage tally over the whole report corpus (213 files, matched on the file
-NAME, not the leading number) showed **DOM XSS: 0 reports, SQLi: 0 reports** while
-BAC had 131.  The zero is the signal: those classes were named in the brief and never
-produced a report.  Two classes that had never been touched at all — request smuggling
-and the LFI/traversal family — were worth more than another day on the crowded ones.
-
-### A parameter-name sweep needs no discovered parameter; a value sweep does
-
-LFI was the only class that could be swept blind across 1,140 hosts, because the
-**parameter name is guessable** (`file`, `path`, `page`, `template`, `include`, `doc`,
-`document`, `load`) and the **signal is a differential** against a control value that
-cannot exist.  SQLi and XSS need a parameter that the application actually reads, so
-they need a harvested URL set first.
-
-Harvesting that set when the archive APIs are unreachable: gau and waybackurls both
-return nothing here (web.archive.org is not reachable from this egress), so the parameter
-set came from the ACTIVE crawl (katana with `-jc` over the app-like hosts) merged with the
-local corpora — 2,699 parameterised URLs over 62 hosts.  **Check whether the archive
-providers are reachable before you spend a pass on them.**
-
-### Reflection is a filter for SQLi, not for DOM XSS
-
-A DOM XSS sink can be fed by `location.hash` and never reach the server, so a
-server-side reflection triage cannot see it.  But for **SQLi** the reflection triage is
-exactly the right first filter: a parameter that is not reflected cannot be injected,
-because the value never reaches a statement.  4,210 (url, parameter) pairs were tested
-with a marker; 318 reflected; the SQLi grid then ran on those 318 only, which is small
-enough to be exhaustive and to read every result.
-
-### Pair every claim with a control that cannot exist
-
-The rule that saved this sweep, repeatedly:
-  * a path that cannot exist, on the same host, for "this route is gated";
-  * a parameter value that cannot exist, for "this field is not read";
-  * a same-length different marker, for "this is an echo, not a result";
-  * the smuggled request on its own, for "this is a desync, not a rejection".
-
-Every one of those controls caught a detector that was otherwise manufacturing
-candidates.  A sweep without controls is a generator of plausible-looking noise.
-
-### Read the error body before scoring the differential
-
-The 500-on-quote lead resolved into "Invalid module name" — a validator doing its job.
-The 404-on-quote lead resolved into "no results for this page" — a pagination parameter.
-The right first move on any odd status is to read the body and compare it with the
-impossible-value control, which takes one request and settles it.
-
-### A public product API is worth its own pass even when the front door is closed
-
-Three products in the untouched set were worth more than the whole parameter sweep:
-a **Matomo** analytics instance (visitor IPs in the store; the API answered 401 to every
-method, and its own login page shipped an `anonymous` token that unlocked nothing), a
-**ServiceNow** instance (every table API 401, the `sysparm_processor` dispatch 302 to
-login), and the **Eightfold/PCS-X** applicant-tracking system behind growthhub, whose
-route table was recovered from the bundle — including the client-supplied `domain`
-tenant selector and a Solr-backed job search whose filter field names turned out to be
-an allowlist of four.  A bundle read is how you find the identifiers the client chooses;
-no blind sweep finds those.
-
-### Recover a file you overwrote from the transcripts, not from the base
-
-`Copy-Item $src $dst` where `$dst` was the skill file and `$src` a lessons file
-**replaced** the skill instead of appending to it.  The recovery path that worked:
-`~/.claude/file-history` holds an exact copy of a file as it stood before each Edit/Write
-(snapshots are named by a hash, newest by mtime, identifiable by the YAML `name:` in the
-first lines), and the session transcripts hold every append as a shell command.  Start
-from the newest snapshot, replay only the operations dated after it, and identify the
-file by front matter — loose body markers match other skills.  `skills.zip` is an OLD
-export and is the wrong base.
-
-
----
-
 ## 2026-11-21 — the Cloud of Things app family, and how to read an obfuscated bundle
 
 ### L-APPFAMILY — one host, several apps, one API
@@ -3315,7 +1832,7 @@ and a shipped credential in a bundle is then published under any name in both.
 
 ## L-ACTUATOR-INDEX — read the actuator's index before assuming /env or /heapdump
 
-`GET /actuator` answering 200 is the *start* of the check, not the finding.  Spring Boot
+`GET /actuator` answering 200 is the *start* of the check, not the finding. Spring Boot
 publishes only the endpoints that are enabled, and the index's `_links` map says which:
 
 ```json
@@ -3353,7 +1870,7 @@ matches what was actually demonstrated.
 ## L-MOUNT-PREFIX — census the product, not the hostname
 
 A signature sweep over hostnames finds the product at the root and misses every instance
-that is **mounted under a path**.  Sweep the signature under the plausible mount points as
+that is **mounted under a path**. Sweep the signature under the plausible mount points as
 well — it costs one extra request per host per prefix and it is the difference between a
 census that is complete and one that is a sample.
 
@@ -3632,458 +2149,14 @@ proves the defect, not the takeover.
 
 <!-- 2026-11 cross-cutting lessons (appended by the *.roaming.telekom.net customer-premise slice) -->
 
-## General lessons (2026-11-23 — the roaming estate: one customer appliance, five management surfaces)
-
-### L-PREFILLED-LOGIN-FIELD — a form rendered with the account filled in has published that account
-
-A login page that renders `<input type="email" value="someone@corp.example"/>` to an anonymous
-visitor publishes the account identity: the person's name, their mailbox, and (read the copy) the
-account's **role**. The hard-coded `useState("<email>")` in the public bundle corroborates it. This
-is CWE-200/CWE-359 with a concrete target, and it pairs with a bounded credential check whose
-negative is reported honestly — the identity is public; the password is not.
-
-**Read the server-rendered HTML of every unauthenticated page, not only the bundle.**
-
-### L-CLEARTEXT-FIRST-CLASS-DOOR — measure three separate facts before filing a cleartext finding
-
-1. Is `http://` a full front door (same status, same length, same body as https://), or does it
-   redirect? 2. Is `Strict-Transport-Security` present? Absent ⇒ no browser upgrades the URL, so
-   the cleartext path is reachable by a link. 3. Is the **cookie** `Secure`? If it is, do **not**
-claim a session downgrade — claim the *credential* crossing the wire, and say the cookie was found
-`Secure`. Overclaiming one and under-stating the other is how a cleartext report gets closed.
-
-### L-TIMING-NEEDS-A-HASH — no separation, no claim
-
-A timing measurement proves the server reads a secret only if the malformed request is measurably
-cheaper than the well-formed one (the latter triggers the password hash). If both cost the same,
-the timing proves nothing — report that as a negative and claim only the transport.
-
-### L-WHERE-THE-ID-COMES-FROM — "the endpoint takes an id" is NOT a BOLA
-
-Read the client's own call first. If the body carries only `{state}` and no identifier, the server
-binds the user from the session and **there is no cross-user write to make** — appending
-`?userId=…` tests a parameter the server never reads and yields a "closed" that is closed for the
-wrong reason. The BOLA question is *where does the server get the principal*, not *does the
-endpoint accept an identifier*.
-
-### L-401-IS-THE-BASELINE — the control path must answer identically
-
-`401` on a path that **cannot exist** proves `401` is the API's baseline, and a `200` on one
-specific path is then a genuine anonymous read rather than a filter artefact. Conversely `404` for
-a nonexistent path while the real routes answer `403` proves the route is mounted. Keep the
-control in the harness, printed next to the real answer.
-
-### L-APP-HARDCODES-ITS-REDIRECT-URI — put the parameter on the APP endpoint, and try ten names
-
-The `Location` of an OIDC entry point is already an absolute IdP URL; appending `?redirect_uri=…`
-to *that* sends the parameter to the IdP, not to the app, and every answer looks like "the app
-ignored it". The request must be `GET /api/auth/oidc/login?redirect_uri=…`. Then try
-`redirect_uri, returnTo, return_to, callback, redirect, url, continue, target, dest, next` — the
-negative ("the app hard-codes its own redirect_uri; ten names changed nothing") is a reportable
-result that closes the finding.
-
-### L-ALL-CHUNKS-NOT-ONE-PAGE — the landing page's bundle is not the route table
-
-SPAs load route chunks lazily. The login page's chunks named 2 endpoints; a crawler
-(`katana -jc -jsl`) found the rest — the whole app was 5 endpoints. Read **every** chunk the
-crawler found, not the ones the landing page happens to load.
-
-### L-CUSTOMER-PREMISE-IS-NOT-OUT-OF-SCOPE — and the dynamic address is a fingerprint
-
-A `*.telekom.net` hostname CNAMEd onto a customer dynamic-DNS record (`myfritz.net`, TTL 60 s) is
-in scope by the hostname; the remediation owner is the customer, so say so. **Do not claim a
-takeover** — the record resolves to a live address; the honest claim is the dependency observation
-plus the fix (an authenticating control in front of the management surfaces). And the shared CNAME
-is a *fingerprint*: every hostname pointing at it is the same appliance, which is how a five-host
-slice got mapped in one pass. Different products on one appliance are **different remediation
-owners** — file them separately.
-
-### L-ECHOED-PARAMETER-VS-TERMINAL-REDIRECT — an echoed parameter is a lead, not a finding
-
-A redirect flaw needs the parameter honoured **where the browser is sent onward**. An IdP that
-copies your `redirect_to` into the request it forwards upstream has echoed a string — and the
-upstream usually ignores it. The decisive test is the **terminal redirect**: create the flow
-(`GET /auth/v1/authorize?provider=…&redirect_to=<attacker>` → note which parameter carries the
-attacker's host), then consume it with a **fake code**
-(`GET /auth/v1/callback?code=<fake>&state=<that state>`) and compare three answers — the
-attacker's flow, the site's own flow, and a random state (the control). Here the attacker's
-flow terminated on the **site's own URL**, exactly like the site's own flow, while the random
-state answered `bad_oauth_state` — the server **falls back to SITE_URL**, so there is no code
-interception and no open redirect.
-
-**Trace an echoed parameter to the terminal redirect before writing anything.**
-
-### L-SIGNUP-TRANSACTION-ROLLS-BACK — three answers prove a failed signup created NO account
-
-When a signup fails *after* it probably inserted the user (a mailer that cannot send the
-confirmation is the classic case), three cheap probes settle whether an account exists: the
-**second** signup for the same address ("already registered" ⇒ it committed); the **password
-grant** (`email_not_confirmed` ⇒ the user exists but is unconfirmed; `invalid_credentials` ⇒
-**no user was committed**); and a **deliverable mailbox** (the confirmation arrives ⇒ the flow
-works end to end). An API that answers `invalid_credentials` for a freshly "signed-up"
-address proves the **transaction rolled back** — the account is never created and no session
-is reachable by signing up. That upgrades a weak "we could not sign up" into a firm "no
-account is ever created", and it stops a later session re-running the same dead end.
-
-**Use a real, deliverable mailbox (mail.tm, mail.gw), not a disposable provider whose domain
-may be on a blocklist** — the two produce completely different answers, and the difference
-decides the finding.
-
-### L-FORGED-JWT — the control is a garbage token, and the secret list is short on purpose
-
-To test whether an API's JWT secret is weak, sign `{"role":"service_role"}` with a list of
-well-known secrets and send it. **The control is a garbage token, and it must produce the same
-refusal** (`PGRST301 "None of the keys was able to decode the JWT"`) as every forged token.
-A different answer for the garbage token would mean the refusal is about something else. 27
-candidates is enough to close the class: a Supabase instance whose secret is one of the
-well-known values would have been found by the first three.
-
-### L-403-IS-A-PATH-RULE — a 403 on every path is not "nothing here"
-
-A host that answers 403/404 on every path you try is a **path rule in front of something**,
-not an empty host. The productive follow-ups: look for the **siblings of the family** (they
-often reveal the real service by their redirect); read the 403 body; try the paths the product
-actually uses (`/realms/<realm>/.well-known/openid-configuration` for a Keycloak, not `/`);
-and check the control — if a path that cannot exist answers identically, the refusal is a
-blanket answer, not a per-route decision.
-
-### L-SELF-REGISTRATION-NEEDS-THE-CLIENTS-OWN-REDIRECT-URI
-
-Testing self-registration with a **foreign** `redirect_uri` answers `400`, which reads like
-"registration refused" and tells you nothing — the endpoint requires the client's OWN
-registered `redirect_uri`. With the right one, `We are sorry... Registration not allowed` is
-a real policy answer, and a rendered `kc-form-register` means registration is ON. (The
-account REST API's `401` is a session requirement, not the registration path — the console
-builds its registration URL in JS.)
-
-### L-PLACEHOLDER-CREDENTIALS — read the VALUE before calling it a credential
-
-A public bucket can hold a credential-SHAPED string that is a literal placeholder
-(`access_key="your ak"`, `project_id="projectID"`). Read the value before naming it a
-credential, check the surrounding file for template markers, and for a key archive read the
-ENTRY TAGS, never the key material — a Java `.jks` tag of 1 is a private key and 2 is a
-trusted certificate, so a `client.truststore.jks` with only tag-2 entries is public CA
-material, not a secret.
-
-### L-REFRESH-THE-BASELINE — a passive harvest goes stale, and the diff is the work list
-
-Re-run the enumeration and **diff it against the baseline**: filter to scope FIRST, then
-diff, then resolve with DoH (the box's DNS is flaky). The diff is what turns a stale list
-into a work list — and the baseline file must be kept, because it is what makes the next
-session cheap.
-
-### L-PROBE-THE-PATH-PREFIX — an IdP behind a prefix looks DEAD
-
-A Keycloak published under a path prefix answers `404` for every realm path at the root, so it
-reads as dead. One instance of the `admin-cli`-ROPC class was missed for exactly that reason
-and was live at **`/auth`** with two public realms and a public administration console.
-
-**Always probe these prefixes on a host that looks like an identity provider:**
-`''  /auth  /keycloak  /realms  /sso  /id  /iam  /oauth` — and the discovery path under each.
-The prefix is **per deployment**, so a census that only probes the root is incomplete.
-
-### L-A-200-IS-NOT-A-DISCOVERY-DOCUMENT — check the body, not the status
-
-A catch-all SPA answers **200 for every path**, so a realm census built on the status code
-counts every invented realm name as public. The tell is the body: a discovery document has an
-`issuer` field (matching the host), a catch-all does not. **200 *and* an issuer in the body**
-is the rule.
-
-### L-A-GATEWAY'S-REDIRECT-IS-A-POINTER — the consumer names the real IdP
-
-When an IdP is only reachable through a gateway, the gateway's authorization request names it —
-its `Location`, its `issuer`, its `client_id`. Two OAuth gateways that 303 everything to
-`/oauth/authorize` revealed an IdP (and its path prefix) that guessing never would have. **The
-client of an IdP is the cheapest way to find the IdP.**
-
-<!-- 2026-11-24 lessons: the fresh-enumeration sweep (a whole new host list, 326 titles) -->
-
-### L-SWEEP-THE-NEW-HOST-LIST-THREE-WAYS — one probe per class, not one per host
-
-A fresh enumeration (subfinder → scope filter → diff against the baseline → DoH → httpx) can
-yield hundreds of live hosts that no earlier session has seen. One probe per class over the
-whole list finds more than a hand-picked tour, and it costs minutes:
-
-| the class | the one probe | what it finds |
-|---|---|---|
-| identity providers | `/.well-known/openid-configuration` (the root!) **and** `/realms/<r>/.well-known/openid-configuration` under 8 prefixes | every OIDC provider, Keycloak or not — the root form finds the ones that are **not** Keycloak |
-| cleartext | `GET http://host/` (port 80) — a 200 that is not a redirect to https | a login or an app served in the clear (report 286's class) |
-| contract disclosure | `GET /openapi.json`, `/swagger.json`, `/api-docs` | the whole API map of a FastAPI/Spring service |
-| exposed services | `/api/v5/status` (EMQX), `/+CSCOE+/logon.html` (Cisco ASA), `/bin/querybuilder.json` (AEM), `/v1/metrics` (OTEL) | the classic exposed panels |
-
-Three rules that decide the output:
-
-* **the root discovery document and the `/realms/` one are different surveys.** A Keycloak
-  at a path prefix answers only the second; a Spring Authorization Server / ZITADEL / BoxyHQ
-  answers only the first. Sweeping only one shape misses half the estate.
-* **a 200 is not a discovery document** — check for the `issuer` in the body (see
-  L-A-200-IS-NOT-A-DISCOVERY-DOCUMENT).
-* **a 307 is a route; a 404 is not** (see L-A-307-IS-A-ROUTE).
-
-### L-AN-OPENAPI-SPEC-NAMES-ROUTES-NO-GUESS-FINDER-DID — read it before you probe
-
-A FastAPI service that publishes `/openapi.json` gives you the **exact route table, every
-parameter and every id-taking shape** — and, crucially, the **security model**: which
-operations carry `security` and which do not. One 26 KB spec turned "36 unknown routes" into
-a precise attack surface (thread/element/file ids = BOLA shapes; `/auth/header` = a header
-auth that might trust a client-supplied identity; `/auth/jwt` = the session-minting endpoint).
-
-Then read the **open-source framework's source** if the app is built on one. A Chainlit app's
-entire authentication contract — the session cookie's attributes, the CSRF exposure of
-`POST /set-session-cookie`, the exact construction of the OAuth redirect — lives in the
-framework's `server.py`, not in the app's bundle. Fetching it turns an inference into citable
-evidence.
-
-### L-A-THE-APP-MAY-BE-AN-OPEN-SOURCE-FRAMEWORK — name it, then read it
-
-When the bundle names a framework's client API (`stickyCookie`, `jwtAuth`, `headerAuth`,
-`passwordAuth` → Chainlit; `scale-*` components → the Sveltia scale kit; `cid`/`pocopilot`
-→ an OpenID product), the framework's own source is the fastest route to the app's real
-authentication behaviour — and it is public. Do that **before** guessing at the app's logic:
-it answers "is the session cookie validated?", "is there CSRF protection?", "where does the
-post-login redirect point?" without a single request.
-
-### L-THE-DIFFERENCE-BETWEEN-A-DEV-AND-A-PRODUCTION-SIBLING
-
-A host found by the enumeration is often the **test** deployment of a family whose **production**
-sibling has a different name (`test.pulsechat.telekom.net` ↔ `pulsechat.telekom.net`). The
-production sibling is where a finding counts, and it is often **not** in the enumeration
-(it is in the older baseline). **Always try the production form of the name** before you write
-a report about a dev host — and note that the two can differ: the test deployment redirected
-to a **preprod** origin, the production one to the default App Service hostname.
-
----
-
-## General lessons — 2026-11-24 (the credential-in-a-bundle session)
-
-### L-LIBDEFAULTS-ARE-THE-CREDENTIAL — a design-system package is a credential-distribution channel
-
-Two live credentials in one session were **not** the app's own configuration. They were the
-**defaults of a published internal library**, inlined into the bundle next to an accessor:
-
-```js
-const c2 = "https://…/telemetry",
-      f2 = "pk_2fa5bb98…";                       // the credential
-function m2(){ return globalThis?.__ODS_TELEMETRY_ENDPOINT__ || c2 }
-function g2(){ return globalThis?.__ODS_TELEMETRY_API_KEY__ || f2 }
-```
-
-The app **never sets the override**, so the defaults win. When a bundle carries a
-credential-shaped literal, ask:
-
-1. **Is it a default of a library?** Look for the neighbouring `const …="…"` pair and the
-   `globalThis?.__X__ || default` accessor. If the override variable is never set anywhere in
-   the app (check the HTML shell for an inline script, and the bundle for the assignment),
-   the default **is** the configuration.
-2. **Whose environment does the default point at?** A `dev.`/`stage.`/`localhost` default in a
-   production bundle is an environment mix — the app is calling a non-production service.
-3. **Whose environment does the credential belong to?** The same credential may be accepted
-   by the dev collector and refused by the production one (or the reverse). That tells you
-   both that the credential is live **and** which environment it is scoped to.
-
-The blast radius of such a finding is "every app that embeds the library", which is bigger
-than the app you found it in — but only the app you can demonstrate may be claimed.
-
-### L-CRED-LADDER — the status ladder is what separates a shape from a credential
-
-| request | answer | proves |
-|---|---|---|
-| no credential | `401` | the endpoint is gated |
-| a wrong credential | `403` | the answer is key-dependent |
-| the credential from the bundle | `2xx` | **it is live** |
-
-Three requests. A report that says "the bundle contains a key" without the ladder is
-asserting a shape, not a finding.
-
-### L-SCOPE-THE-GRANT — the grant sets the severity, so measure it
-
-For every published credential, measure: **live** (the ladder), **read-only** (write probes
-with an empty body — `403 "Read-only key"` vs `404 Cannot PUT /path` vs `2xx`), **environment
--scoped** (the same credential against the sibling environment), and **resource-bounded**
-(the other resources on the same API). Then scan **what the read returns** with counts
-only. A credential that reads one content corpus with no secrets and no PII is `C:L`; the
-same credential on an admin resource with user records is not.
-
-### L-CONTENT-LENGTH — a truncated download is not an absence of findings
-
-A credential sat at offset ~5.4 MB of a **5.5 MB** bundle; a 400 kB read made it look absent
-and turned a positive finding into a series of plausible-looking negatives. Read the file
-**whole**, **print its length** in the harness, and never report a regex miss as a negative
-without checking the length first. The same applies to the *sibling* bundles: a chunk list
-that came back empty because the pattern expected a leading `/` is a pattern bug, not an
-absence.
-
-### L-CROSSORIGIN-CORS-IS-THE-GATE — for a third-party API in the bundle, measure the CORS
-before claiming egress
-
-A production app that calls a third-party API with `withCredentials: true` looks like a
-credential-egress finding until you read the preflight:
-
-```
-OPTIONS <third-party>  Origin: https://<the production origin>
-  ACAO: <the production origin>  -> the browser WILL send the POST (and the credentials)
-  (no ACAO)                      -> the browser BLOCKS it; nothing leaves
-```
-
-Both answers were observed in one session: the dev telemetry collector reflected **any**
-origin, while the stage Gold Club API reflected **only** `http://localhost:3000`. The first
-gave an integrity finding; the second **removed** the credential-egress claim that would
-otherwise have been the headline.
-
-### L-BROWSER-IS-THE-PROOF — when the app's behaviour is guarded by a client-side flag, prove
-it with a browser, not with the minified source
-
-A guard written as `!!(typeof process<"u" && process.env.NODE_ENV)` is **false** in a browser
-(`"undefined" < "u"` is false), so a production build that relies on it silently runs the
-"development" behaviour. Capture the real requests in a headless browser and count them —
-that capture is citable evidence in a way a source reading is not.
-
----
-
-## General lessons — 2026-11-24 (the CNAME-takeover sweep)
-
-### L-CLAIMABILITY-BEFORE-TAKEOVER — a dangling CNAME is not a takeover until you check the IDENTIFIER
-
-A CNAME whose target no longer resolves is a **dangling DNS record**. It is a **takeover**
-only if a third party can **register the resource at that name** — and for half the
-providers, they cannot:
-
-| provider | the identifier | claimable by a third party? |
-|---|---|---|
-| S3 bucket | the bucket name | **YES** |
-| Heroku app | the app name | **YES** |
-| Azure App Service | `<name>.azurewebsites.net` | **YES** |
-| GitHub Pages | `<org>.github.io` | **YES** |
-| Netlify | `<site>.netlify.app` | **YES** |
-| Firebase Hosting | `<site>.firebaseapp.com` | **YES** |
-| Elastic Beanstalk | `<name>.<region>.elasticbeanstalk.com` | **YES** |
-| Shopify / Atlassian / Bitbucket / Pantheon / Ghost / Surge | the site name | **YES** |
-| **AWS ELB / ALB** | `<name>-<generated id>.elb.amazonaws.com` | **NO — the id is generated and never reissued** |
-| **CloudFront** | `d<hash>.cloudfront.net` | **NO — the hash is server-generated** |
-| **AWS API Gateway** | `d<id>.execute-api.<region>.amazonaws.com` | **NO** |
-
-So the sweep must **classify** each dangling record, not count it. In this sweep: 215 pairs,
-7 dangling candidates, **0 claimable** — the honest outcome, and the reason the class is
-closed rather than reported. A "takeover" claim on a provider-generated identifier is the
-classic false positive of this bug class.
-
-### L-TWO-RESOLVERS — one resolver's NXDOMAIN can be a glitch
-
-Before declaring a target dead, confirm with **two** resolvers (e.g. Cloudflare DoH and
-dns.google). A dead target is `NOERROR` with **no answer** (the name exists, the resource
-does not) or `NXDOMAIN` (the name is gone) — and a single resolver's answer is not proof.
-On a box whose own resolver is unreliable (this one), DoH is mandatory, and the *second*
-DoH provider is what makes the "the resource is gone" claim safe.
-
-### L-PARALLELISE-THE-SWEEP — a serial DNS sweep never finishes
-
-215 pairs × one DoH resolution each × a 12 s timeout = an hour of wall clock and no result.
-The same sweep with **12 threads and an 8 s timeout** finishes in minutes. Do the
-resolution phase in parallel first (one task per **distinct** target, not per pair), then
-the HTTP fingerprint phase only on the targets that resolved.
-
-### L-STALE-RECORDS-LEAK-THE-ACCOUNT-ID — the residue of a dangling record
-
-A dangling CNAME to `frontend-alb-16708360.eu-central-1.elb.amazonaws.com` publishes the
-**AWS account id** in clear text, plus the internal load-balancer naming convention and the
-region. That is **informational** (an account id is not a credential), but it is worth
-recording: it tells an attacker how many accounts and regions the estate spans and how the
-infrastructure is named — and it is a cheap way to enumerate the estate's AWS footprint from
-public DNS alone.
-
-
-### L-PUBLISHED-PACKAGE-IS-A-DEPLOYMENT-MAP -- read the vendor's own artifacts
-
-Passive DNS and certificate transparency find what is **certified**. A published package
-finds what is **deployed**, including the parts that never got a public certificate:
-
-* `npm search @<org>` / `npm view <pkg> readme` -- the README names the auth endpoint, the
-  plugin registry, the model gateway and the plugin marketplaces.
-* The `package.json` `repository` field and the `homepage` field name the source host.
-* **GitHub orgs**: `identity-iris-keycloak-charts` in the `telekom` org documented the whole
-  Keycloak estate's own HAProxy deny-listener + admin-ingress pattern and named a realm
-  (`rover`) that no realm sweep had found. The `values.yaml` defaults are the operator's
-  own template.
-* **Helm charts / docker-compose / terraform modules** shipped in the org's repos show the
-  internal service names, ports and config keys.
-
-Two rules: (a) **scope-check every host a README names**; (b) **the defaults in a chart are
-usually placeholders** (`changeme`, `not_secure_pwd`) -- a placeholder default is not a
-credential, and a report that claims it is gets closed. But the chart's *structure* is
-still a map: which realm is exposed, which ingress is denied, which client has which grant.
-
-### L-CLAIMABILITY-BEFORE-TAKEOVER -- a dangling CNAME is only a takeover if the id is user-chosen
-
-A dangling CNAME to a cloud provider is **not** a finding by itself. The resource
-identifier at the target must be **user-chosen** for the record to be claimable:
-
-* **CLAIMABLE:** S3 bucket names, Heroku app names, Azure apps/sites, GitHub Pages repos,
-  Netlify sites, Firebase projects, Elastic Beanstalk apps, Shopify, Atlassian.
-* **NOT CLAIMABLE:** an AWS ELB's numeric id (`frontend-alb-16708360`), a CloudFront
-  distribution hash, an API Gateway id, a GCP project number.
-
-Sweep the estate, find the dangling ones, then **classify each target's identifier** before
-writing a word. In this estate: 215 CNAME pairs, 150 distinct targets, 7 dangling
-candidates, 6 confirmed dead with two resolvers -- and **0 claimable**. The honest report is
-"0 takeovers; the residue is five AWS account ids in public DNS". Recording that negative is
-worth more than a false positive: it stops the next session from re-sweeping and from filing
-a takeover that will be closed as N/A.
-
-
-### L-THE-VENDORS-OWN-CHART-IS-A-MAP-OF-THE-ESTATE-IDENTITY-LAYER
-
-The published Helm charts of a large platform name its realms, its client ids, its
-internal hosts and its deny-rule pattern -- and they are on GitHub before they are in the
-program's scope list. In one hunt, `gateway-kong-charts` and `identity-iris-hydra-charts`
-named the realms (`rover`, `default`, `team-default`) with their **nids**, and the
-`kong-plugin-jwt-keycloak` source showed the JWT validator's rules (including that it
-**never checks `aud`**).
-
-Read a target's own charts, values.yaml and templates the way you read its bundles: the
-hosts, the realms, the admin-ingress pattern and the credentials are all in them. A
-`values.yaml` that says `password: changeme` is a placeholder -- but the *structure*
-around it (which realm is exposed, which ingress is denied, which client has which grant)
-is the roadmap.
-
-### L-MAKE-THE-PUBLISHED-ITEMS-ANSWER
-
-The catalogue pattern generalises past DNS: **a published inventory, a published
-directory, a published map of anything** is only a list until you make its entries
-behave differently from non-entries. Then, if the target is multi-tenant, compare the
-same request on **two tenants of different customers**: identical behaviour means the
-tenant boundary does not exist, and that is a finding a triager can act on.
-
-
-### L-THE-GRANT-MATRIX-OF-A-REALM
-
-When you find a realm (a Keycloak, a Hydra, an Ory), **read its discovery document for
-the grant list and the client inventory** and then run the matrix. Three things it hands
-you that nothing else does:
-
-1. **`scopes_supported` leaks the service-account inventory.** A realm that lists
-   `dih-sa-prod-<tenant>-<hash>-cs` and `dih-ca-TEST-<hash>-cs` publishes its own M2M
-   identities -- and a **test identity in production** is worth a note on its own.
-2. **`token_endpoint_auth_methods_supported` without "none"** means every client needs
-   authentication -- which tells you, before a single request, that the public-client
-   path is the only interesting one.
-3. **The HS256 entry in `id_token_signing_alg_values_supported`** is a standing
-   invitation to run the alg-confusion test -- on the **IDP side** AND on the
-   **jwt-bearer grant**, where the assertion is validated against the realm's own key.
-
-And the **scope of the test matters**: the realm's own realm-list may be served by a
-*tenant proxy* (`/api/swagger-ui/idp/1/`), which can be **WAF-blocked on some tenants and
-open on others** -- so probe the proxy on several tenants before concluding that the
-realm is unreachable. An edge control is not an auth verdict.
-
-
 ## 3.12 — Public container registries and Helm charts as a credential surface
 
 A public OCI/Docker registry that hosts an organisation's **own deployment artifacts** is a
 credential-dense surface, and it is systematically under-hunted because it is not "a web
-app".  The artifacts that leak credentials are the ones that *configure* something:
+app". The artifacts that leak credentials are the ones that *configure* something:
 
 * a **Helm chart image** -- the chart's `values.yaml`, its `templates/`, and especially any
-  `| default "<literal>"` or a bare `value: "<literal>"` in a deployment template.  A chart
+  `| default "<literal>"` or a bare `value: "<literal>"` in a deployment template. A chart
   that ships a credential in its default publishes it to **every consumer** and to **every
   mirror of the image**, and it is baked into the layer tarball where it stays readable
   forever.
@@ -4101,7 +2174,7 @@ Method that works:
 3. Pull the **layer tarballs**, not just the manifests, and read the files in full.
 4. For every credential-shaped literal: **measure its scope with a dead-key control**
    before you call it a finding.
-5. **Sweep the whole surface once and write the negatives down.**  A registry sweep that
+5. **Sweep the whole surface once and write the negatives down.** A registry sweep that
    covered 1 395 repositories produced exactly one live credential -- that number is the
    finding, and it tells the next hunter where NOT to look.
 
@@ -4125,332 +2198,36 @@ edc.vault.hashicorp.url=https://vault.cx.dih-cloud.com
 Two lessons, both target-agnostic:
 
 1. **A chart that ships a credential literal is a leak on every pull** -- the same shape as
-   report `299` (the `cost-analyzer` chart's live Google API key).  Sweep the chart
+   report `299` (the `cost-analyzer` chart's live Google API key). Sweep the chart
    registry for `value:` and `| default` literals, not just for the credential shapes.
-2. **The chart's default is not necessarily what is deployed.**  Before you claim it, send
-   the chart's value and a wrong value to the same gated route and compare.  For this estate
+2. **The chart's default is not necessarily what is deployed.** Before you claim it, send
+   the chart's value and a wrong value to the same gated route and compare. For this estate
    the answer was "identical on every host" -- the gate held, and the lead was CLOSED with a
    proof rather than filed on the strength of a public repository.
 
 ---
 
-## RECON LESSONS — 2026-11-28 (an estate-wide sweep of 118,367 names)
-
-### L-CN-MAP -- the CNAME chain is a map of SHARED infrastructure, and it is where the fan-out is
-
-Resolve with the CNAME chain, not just the address, and **group the hosts by their
-CNAME target**.  On one estate a single CNAME target carried **261 hosts** -- 261
-separately permissioned objects behind one endpoint, each of them a separate finding
-surface.  **The next-largest targets were a shared load balancer (41), a shared ingress
-(40) and a shared identity edge (39).**
-
-**One CNAME target == N surfaces.**  That is a better ratio than any wordlist.
-
-### L-SCOPE-GATE-THE-LIVE-LIST -- a "live host list" built from DNS is not a live list
-
-**72% of the resolved hosts on one estate were in an OUT-OF-SCOPE namespace** and were
-therefore never a surface at all.  The real in-scope live surface was **6,923 hosts**,
-not 27,496.  **Apply the scope filter to the RESOLVED SET, before it becomes a work
-list** -- and put the gate **before the first request**, because a sweep will find an
-out-of-scope host that is genuinely interesting (one did: a real Keycloak on
-`*.reverse.open-telekom-cloud.com`), and **a discovered out-of-scope host is a host you
-must not touch.**
-
-### L-UDP-DNS-BEATS-DOH -- and the NXDOMAIN rule matters more than the speed
-
-A DoH resolver answered **118,367 names at 4.3 names/second** -- **seven hours** -- because
-every query opens a new TLS connection and a name that does not resolve costs three round
-trips (the retry).  **A single A-query over raw UDP to `1.1.1.1` answers in ~20 ms with no
-handshake**, and the whole corpus resolved in **43 minutes**.
-
-**THE RULE THAT MAKES IT FAST, AND IT IS THE PART PEOPLE GET WRONG:** a **clean NXDOMAIN
-from every resolver is AUTHORITATIVE** -- four independent recursive resolvers agree the
-name does not exist -- and it must **NOT** fall back to DoH.  **Only a network error (a
-timeout, a truncated answer, a malformed packet) means "I do not know", and *that* is what
-falls back.**  With the wrong rule every one of the ~85% dead names pays for a DoH round
-trip.
-
-### L-DEAD-HOST-SHORT-CIRCUIT -- stop at the first silent request on a host
-
-A sweep that asks all N paths on every host costs **2N requests per host** (each with its
-control), and a host whose TCP connection is accepted but never answers **burns the full
-timeout on every one of them**.  **Stop at the first request that gets no HTTP answer at
-all** -- one request instead of 2N.  **A dead host is a REACHABILITY FACT, not a security
-verdict**: record it as unreachable, never as "safe".
-
-### L-IDENTITY-PROVIDERS-HIDE-BEHIND-PATH-PREFIXES -- probe every prefix
-
-On the same estate **half of the identity providers lived behind a path prefix** (`/auth`,
-`/keycloak`), and every root-only probe in that hunt's history had missed them.  Probe
-`/`, `/auth`, `/keycloak`, `/kc`, `/idp`, `/sso`, `/oidc`, `/iam` -- and **ask the control
-at EVERY prefix**, because a per-host catch-all test throws the whole host away.
-
-### L-HARVEST-THE-ESTATES-OWN-CONFIGURATION -- IT FINDS HOSTS, NOT JUST CLIENT IDS
-
-A **name-based inventory is blind to a namespace that appears only inside other hosts'
-pages.**  On one estate a **57-host namespace was missing from a 6 923-host live inventory
-and from a 58-instance identity-provider fleet** -- and it was found by **harvesting the
-client ids the estate publishes in its own `config.js`, portal bundles and swagger
-initialisers**: one of them carried the redirect_uri
-`https://auth.devops.telekom.de/auth/realms/Workbench/account/`, and that origin named a
-host the fleet had never heard of.
-
-**SO THE HARVEST IS NOT ONLY A SECRET HUNT -- IT IS A HOST ENUMERATION TECHNIQUE.**
-For every `client_id` / `redirect_uri` / `authority` / `issuer` / `api_base` the estate
-publishes, extract **the ORIGIN** it names and **resolve it**; a published origin is a host
-that exists, whether or not any name list ever contained it.
-
-**THE SAME HARVEST IS THE INPUT TO THE `redirect_uri` CLASS.**  A `redirect_uri` enumeration
-needs a **real client id** (a made-up one is answered "Client not found."), and the estate
-publishes its own client ids -- **so the harvest that finds the clients IS the one that
-finds the vulnerable registration.**
-
-### L-THE-CLIENT-EXISTENCE-ORACLE -- the realm answers before it authenticates
-
-A Keycloak realm's authorization endpoint answers **three different ways** for a client
-that exists, a client that does not, and a redirect that does not match -- **pre-auth, with
-no credential and no state created**.  That makes **client enumeration** and
-**`redirect_uri` enumeration** possible **without an account**, which is the one thing the
-OAuth discovery document does not give you (it lists endpoints, never clients).
-
-**USE THE PAIRS, NOT THE STATUS.**  A single request per (client, redirect) is enough:
-the **"Client not found."** page is the control, the **"Invalid parameter: redirect_uri"**
-page proves the client is in the realm and the redirect was rejected, and a **200 login
-page with the attacker's own redirect** proves the redirect was accepted.
-
-### L-ASSERT-THAT-YOUR-HARNESS-CAN-SEE -- before you believe a negative
-
-A negative result is only as good as the instrument that produced it.  **Before recording a
-class as CLOSED, prove the instrument was awake on the cases that SHOULD have fired.**
-The cheapest proof: **run the same check against a case you know the answer to** -- a
-registered `redirect_uri` that is accepted (it answers `302` to the registered origin) and
-a made-up client (it answers `400 "Client not found."`).  **If the harness cannot tell
-those two apart, it cannot tell a rejection from an acceptance either.**
-
-**AND PRINT THE RAW VALUE OF EVERY FIELD THE VERDICT DEPENDS ON.**  A table where the
-discriminating column is empty on every row is not a clean result -- it is a broken
-instrument that happens to produce a clean-looking table.
-
-### L-A-SWEEP-ROW-NEEDS-ITS-OWN-CONTROL - and the void count belongs in the report
-
-When one request is fired against many hosts or realms, **each row carries its own
-control** -- a made-up client id, a made-up realm, a made-up path -- **and the row is only
-reported when the control discriminates.**  A host that answers `302` to its own login page
-for **every** authorization request produces rows that are indistinguishable from a real
-realm's rows in the output; those rows are **void**, and **the count of void rows must be
-reported with the result** ("248 client registrations across **58** realms of 212"), because
-"across 212 realms" is a different and false claim.
-
-### L-SWEEP-THE-ESTATES-LIVE-ENDPOINTS - not the files you already have on disk
-
-A secret hunt that greps the **files already downloaded** finds what a *previous* session
-saved.  **It does not find what the estate publishes.**  Two different things.
-
-**The technique: ask every in-scope host for the paths an application publishes its
-configuration on** — `/config.js`, `/configuration/config.js`, `/config.json`,
-`/assets/config.json`, `/env.js`, `/assets/env.js`, `/settings.json`, `/runtime-config.js` —
-and read the **small** `200` bodies (a configuration document is a few hundred bytes to a few
-kilobytes; **skip anything over ~40 KB and it is not a config**).
-
-**What it found in one pass on a German telecom estate: 6 072 in-scope hosts x 6 paths =
-36 432 requests, and exactly ONE document carried a credential** — a staff training platform's
-public `config.json` with a third-party analytics API key, two Sentry DSNs and their project
-ids, a feature-flag client id, and its **end-to-end test configuration aimed at production**.
-**The same sweep is also a host-enumeration technique** — it is what surfaced a 57-host
-namespace that no name-based inventory had.
-
-**THE RULES THAT MAKE IT CHEAP AND CORRECT:**
-* **the scope gate runs BEFORE the first request** — this sweep is 36 432 requests, and one
-  out-of-scope host in there is one avoidable mistake;
-* **the script filters, the reader does not** — the script prints the hits with their context
-  and counts everything else; **never read 36 432 bodies into a context window**;
-* **a configuration document is the ONLY thing to read in full** — one document per host, and
-  the keys and values, not the file;
-* **check the value before calling it a credential** — a placeholder (`"clientSecret":"secret"`),
-  a masked string, a vendor's own demo key, and a value the vendor publishes by design (a
-  Sentry DSN's public half, a LaunchDarkly *client* id) are **four different things** and
-  only one of them is a finding.
-
-**AND THE VALUE OF A KEY MUST BE MEASURED, WHICH OFTEN CANNOT BE DONE AT ALL.**  If proving a
-key is live requires **one write to a third party's production service**, then **do not write**
-— say the key is published and that its reach was not proven, and score the finding on what
-was proved.  **The validation that issues no token: a CORRECT secret with a BOGUS scope
-answers `invalid_scope`, while a WRONG secret answers `invalid_client`.**
-
-### L-THE-RESOLVER-MUST-PROVE-ITSELF-BEFORE-YOU-BELIEVE-ITS-YIELD
-
-**When a sweep resolves tens of thousands of names, the resolver is an INSTRUMENT, and an
-instrument that was never proved against a control is a source of plausible fiction.**
-
-**THE FAILURE THAT ACTUALLY HAPPENED.**  The resolver's output loop was
-`zip(cands, ex.map(doh_a, sorted(cands)))` -- **`cands` was a SET and the map iterated a
-SORTED COPY**, so every name was paired with another name's answer.  It printed **"1 266
-live hosts"**; a second resolver returned **NXDOMAIN for every one of them**.  **The number
-was specific, actionable, and entirely false** -- and it was two minutes from being written
-into a report as data.
-
-**THE THREE MOVES, IN ORDER:**
-1. **THE CONTROL FIRST.**  Resolve a name that MUST resolve and a name that MUST NOT.
-   **If the control does not discriminate, stop -- a broken instrument produces no data.**
-2. **ONE ORDERED LIST ON BOTH SIDES.**  `order = sorted(cands)`, then
-   `zip(order, ex.map(fn, order))`.  **A set on one side and a sorted copy on the other is a
-   guess dressed as a pairing.**
-3. **RE-VERIFY EVERY HIT ON ITS OWN.**  Re-query each survivor singly, outside the map, and
-   **drop the ones that do not survive.**  This catches the entire "the answer belonged to
-   something else" class regardless of cause.
-
-**AND THE GENERAL RULE FOR EVERY SWEEP IN THIS SKILL: A HIT THAT WAS NOT RE-CHECKED
-INDEPENDENTLY IS NOT A HIT.**  It is a **lead** -- and leads get chased, not filed.
-
-### L-A-DEAD-NAME-IS-A-NEGATIVE-RESULT-ONLY-IF-YOU-CHECKED-TWO-RESOLVERS
-
-**A name that came out of a passive harvest does not resolve, often enough that "NXDOMAIN"
-is the normal case, not the interesting one.**  Passive corpora are years deep: a harvest of
-120 367 names included `moodle.t-systems.com`, `kanboard-isp.telekom.de` and
-`servicenow-prod.t-systems.com` -- **all three products whose owner has published CVEs** --
-**and all three are dead.**  Chasing a dead advisory host is time spent for nothing, and the
-deadness is itself a fact worth recording.
-
-**BUT: "THE BOX'S RESOLVER SAID NXDOMAIN" IS NOT A VERDICT.**  Flaky DNS has produced
-NXDOMAIN for hosts that resolve.  **A negative DNS result is only real when two independent
-resolvers agree** -- Cloudflare DoH and Google's DoH, or DoH plus a UDP query to a
-known-good nameserver.  **And a resolver with no control in the same run has not been proved
-to say anything at all.**
-
-### L-THE-VENDORS-OWN-ADVISORY-LIST-IS-A-PRODUCT-INVENTORY-AND-A-VERSION-ORACLE
-
-**When the target publishes its own security advisories, that page is worth more than most
-recon tools -- because it names the products the target OPERATES and the versions it
-patched.**  A 52-row advisory list of one operator named: a PHP CMS (reflected XSS), a
-learning platform (reflected XSS), a project-management app (path traversal, default
-`admin:admin`, and a **database-download feature that turns an admin session into the whole
-dataset**), an LDAP account manager (unauthenticated RCE), an asset manager (XXE), a
-ticketing platform (privilege escalation), a video platform (deserialisation RCE).
-
-**TWO THINGS TO TAKE FROM IT:**
-* **THE ADVISORY NAMES THE PRODUCT, SO THE HARVEST GETS A TARGET LIST FOR FREE.**  Grep the
-  passive corpus for the product names and the vendor names -- **but expect the named hosts
-  to be DEAD.**  The advisory is about a product in general; the harvested name is a
-  historical hostname.  **Resolve before you probe.**
-* **THE ADVISORY NAMES THE FIXED VERSION, WHICH IS THE PAYLOAD.**  "Fixed in 4.4.3" plus a
-  live host running 4.4.1 is a pre-auth finding.  **Do not guess the version -- read it out
-  of the advisory and then read it out of the host.**
-
-**AND THE BLOG IS ALSO A TECHNIQUE LIBRARY.**  The same site carried a post on **smuggling
-HTTP headers through reverse proxies** -- *"some of these methods were used to bypass
-authentication for critical internal applications"* -- which is a **direct instruction to
-test the estate for client-supplied identity headers** (`X-Forwarded-User`,
-`X-Auth-Request-User`, `X-SSL-Client-S-DN`): **if a proxy sets an identity header and fails
-to strip a client-supplied copy, the client becomes whoever it says it is.**
-
-**AND A LOCAL PRIVILEGE ESCALATION IS NOT A REMOTE FINDING.**  Several of those advisories
-were local privescs (a D-Bus method, a setuid helper, a storage daemon socket).  **Read the
-prerequisite line before chasing the CVE** -- "any *local* user" means the finding needs a
-shell on the box, and no HTTP endpoint will ever reach it.
-
-### L-THE-CERTIFICATE-NAMES-THE-HOSTS-THE-HARVEST-NEVER-SAW
-
-**When every passive source is exhausted, the estate's own TLS certificates are still a
-source of host names — and they are a source the passive APIs cannot reach.**
-
-**WHY.**  A certificate carries the SANs of the **sibling hosts on the same certificate**,
-and those siblings include the `admin.`, `api.`, `auth.`, `jupyterhub.` and `costagent.`
-names that a name-based inventory never sees, because a passive corpus holds whatever
-somebody happened to look up.  **A SAN sweep is one TLS handshake per host — no HTTP request
-at all.**
-
-**THE MEASURED YIELD, ON AN ESTATE WHOSE PASSIVE SOURCES WERE ALREADY EXHAUSTED:**  6 072
-live hosts, 3 927 handshakes answered, **3 357 distinct SANs**, and **10 names the hunt had
-never seen, 9 of which resolved** — each arriving with its certificate's whole SAN set, which
-named several more.
-
-**THE TWO TRAPS, AND BOTH OF THEM ARE THE SAME TRAP AS THE SNI BUG:**
-* **`getpeercert()` RETURNS `{}` UNDER `CERT_NONE`** — the certificate is not parsed at all
-  and `cert.get('subjectAltName', ())` is **silently empty**.  **The first run of this sweep
-  shook 3 925 hands and collected ZERO SANs and looked like a clean negative.**  **THE DER
-  HAS TO BE PARSED BY HAND** (`cryptography.x509.load_der_x509_certificate`).
-* **PROVE THE SWEEP ON A CONTROL FIRST** — one handshake against a host whose SANs you
-  already know, and **print them**.  A sweep that collects nothing must say whether it
-  collected nothing or whether it is broken.
-
-**AND THE DISCOVERED NAMES ARE A TARGET LIST, NOT LEADS.**  The sweep's output is only
-useful when each name is recognised: `auth.qa.gsus` was instantly recognisable as **the
-sibling of a host already on a filed report**, and that recognition *was* the finding.
-
-### L-AN-ENUMERATION-THAT-KEEPS-ONE-FLAVOUR-MISSES-THE-OTHERS
-
-**A host inventory built from ONE label shape is not an inventory of the estate.**  The
-`gsus` identity estate publishes three authentication hosts — `auth.sand.gsus`, `auth.qa.gsus`
-and `auth.dev.gsus` — and **a census that only ever met the `sand` flavour filed one host and
-missed two, with the identical defect still running on them.**
-
-**THE GENERAL RULE:** before believing that a class is closed on an estate, **enumerate the
-estate's FLAVOURS, not its hosts.**  The flavour is the first label (`sand`, `qa`, `dev`,
-`prod`, `preprod`, `uat`, `test`, `review`, `stable`, `canary`) and the same deployment is
-usually published under several of them.  **The remediation gap is the finding**: a ticket
-that names one hostname fixes one hostname.
-
-**AND THIS IS ALSO THE ANSWER TO "IS THIS A DUPLICATE?"**  For a class the programme has
-already filed, the question is not *"is the class new?"* (it never is) but **"are these HOSTS
-new?"**  — and the way to answer it is to grep the filed report for the host string
-directly, which takes seconds and is decisive.  **A finding on a host that no report names,
-of a class a report has already filed, is a legitimate new report** — and the report must say
-which report it is a sibling of, and exactly how the earlier report's remediation would miss
-it.
-
-### L-A-SWEEP-THAT-RETURNS-ALL-ZEROS-IS-SUSPECT-UNTIL-ITS-OWN-REQUEST-BUILDING-IS-PROVEN
-
-**Before you write "0 of N hosts were vulnerable", prove your sweep was capable of finding
-one.**  A sweep whose every row is a zero is the signature of a harness that asked nothing.
-
-**THE THREE CHECKS, IN ORDER:**
-1. **THE DURATION.**  `N` requests at a `t`-second timeout across `c` threads cannot finish in
-   less than `N x t / c`.  A sweep that finishes **faster than its own arithmetic allows** did
-   not make the requests.
-2. **THE ERROR DISTRIBUTION.**  Print `status` + error text for every row *before* any
-   verdict.  Rows that all carry the same exception message are a harness failure, not a
-   target verdict — and that message is usually sitting in the very field the verdict filter
-   throws away (`status == 0` rows are invisible to a "did it answer X?" filter).
-3. **THE POSITIVE CONTROL.**  Point the same code path at a host **already known to exhibit
-   the behaviour** and confirm it comes back.  A harness that cannot reproduce its own
-   known-good case cannot be used to publish a negative.
-
-**AND THE CHANNEL IS PART OF THE HARNESS.**  When the verdict is an out-of-band callback,
-prove the channel live *before* the sweep — a positive control that MUST call back and a
-negative control that MUST NOT — and read the OOB domain off the **running client's own
-startup output** rather than assuming it.  **"0 callbacks" read from a stale log is a dead
-channel, not a negative**, and it is indistinguishable from the real answer.
-
-**THE GENERAL FORM: A NEGATIVE IS A CLAIM ABOUT THE TARGET AND IT COSTS EXACTLY AS MUCH
-EVIDENCE AS A POSITIVE.**  Without the positive control, the negative has not been earned.
-
-**AND BUILD THE URL, THEN ENCODE IT.**  `'...url=https%3A%2F%2F%s'` is not a format string —
-`%3A` is read as a conversion spec and raises `unsupported format character 'A'`, so every
-request dies before it is built, and the swallowed exception is indistinguishable from an
-unreachable host.  `urllib.parse.quote(url, safe='')` on the finished URL, passed as a `%s`
-argument.
-
 ## L-A-SWEEP-THAT-RETURNS-ALL-ZEROS-IS-SUSPECT-UNTIL-ITS-OWN-REQUEST-BUILDING-IS-PROVEN (2026-11-28)
 
 **A sweep that returns 0 rows has usually not proved a negative — it has proved that its own
-requests were never built.**  `'...url=https%3A%2F%2F%s%s'` is not a format string: `%3A` is
+requests were never built.** `'...url=https%3A%2F%2F%s%s'` is not a format string: `%3A` is
 read as a conversion spec and raises `unsupported format character 'A'`; the exception is
 swallowed into `status = 0`; and a `status = 0` row is invisible to a "did it answer X?"
 filter — so the sweep reports a clean zero over a corpus it never touched.
 
 **PROOF THE REQUEST-BUILDING FIRST:** print one finished URL and fetch it by hand before
-reading any result table.  **And a percentage sign in a URL literal makes a sweep ask
+reading any result table. **And a percentage sign in a URL literal makes a sweep ask
 nothing at all** — build the URL, then `urllib.parse.quote(url, safe='')`, then pass it as a
 `%s` argument.
 
 ## L-A-A-SUBSET-OF-A-PRIOR-REPORT-S-HOST-SET-IS-NOT-A-NEW-FINDING (2026-11-28)
 
-**A finding is a set of ASSETS, not a set of numbers.**  Before a report gets a number,
+**A finding is a set of ASSETS, not a set of numbers.** Before a report gets a number,
 compute `|new_hosts − (prior_report_hosts ∪ …)|` against the **closest prior report** — and
 **read the prior host lists from their own machine-readable files** (the census, the
 harness, the JSON result), not from memory.
 
-**If the difference is zero, the finding is filed.**  A draft that re-measured 153 hosts
+**If the difference is zero, the finding is filed.** A draft that re-measured 153 hosts
 already covered by two earlier reports (100 %, with the 17 it called "new" being the prior
 report's 17 **by name**) was **withdrawn**, not filed — and the score it had inflated to 7.5
 over the earlier 5.3 was **inflation by double-counted scale**.
@@ -4465,17 +2242,17 @@ written a summary, not a finding** — read its *related* section, not only its 
 ## L-A-READ-THE-ERROR-PAGE-THE-STATUS-IS-NOT-THE-VERDICT (2026-11-28)
 
 A response carrying a `400` and a 19 999-byte themed error page is **not a negative — it is
-an UNREAD verdict**.  A verdict function that looked for markers matched **none of its own
+an UNREAD verdict**. A verdict function that looked for markers matched **none of its own
 markers**, because the platform rendered the message inside its own themed template
-(*"Registration not allowed"*).  **Strip the markup, collapse the whitespace, and read the
-sentence a human would see.**  The same applies to a control flow, a WAF page, and a
+(*"Registration not allowed"*). **Strip the markup, collapse the whitespace, and read the
+sentence a human would see.** The same applies to a control flow, a WAF page, and a
 framework's error document.
 
 **And a GENERIC error message cannot tell a sound gate from a broken one** — four forged
 tokens (not-a-token, `alg=none`, `HS256` with a wrong secret, and a **well-formed `RS256`
-with a wrong key**) all answered the same `403 "Failed to decode token"`.  **The
+with a wrong key**) all answered the same `403 "Failed to decode token"`. **The
 discriminator is the forgery that is structurally PERFECT**: it reaches the signature path,
-so the same error proves the signature **is** checked.  **Always include a well-formed token
+so the same error proves the signature **is** checked. **Always include a well-formed token
 signed with the wrong key in the matrix** — without it, a broken gate and a sound gate look
 identical.
 
@@ -4483,7 +2260,7 @@ identical.
 
 An unthrottled password-grant surface on a realm with a **published** user directory is a
 *blind* attack until something tells the attacker **which usernames exist** — and **the only
-source of that is self-registration.**  **Probe the registration endpoint before writing the
+source of that is self-registration.** **Probe the registration endpoint before writing the
 chain**, on **both** the realm and **any in-scope proxy** for it, and read the page's prose:
 the registration form (usable) · *"Registration not allowed"* (closed) · *"Invalid
 parameter"* (**the parameter was wrong — not a verdict on the policy**, so re-probe with a
@@ -4493,15 +2270,15 @@ client id that exists in that realm before concluding anything).
 
 **AN APPLICATION MOUNTED UNDER A PATH PREFIX ANSWERS 404 FOR EVERY ROOT PATH** — so a census
 that probes `/realms/master`, `/api/v1/…` or `/swagger.json` concludes "nothing here" and
-moves on.  **THE CLASS HAD NEVER BEEN SWEPT ESTATE-WIDE**, and the sweep (263 hosts × 23
+moves on. **THE CLASS HAD never BEEN SWEPT ESTATE-WIDE**, and the sweep (263 hosts × 23
 prefixes = 12 361 requests) left **exactly one** instance unaccounted for.
 
-**THE METHOD: PROBE THE PREFIXES.**  Take the host set, take a prefix list, and join every
+**THE METHOD: PROBE THE PREFIXES.** Take the host set, take a prefix list, and join every
 prefix to the two paths that answer on a real instance — **plus a ROOT CONTROL on every
-host**, so a root-mounted instance is told apart from a path-mounted one.  **THE VERDICT IS
+host**, so a root-mounted instance is told apart from a path-mounted one. **THE VERDICT IS
 THE BODY: A GENERIC JSON ERROR IS NOT A PRODUCT SIGNATURE** (a Spring Boot app answers
 `{"error":"Unable to find matching target resource method"}` for EVERY unknown path — **305 of
-332 raw hits were Spring**).  **THE STRICT SIGNATURE IS THE PRODUCT'S OWN** (`"HTTP 405 Method
+332 raw hits were Spring**). **THE STRICT SIGNATURE IS THE PRODUCT'S OWN** (`"HTTP 405 Method
 Not Allowed"`, `RESTEASY00x`, a realm document).
 
 **AND THE TWO GATES THAT TURN A SWEEP INTO A FINDING:**
@@ -4516,13 +2293,13 @@ control, and a fix scoped to the production hostnames is shown to leave the dev 
 
 ## L-A-A-USERNAME-ORACLE-NEEDS-AN-ALIAS-THAT-CANNOT-EXIST (2026-11-28)
 
-**A CLAIM THAT "THIS IDENTIFIER EXISTS" MUST BE TESTED AGAINST AN IDENTIFIER THAT CANNOT
-EXIST** — the negative control.  **WITHOUT IT, A CONTROL BUILT ON A MALFORMED REQUEST (A BAD
+**A CLAIM THAT "THIS IDENTIFIER EXISTS" must BE TESTED AGAINST AN IDENTIFIER THAT CANNOT
+EXIST** — the negative control. **WITHOUT IT, A CONTROL BUILT ON A MALFORMED REQUEST (A BAD
 CSRF, A MISSING FIELD, A WRONG CONTENT-TYPE) READS AS "THE IDENTIFIER DOES NOT EXIST"**, and
-the finding becomes a measurement artefact.  **THE REFUTED CASE, MEASURED:** the marker
+the finding becomes a measurement artefact. **THE REFUTED CASE, MEASURED:** the marker
 element was emitted for **every** alias; the next-stage form was served for **any** alias,
 including one that cannot exist; the timing did not separate them (**1.09×**); and the
-next-stage answer was identical for all four aliases.  **THE REAL DISCRIMINATOR WAS THE CSRF
+next-stage answer was identical for all four aliases. **THE REAL DISCRIMINATOR WAS THE CSRF
 TOKEN** — and the "invalid identifier" control had been an **invalid-CSRF request**.
 
 **AND COMPARE WITHIN THE SAME DEPLOYMENT:** the three deployments answered the same page at
@@ -4533,108 +2310,108 @@ comparing across deployments manufactures a false "three shapes".
 
 ## L-A-A-A-WAF-BYPASS-VERDICT-IS-THE-BODY-NOT-THE-STATUS (2026-11-29)
 
-**An edge rule that returns `403` is not a wall, it is a STRING MATCHER.**  Every path-canonicalisation
+**An edge rule that returns `403` is not a wall, it is a STRING MATCHER.** Every path-canonicalisation
 disagreement between a proxy and an origin is a potential bypass — the classic set is **realm-name
 case variation**, **the URL matrix parameter (`;`)**, **the encoded slash**, **the backslash**,
 **the double slash**, **the dot-segment**, **the encoded dot**, **the null byte**, and **the
 trailing semicolon-parameter**.
 
-**THE VERDICT IS THE BODY, AND THE BODY MUST CARRY WHAT THE PATH PROMISED.**  A bypass is a path
+**THE VERDICT IS THE BODY, AND THE BODY must CARRY WHAT THE PATH PROMISED.** A bypass is a path
 that returns **the application's own answer** — the console page, a Keycloak document, a token
-endpoint that evaluates the credential.  **A 400, a 403, a 404 and a 502 are ALL NOT-BYPASSES,
+endpoint that evaluates the credential. **A 400, a 403, a 404 and a 502 are ALL NOT-BYPASSES,
 however interesting they are** — and the reason matters, because it is the reason the triager will
 give:
 
-* **the edge's own 400/404** — the edge rejected the malformed path EARLIER IN THE PIPELINE.  It
-  carries none of the content the path promised.  **The gate did not open; the request never got
+* **the edge's own 400/404** — the edge rejected the malformed path EARLIER IN THE PIPELINE. It
+  carries none of the content the path promised. **The gate did not open; the request never got
   to the thing behind it.**
-* **the upstream's 502** — the request REACHED the application and the application FAILED.  Still no
-  content.  **A 502 is a signal to chase, not a finding.**
+* **the upstream's 502** — the request REACHED the application and the application FAILED. Still no
+  content. **A 502 is a signal to chase, not a finding.**
 * **the application's own 404** — **this is the interesting one: the edge rule WAS bypassed and the
-  application WAS reached.**  But if the thing you wanted is still not there (the realm name is
+  application WAS reached.** But if the thing you wanted is still not there (the realm name is
   **not case-folded**, so `/realms/Master/` reaches the app and the app says "Realm not found"), then
   **the console was not reached and there is no finding.**
 
-**AND THE HARDENING IS REAL — DO NOT REPLAY A BYPASS THE VENDOR HAS FIXED.**  Modern Keycloak
+**AND THE HARDENING IS REAL — do not REPLAY A BYPASS THE VENDOR HAS FIXED.** Modern Keycloak
 deployments **validate the path themselves** and answer:
 `{"error":"invalidCharacter","error_description":"Request path contains invalid character ';'"}`
 and `{"error":"missingNormalization","error_description":"Request path not normalized"}`.
 **A report-215-style "the matrix parameter bypasses the deny rule" is DEAD on every deployment that
-validates its own path** — and the modern deployments are the majority.  **Check the deployment's
+validates its own path** — and the modern deployments are the majority. **Check the deployment's
 generation before you build a report on a canonicalisation trick.**
 
 ## L-A-A-A-THREE-STRIKES-ON-A-FLAKY-SIGNAL (2026-11-29)
 
-**A 502 that becomes a 403 on the re-run was never a signal.**  In an 8 624-request bypass sweep the
+**A 502 that becomes a 403 on the re-run was never a signal.** In an 8 624-request bypass sweep the
 only host whose answer differed from its control was a **leading-backslash form that returned
 `502 "Server Error"`** on the three `pasm.gc` hosts — which reads exactly like "the edge no longer
-answers this path, the upstream does".  **A RE-RUN ANSWERED A CONSISTENT 403: THE FIRST 502 WAS
+answers this path, the upstream does". **A RE-RUN ANSWERED A CONSISTENT 403: THE FIRST 502 WAS
 TRANSIENT UPSTREAM FLAKINESS.**
 
-**THE RULE: a signal that does not reproduce is not a signal.**  Re-run every anomaly at least
+**THE RULE: a signal that does not reproduce is not a signal.** Re-run every anomaly at least
 **twice**, and on a **different worker and a different connection**, before it is allowed to become a
-lead.  **A one-shot 502/503/timeout is the most common false positive in edge-rule work**, because
+lead. **A one-shot 502/503/timeout is the most common false positive in edge-rule work**, because
 an upstream that is momentarily unhealthy answers exactly as if a gate opened.
 
 ## L-A-A-A-FOLLOW-THE-REDIRECT-BEFORE-CALLING-IT-A-BYPASS (2026-11-29)
 
-**A 3xx IS A STEP IN THE FLOW, NOT THE END.**  The dot-segment and dot-dot forms answered
+**A 3xx IS A STEP IN THE FLOW, NOT THE END.** The dot-segment and dot-dot forms answered
 **302 with an EMPTY body**, pointing back at the canonical (blocked) path — **and following the
-redirect returns the same 403.**  So the harness that only compared the FIRST response would have
+redirect returns the same 403.** So the harness that only compared the FIRST response would have
 counted two "bypasses" that are in fact the edge normalising the request and then blocking it.
 
-**Follow the redirect, and record the FINAL status AND the FINAL body.**  **A redirect that lands
+**Follow the redirect, and record the FINAL status AND the FINAL body.** **A redirect that lands
 back on the blocked path is not a bypass either** — the gate held.
 
 ## L-A-A-A-A-VOCABULARY-THAT-IS-THE-WRONG-NOUN-IS-NOT-A-SWEEP (2026-11-29)
 
 **A 99 959-name corpus of HOSTNAME LABELS (`reverse`, `trap`, `uat-trap`, `caas-t3413`) is not a
-realm-name vocabulary.**  Feeding it to a realm census means 26 hosts x 100 000 requests of noise
+realm-name vocabulary.** Feeding it to a realm census means 26 hosts x 100 000 requests of noise
 and a budget that dies before the first real realm is found.
 
 **The right vocabulary is what the ESTATE ITSELF NAMES:** the realm names in the filed reports,
 the realm names in the live corpus (paths like `/realms/<name>`), and the built-ins — **50 names
-instead of 99 959, every one of them a realm the estate actually names.**  **When you harvest a
+instead of 99 959, every one of them a realm the estate actually names.** **When you harvest a
 corpus, CHECK WHAT NOUN IT IS BEFORE YOU SPEND IT.**
 
 ## L-A-A-A-A-CENSUS-NEEDS-A-UNIVERSE-SHAPED-CONTROL (2026-11-29)
 
-**A census that has no control that CANNOT EXIST has not been proven to discriminate.**  The realm
+**A census that has no control that CANNOT EXIST has not been proven to discriminate.** The realm
 census must include one name shaped like a realm but impossible (`zzz-realm-does-not-exist-9x7`)
-and that name **must not appear**.  **The same goes for the client probe:** a made-up `client_id`
+and that name **must not appear**. **The same goes for the client probe:** a made-up `client_id`
 (`zzctrl-no-such-client-9f2b`) proves the realm is real and the path is right before any real
 client is asked about.
 
 **AND THE THREE-VALUED VERDICT IS WHAT MAKES A PER-CLIENT POLICY READABLE:**
 `invalid_grant` = **the grant RAN** · `unauthorized_client` = **the client EXISTS but may not use
-the grant** · `invalid_client` = **the client does not exist**.  **In Keycloak the OAuth2 password
+the grant** · `invalid_client` = **the client does not exist**. **In Keycloak the OAuth2 password
 grant is a PER-CLIENT policy**, so a sweep that only asks about `admin-cli` learns nothing about a
-realm's own business clients — and **`unauthorized_client` is the ONLY answer that proves a client
+realm's own business clients — and **`unauthorized_client` is the only answer that proves a client
 exists.**
 
 ## L-A-A-A-A-A-CENSUS-IS-ONLY-AS-WIDE-AS-ITS-VOCABULARY (2026-11-29)
 
 **A REPORT THAT SAYS "I CHECKED N NAMES" HAS PROVED NOTHING ABOUT THE NAMES IT DID NOT CHECK.**
 A filed report stated that a Keycloak instance carried **one** realm, with the note *"21 realm
-names probed"*.  **Re-running the census with 22 003 names and a control name found THREE
+names probed"*. **Re-running the census with 22 003 names and a control name found THREE
 realms** — the third with its own signing key, a public administration console and a running
 password grant.
 
 **SO BEFORE FILING ANY CENSUS-BASED NEGATIVE, ASK WHAT THE LIST WAS AND WHETHER A WIDER ONE
-EXISTS.**  The hunt's harvested corpus is two to three orders of magnitude larger than a
-hand-written list.  **AND PUT A UNIVERSE-SHAPED CONTROL IN EVERY CENSUS** — one name shaped like
+EXISTS.** The hunt's harvested corpus is two to three orders of magnitude larger than a
+hand-written list. **AND PUT A UNIVERSE-SHAPED CONTROL IN EVERY CENSUS** — one name shaped like
 the thing that cannot exist — **and assert it does not appear.**
 
 **THE DISCRIMINATOR IS THE BODY, NOT THE STATUS**: a realm that does not exist answers
 `404 {"error":"Realm does not exist"}`; a client that does not exist answers
-`401 {"error":"invalid_client"}`.  **On some hosts every client answers `unauthorized_client`,
+`401 {"error":"invalid_client"}`. **On some hosts every client answers `unauthorized_client`,
 and there that error proves NOTHING** — so the state is *unmeasurable* and no claim may be made.
 
 ## L-A-A-A-A-A-THE-REDIRECT-TARGET-IS-THE-APPLICATION-S-OWN-LOGIN-PAGE (2026-11-29)
 
 **When an application builds a redirect target from a client-supplied host header, the client
 chooses where the browser goes — and on a LOGIN PAGE that is a phishing primitive, not an open
-redirect.**  **THE PROOF THAT THE HOST PORTION IS THE CLIENT-SUPPLIED PART IS THE APPLICATION'S
+redirect.** **THE PROOF THAT THE HOST PORTION IS THE CLIENT-SUPPLIED PART IS THE APPLICATION'S
 OWN PORT STILL BEING IN THE URL**: an application that builds `scheme://<host>:<its own
 port><path>` leaves the port alone, so a changed host with an unchanged port can only mean the
 host was the client's.
@@ -4646,7 +2423,7 @@ that **already contains the string** → **the control** (no header) must not co
 signal that **reproduces once** → **two distinct markers**.
 
 **MARK WITH AN RFC 2606 `.invalid` NAME** — it can never resolve, so nothing is ever sent to a
-third party.  **AND CHECK THE BODY FOR A SECOND DELIVERY MECHANISM** — a
+third party. **AND CHECK THE BODY FOR A SECOND DELIVERY MECHANISM** — a
 `<meta http-equiv="refresh">` to the attacker's host survives a client that ignores `Location`.
 
 ## L-A-A-A-A-A-A-NUMBER-APPEARING-SOMEWHERE-IN-A-PAGE-IS-NOT-A-TEMPLATE-EVALUATION (2026-11-29)
@@ -4655,12 +2432,12 @@ third party.  **AND CHECK THE BODY FOR A SECOND DELIVERY MECHANISM** — a
 EVERY ONE INSPECTED WAS JUNK** — an object-storage bucket listing whose XML contained `49`, a
 403 "Access Denied" page whose *reference number* contained `49`, a WAF block page.
 
-**THE VERDICT MUST BE POSITIONAL**: take the bytes that PRECEDE the marker in the control
+**THE VERDICT must BE POSITIONAL**: take the bytes that PRECEDE the marker in the control
 response; the payload response must contain **that exact run of bytes** with the **evaluated
-result in the marker's place**.  **AND THE RESPONSE MUST BE A `200`** — a WAF block and an error
+result in the marker's place**. **AND THE RESPONSE must BE A `200`** — a WAF block and an error
 page are the edge and the application *refusing* the request.
 
-**AND THE ENGINE MATRIX MUST BE SENT IN FULL** — `{{7*7}}` does nothing on Freemarker,
+**AND THE ENGINE MATRIX must BE SENT IN FULL** — `{{7*7}}` does nothing on Freemarker,
 Velocity, ERB or Thymeleaf, so a sweep that only sends one syntax reports a clean estate on
 hosts that are wide open:
 
@@ -4671,5 +2448,5 @@ hosts that are wide open:
 ```
 
 **AND THE REFLECTION CENSUS COMES FIRST** — a payload sent to a host that does not reflect it
-proves nothing.  **AND THE REFLECTED VALUE MUST BE IN THE MARKER'S SLOT**, not merely somewhere
+proves nothing. **AND THE REFLECTED VALUE must BE IN THE MARKER'S SLOT**, not merely somewhere
 on the page.

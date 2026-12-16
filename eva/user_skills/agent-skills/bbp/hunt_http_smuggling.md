@@ -5,6 +5,9 @@ description: 'Hunt HTTP request smuggling (CL.TE, TE.CL, H2.CL, H2.TE). Cause: f
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, smuggler, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_http_smuggling.md`.
+
 ## 17. HTTP REQUEST SMUGGLING
 > Lowest dup rate. $5K–$30K. PortSwigger research by James Kettle.
 
@@ -44,15 +47,15 @@ The classic CL.TE / TE.CL payloads are NOT universally exploitable in 2026. Mode
 | **Nginx ≥ 1.21** | NO | NO | partial (H2 ingress) | partial | RFC-strict; rejects CL+TE with HTTP 400. Verified locally on Nginx 1.27 — all 9 documented variants killed by front-end ([docs/verification/phase2h-smuggling-cachepoison.md](../../docs/verification/phase2h-smuggling-cachepoison.md)). |
 | **Caddy 2.x** | NO | NO | — | — | Hardened by default |
 | **Envoy ≥ 1.20** | NO | NO | partial | partial | Hardened in most paths |
-| **HAProxy ≤ 2.4** | ✓ | ✓ | — | — | **Vulnerable**, see CVE-2021-40346 |
-| **AWS ALB + specific upstream** | partial | partial | ✓ | ✓ | Several disclosed-paid reports 2022-2024 |
-| **Cloudflare → S3 / Lambda chains** | — | — | ✓ | ✓ | H2-downgrade attacks remain viable |
-| **Older F5 BIG-IP (TMM < 16)** | ✓ | — | — | — | Vendor advisories |
-| **Citrix ADC / NetScaler (older firmware)** | ✓ | ✓ | — | — | Disclosed in 2020-2022 |
-| **Squid 3.x** | ✓ | — | — | — | Older deployments |
-| **Apache Traffic Server (older)** | ✓ | ✓ | ✓ | ✓ | PortSwigger research |
+| **HAProxy ≤ 2.4** | Yes | Yes | — | — | **Vulnerable**, see CVE-2021-40346 |
+| **AWS ALB + specific upstream** | partial | partial | Yes | Yes | Several disclosed-paid reports 2022-2024 |
+| **Cloudflare → S3 / Lambda chains** | — | — | Yes | Yes | H2-downgrade attacks remain viable |
+| **Older F5 BIG-IP (TMM < 16)** | Yes | — | — | — | Vendor advisories |
+| **Citrix ADC / NetScaler (older firmware)** | Yes | Yes | — | — | Disclosed in 2020-2022 |
+| **Squid 3.x** | Yes | — | — | — | Older deployments |
+| **Apache Traffic Server (older)** | Yes | Yes | Yes | Yes | PortSwigger research |
 | **Apache mod_proxy_ajp → Tomcat** | — | — | — | — | Cross-protocol HTTP→AJP desync (CVE-2022-26377); smuggled request is opaque to the WAF and reaches internal AJP admin/status paths that lack the external auth controls |
-| **Custom Python / Go proxies** | ✓ | ✓ | — | — | Frequently miss RFC enforcement |
+| **Custom Python / Go proxies** | Yes | Yes | — | — | Frequently miss RFC enforcement |
 
 ### Operator fingerprint quick-check
 
@@ -82,4 +85,4 @@ The highest-impact smuggling outcome needs no per-victim interaction. Instead of
 - **`hunt-idor`** — Smuggling attaches the NEXT user's session cookies to an attacker-controlled request path. Chain primitive: smuggle `GET /api/me HTTP/1.1` with no cookies → backend pairs it with the next legitimate user's incoming connection cookies → victim's session cookie attached to attacker's smuggled request → attacker reads the response containing victim's PII/tokens.
 - **`hunt-xss`** — Smuggling injects XSS payloads into the response stream of the next victim without ever appearing in a URL parameter. Chain primitive: smuggled request body contains reflected payload that the backend renders into the next response in the queue → next visitor to `/` receives attacker HTML inline → reflected XSS at every visitor without any URL parameter visible to them or to logs.
 - **`security-arsenal`** — Reach for the smuggling payload bank (CL.TE / TE.CL / TE.TE obfuscations, H2.CL downgrade probes, h2csmuggler one-liners, Burp HTTP Request Smuggler extension config) and the time-delay confirmation template before manual hex-editing.
-- **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical: the smuggled-request effect MUST land on a request issued by a different client/session, not your own follow-up. A timing delta in your own browser alone is parser disagreement, not exploitable smuggling.
+- **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical: the smuggled-request effect must land on a request issued by a different client/session, not your own follow-up. A timing delta in your own browser alone is parser disagreement, not exploitable smuggling.

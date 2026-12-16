@@ -5,6 +5,10 @@ description: Standalone bug chaining skill — synthesized from omni-killchain, 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 15 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, turbo intruder, playwright, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/bug_chaining.md`.
+
 # BUG CHAINING — Low → Critical Playbook
 
 > Single-bug reports get triaged. Chained reports get paid.
@@ -12,7 +16,7 @@ description: Standalone bug chaining skill — synthesized from omni-killchain, 
 
 ---
 
-## THE ONLY QUESTION THAT MATTERS
+## THE only QUESTION THAT MATTERS
 
 **"Can I connect finding A to finding B so that an attacker walks away with real harm — account takeover, stolen money, PII exfil, RCE — that they couldn't achieve with either bug alone?"**
 
@@ -569,5 +573,7 @@ an unauthorised one returns `40160`. **Never send a real push to real users' dev
 ### Pattern Q — Signed request captured from the browser → redeemable without any secret (2026-11)
 **Payout range: $500–$1.5K**
 ```
+1. Find a page whose JS signs a request with a credential and POSTs it to a
+   URL-parameter-controlled host (?cname=, ?host=, ?endpoint=, ?ws=)
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bug_chaining.md` (110034 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bug_chaining.md` (24915 characters).

@@ -7,7 +7,8 @@
   that unpacks outside its folder.
 - Never upload anything executable on the server (web shells) or large
   files. A harmless marker file is enough. Delete what you uploaded if the
-  site lets you (that is a DELETE: it waits for approval).
+  site lets you (a DELETE on your own upload goes through; a DELETE without
+  an id EVA knows as yours is held).
 - KB: kb_search bug_class=file_upload.
 - Deeper guides: kb_search bug_class=file_upload source=core-skills; your
   operator's own pack: kb_search bug_class=file_upload source=user_skills.

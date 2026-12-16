@@ -5,6 +5,10 @@ description: Hunting skill for csrf vulnerabilities. Built from 15 public bug bo
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 1 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_csrf.md`.
+
 ## Shortcut: a raw HTTP client beats a real cross-origin page for header-check CSRF
 
 A raw HTTP client (curl, Burp Repeater, any scripting client) is not a browser: it will send
@@ -357,8 +361,5 @@ No Duende.BFF-direct CVE exists as of 2026-05. The three classes above are **des
 
 ### Hunting checklist
 
-1. `curl https://target/bff/user -H 'X-CSRF: 1' -b '<session>'` — dumps the full claim set including internal IDs, role names, tenant IDs (info disclosure on its own).
-2. Inspect `Set-Cookie` on `/bff/login` callback — flag `Domain=` attribute (vs `__Host-` prefix); flag missing `Secure`/`HttpOnly`.
-3. From a low-priv session, replay admin-partition POSTs with `X-CSRF: 1` to confirm no per-role token binding.
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_csrf.md` (28372 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_csrf.md` (26138 characters).

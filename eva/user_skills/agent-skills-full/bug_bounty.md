@@ -1,14 +1,14 @@
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 4 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, turbo intruder, jsluice, secretfinder, gau, waybackurls, dnsx, assetfinder, dalfox, smuggler, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/bug_bounty.md`.
+
 # Bug Bounty Master Workflow
 
 Full pipeline: Recon -> Learn -> Hunt -> Validate -> Report. One skill for everything.
 
-## 2026 learning — source/CI archive extraction is an attack surface
-
-During repository and CI-action audits, trace every `git archive`, `tar::Archive::unpack`, `shutil.unpack_archive`, `unzip`, or equivalent extraction path. If reviewed content can contain symlinks or hard links, test a mode-`120000` relative link that escapes the destination and have a harmless fake consumer read it. Destination-path checks alone do not constrain link targets. Report only the proven file-read boundary; do not escalate it to RCE without code execution.
-
-## THE ONLY QUESTION THAT MATTERS
+## THE only QUESTION THAT MATTERS
 
 > **"Can an attacker do this RIGHT NOW against a real user who has taken NO unusual actions -- and does it cause real harm (stolen money, leaked PII, account takeover, code execution)?"**
 >
@@ -31,7 +31,7 @@ During repository and CI-action audits, trace every `git archive`, `tar::Archive
 
 ---
 
-## CRITICAL RULES
+## Critical RULES
 
 1. **READ FULL SCOPE FIRST** -- verify every asset/domain is owned by the target org
 2. **NO THEORETICAL BUGS** -- "Can an attacker steal funds, leak PII, takeover account, or execute code RIGHT NOW?" If no, STOP.
@@ -45,7 +45,7 @@ During repository and CI-action audits, trace every `git archive`, `tar::Archive
 10. **STOP SHALLOW RECON SPIRALS** -- don't probe 403s, don't grep for analytics keys, don't check staging domains that lead nowhere
 11. **BUSINESS IMPACT over vuln class** -- severity depends on CONTEXT, not just vuln type
 12. **UNDERSTAND THE TARGET DEEPLY** -- before hunting, learn the app like a real user
-13. **DON'T OVER-RELY ON AUTOMATION** -- automated scans hit WAFs, trigger rate limits, find the same bugs everyone else finds
+13. **Don't OVER-RELY ON AUTOMATION** -- automated scans hit WAFs, trigger rate limits, find the same bugs everyone else finds
 14. **HUNT LESS-SATURATED VULN CLASSES** -- XSS/SSRF/XXE have the most competition. Expand into: cache poisoning, Android/mobile vulns, business logic, race conditions, OAuth/OIDC chains, CI/CD pipeline attacks
 15. **ONE-HOUR RULE** -- stuck on one target for an hour with no progress? SWITCH CONTEXT
 16. **TWO-EYE APPROACH** -- combine systematic testing (checklist) with anomaly detection (watch for unexpected behavior)
@@ -471,23 +471,6 @@ HIGHEST PRIORITY (crown jewel x easiest entry):
 2. **Reproduce old bugs** -- verify you can find the pattern in older code
 3. **Pattern-match forward** -- search for the same anti-pattern in current code
 4. **Focus on wide attack surfaces** -- JS engines, parsers, anything processing untrusted external input
-
-## Rust/Blockchain Source Code (Hard-Won Lessons)
-
-**Panic paths: encoding vs decoding** -- `.unwrap()` on an encoding path is NOT attacker-triggerable. Only panics on deserialization/decoding of network input are exploitable.
-
-**"Known TODO" is not a mitigation** -- A comment like `// Votes are not signed for now` doesn't mean safe.
-
-**Pattern-based hunting from confirmed findings** -- If `verify_signed_vote` is broken, check `verify_signed_proposal` and `verify_commit_signature`.
-
-```bash
-# Rust dangerous patterns (network-facing)
-grep -rn "\.unwrap()\|\.expect(" --include="*.rs" | grep -v "test\|encode\|to_bytes\|serialize"
-grep -rn "if let Ok\|let _ =" --include="*.rs" | grep -i "verify\|sign\|cert\|auth"
-grep -rn "TODO\|FIXME\|not signed\|not verified\|for now" --include="*.rs" | grep -i "sign\|verify\|cert\|auth"
-```
-
----
 
 # VULNERABILITY HUNTING CHECKLISTS
 
@@ -1056,7 +1039,7 @@ sisakulint findings are **potentially exploitable** — not confirmed bugs. Ever
 
 **Gate question:** Can a fork PR write a cache entry that the default branch later restores in a privileged context?
 
-**CRITICAL: GitHub's cache scoping does NOT fully prevent this.** A PR branch can read caches from the default branch. A fork PR workflow can WRITE cache entries. If the cache key is deterministic (`hashFiles('package-lock.json')`) and the attacker doesn't modify that file, the fork PR writes to the SAME cache key.
+**Critical: GitHub's cache scoping does NOT fully prevent this.** A PR branch can read caches from the default branch. A fork PR workflow can WRITE cache entries. If the cache key is deterministic (`hashFiles('package-lock.json')`) and the attacker doesn't modify that file, the fork PR writes to the SAME cache key.
 
 **Verification depth:**
 1. **Key predictability** — `key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}` is fully predictable. Adding `github.sha` or `github.run_id` to the key makes it unpredictable. **Check every cache key for the presence of an unpredictable component.**
@@ -1363,7 +1346,7 @@ Read your report as if you're a tired triager at 5pm on a Friday. Does it pass?
 
 ---
 
-# ALWAYS REJECTED -- Never Submit These
+# Always REJECTED -- Never Submit These
 
 Missing CSP/HSTS/security headers, missing SPF/DKIM/DMARC, GraphQL introspection alone, banner/version disclosure without working CVE exploit, clickjacking on non-sensitive pages, tabnabbing, CSV injection, CORS wildcard without credential exfil PoC, logout CSRF, self-XSS, open redirect alone, OAuth client_secret in mobile app, SSRF DNS-ping only, host header injection alone, no rate limit on non-critical forms, session not invalidated on logout, concurrent sessions, internal IP disclosure, mixed content, SSL weak ciphers, missing HttpOnly/Secure cookie flags alone, broken external links, pre-account takeover (usually), autocomplete on password fields.
 
@@ -1512,13 +1495,6 @@ When payout is being downgraded, use these counters:
 - [Bugcrowd Crowdstream](https://bugcrowd.com/crowdstream) -- Public findings
 - [Intigriti Leaderboard](https://www.intigriti.com/researcher/leaderboard)
 
-## Learning
-- [PortSwigger Web Academy](https://portswigger.net/web-security) -- Free vuln labs (best)
-- [HackTricks](https://book.hacktricks.xyz) -- Attack technique reference
-- [PayloadsAllTheThings](https://github.com/swisskyrepo/PayloadsAllTheThings) -- Payload reference
-- [Solodit](https://solodit.cyfrin.io) -- 50K+ searchable audit findings (Web3)
-- [ProjectDiscovery Chaos](https://chaos.projectdiscovery.io) -- Free subdomain datasets
-
 ## Wordlists
 - [SecLists](https://github.com/danielmiessler/SecLists) -- Comprehensive wordlists
 - [HowToHunt](https://github.com/KathanP19/HowToHunt) -- Step-by-step vuln hunting
@@ -1604,18 +1580,3 @@ Across 30+ Phase 2 verification tests in this repo, the orchestrator correctly a
 - **`bb-local-toolkit`** — When you need to know which local clone has the tool for a given task. Workflow primitive: this skill is general bug-bounty guidance; `bb-local-toolkit` answers the specific "where is jhaddix/SecLists installed on this machine?" question.
 
 ---
-
-## Field learnings — 2026-12-12 (Dutch government NCSC-NL CVD)
-
-- **Government register scope is per-host, not per-wildcard.** The Rijksoverheid register lists 1,721 exact hostnames. A `www.` entry does not authorize `ingelogd.` or `api.` siblings. Check the register before touching any subdomain; the policy also says non-central-government owners must be contacted first.
-- **Provider-fronted takeover false positives.** Subzy/subjack hits on Pleio, Azure App Gateway (`cloudapp.azure.com`), and GitHub Pages are mostly false positives. Verify: DoH CNAME -> provider; fetch the CNAME target root; compare the provider 404 body. A live org's GitHub Pages 404 is normal project-page behavior, not a claimable user site.
-- **Hasura GraphQL triage.** Introspection enabled with anonymous `select` is not a finding by itself. Test `/v1/metadata` (`export_metadata`) and `/v2/query` (`run_sql`) with no `x-hasura-admin-secret`: `access-denied : admin only` means the admin plane is closed. Public content tables (stories, vacancies, FAQ) are public-by-design.
-- **Liferay triage.** `/api/jsonws` returning 200 with `location.href='/'` is the disabled-portal redirect, not exposed jsonws. `/o/js_bundle_config` and `/o/js_loader_config` are normal static config. Don't report.
-- **JustitieConnect object API.** `GET /api/v2/<app>/object/<type>/` serves public content types without auth (`configuratie`, `teksten`, `biblioFaqs`). The private portal lives on a separate `ingelogd.` host; if that host is not in scope, do not test it.
-- **Drupal theme debug** (`THEME DEBUG` comments on 404) reveals template names/paths but has no confidentiality/integrity impact — hygiene, not reportable under most CVD policies.
-- **CCBR / AVG registers.** Search forms that require surname + DOB may enforce only client-side; server-side antiforgery (double-submit cookie mirrored to `__RequestVerificationToken`) blocks naive replay. Do not attempt wildcard/surname-only searches against real people's data; one dummy query is enough to map the API.
-- **Angular/React SPA API mapping.** Read the bundle for `apiPrefix`, `runtime-config.json`, and literal `/api/` paths; then send single GETs. Public reference APIs (NZa product data, WOZ values, BAG) are intended public — impact requires an auth/data boundary, not just an open endpoint.
-- **Playground ≠ introspection.** A GraphQL Playground page at `/graphql` is not a finding. POST `{__schema{queryType{name}}}` once; `introspection is disabled` plus a Django-403 on `/api/graphql` closes the surface. Do not Dictionary-attack field names.
-- **Upload forms and CAPTCHA.** Scan the form page's JS for `/captcha/refresh/` and `id_captcha_` before planning a file-upload test. A CAPTCHA-gated upload is out of bounds under most CVD policies; close it instead of crafting bypasses.
-- **Sequential download endpoints need an ownership decision.** `document_download.php?type=upload&id=N` on a foundation-owned portal is out of bounds even when the host is in a government register; check the footer/contact domain first and route to the owner.
-- **ASP.NET WCF bootstrap calls.** `AuthenticatieService.svc/getConfigSettings` and `getCurrentUser` are common anonymous bootstrap endpoints. They usually disclose only IdP flags and an `IsAuthenticated:false` placeholder — verify fields before escalating.

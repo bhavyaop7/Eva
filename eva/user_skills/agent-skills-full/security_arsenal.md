@@ -1,5 +1,8 @@
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, smuggler, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/security_arsenal.md`.
+
 # SECURITY ARSENAL
 
 Payloads, bypass tables, wordlists, and submission rules.
@@ -741,7 +744,7 @@ gf cors         # CORS-related parameters
 
 ---
 
-## ALWAYS REJECTED — NEVER SUBMIT
+## Always REJECTED — never SUBMIT
 
 Submitting these destroys your validity ratio. N/A hurts. Don't.
 
@@ -776,7 +779,7 @@ Autocomplete on password fields
 
 ## CONDITIONALLY VALID — REQUIRES CHAIN
 
-These are valid ONLY when combined with a chain that proves real impact:
+These are valid only when combined with a chain that proves real impact:
 
 | Standalone Finding | Chain Required | Result if Chained |
 |---|---|---|

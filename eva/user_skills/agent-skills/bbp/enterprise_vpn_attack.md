@@ -5,6 +5,8 @@ description: External SSL VPN / remote-access appliance attack matrix — Cisco 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/enterprise_vpn_attack.md`.
+
 ## When to use this skill
 
 Trigger when recon surfaces:
@@ -14,7 +16,7 @@ Trigger when recon surfaces:
 - TCP 8443 / 4443 / 10443 / 8888 (common VPN web-mgmt ports)
 - HTTP responses with `Set-Cookie: webvpn=` (Cisco) / `SVPNCOOKIE=` (Fortinet) / `NSC_AAA=` (Citrix) / `DSAuthSession=` (Pulse) / `BIGipServer*` (F5)
 
-DO NOT use for:
+Do not use for:
 - Internal lateral-movement post-foothold (out of scope per user's boundary)
 - VPN client-side bugs (different attack class)
 - IPsec / L2TP / OpenVPN (different protocols, not SSL VPN web stack)
@@ -233,7 +235,7 @@ Look for:
 | F5 Big-IP | admin | admin | Common alternate |
 | SonicWall | admin | password | Factory |
 
-⚠ Most enterprise targets have changed these. Test ≤2 attempts per account to avoid lockout.
+Caution Most enterprise targets have changed these. Test ≤2 attempts per account to avoid lockout.
 
 ---
 

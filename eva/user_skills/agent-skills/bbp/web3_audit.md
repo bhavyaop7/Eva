@@ -5,6 +5,8 @@ description: Smart contract security audit — 10 DeFi bug classes (accounting d
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/web3_audit.md`.
+
 # WEB3 SMART CONTRACT AUDIT
 
 10 bug classes. Pre-dive kill signals. Foundry PoC template. Real paid examples.

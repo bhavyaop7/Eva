@@ -5,6 +5,9 @@ description: Web2 recon pipeline — subdomain enumeration (subfinder, Chaos API
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, linkfinder, secretfinder, gau, waybackurls, dnsx, assetfinder, dalfox, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/web2_recon.md`.
+
 # WEB2 RECON PIPELINE
 
 Full asset discovery from nothing to a prioritized URL list ready for hunting.

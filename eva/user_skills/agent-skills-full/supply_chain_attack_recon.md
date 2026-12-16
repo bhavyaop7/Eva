@@ -1,5 +1,7 @@
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/supply_chain_attack_recon.md`.
+
 ## When to use
 
 Trigger when:
@@ -172,7 +174,7 @@ for candidate in ...; do
 done
 ```
 
-**⚠ EXTERNAL-OFFENSIVE NOTE:** publishing a typosquat package to a public registry is an attack on the wider ecosystem. NEVER do this without explicit, written, scope-clarified sign-off. It can affect users outside your engagement and may be illegal.
+**Caution EXTERNAL-OFFENSIVE NOTE:** publishing a typosquat package to a public registry is an attack on the wider ecosystem. Never do this without explicit, written, scope-clarified sign-off. It can affect users outside your engagement and may be illegal.
 
 ---
 
@@ -411,12 +413,12 @@ Reference: polyfill.io was compromised in 2024 to serve malicious payloads. Pres
 
 ## Anti-patterns
 
-- **DO NOT publish a typosquat / dep-confusion package without explicit, signed, scope-clarified authorization** — this affects users outside the engagement
-- **DO NOT submit PRs to client repos as part of testing without specific OK** — workflow injection PoCs may be needed but they touch CI/CD and other developers
-- **DO NOT scrape entire npm/PyPI for typosquat candidates** — irresponsible and noisy
-- **DO NOT confuse "name is unclaimed" with "exploitable dependency confusion"** — the build system matters; many orgs use proper scope-mapping that prevents the attack
-- **DO NOT touch GitHub Actions self-hosted runners** — they may be inside the client network and outside the external scope
-- **DO NOT pull large Docker images blindly** — image bandwidth can be 5-50GB; review tags first
+- **Do not publish a typosquat / dep-confusion package without explicit, signed, scope-clarified authorization** — this affects users outside the engagement
+- **Do not submit PRs to client repos as part of testing without specific OK** — workflow injection PoCs may be needed but they touch CI/CD and other developers
+- **Do not scrape entire npm/PyPI for typosquat candidates** — irresponsible and noisy
+- **Do not confuse "name is unclaimed" with "exploitable dependency confusion"** — the build system matters; many orgs use proper scope-mapping that prevents the attack
+- **Do not touch GitHub Actions self-hosted runners** — they may be inside the client network and outside the external scope
+- **Do not pull large Docker images blindly** — image bandwidth can be 5-50GB; review tags first
 
 ---
 
@@ -581,7 +583,7 @@ Twelve well-documented public cases, mapped to the recon surface above. Each ent
   - Snyk colourama / pytagora analysis: https://snyk.io/blog/malicious-packages-found-to-be-typo-squatting-in-pypi/
   - Phylum 2024 typosquat report: https://blog.phylum.io/the-state-of-the-software-supply-chain/
   - Sonatype 2024 State of the Software Supply Chain (>700K malicious packages found): https://www.sonatype.com/state-of-the-software-supply-chain/
-- **Recon takeaway:** Step 5 of the skill (typosquat candidate generation) maps directly here. For external recon, you LIST candidate typosquat names — you NEVER publish unless explicitly authorized. The deliverable is "these 17 typosquat variants of your top deps are currently unclaimed; recommendation: register them defensively."
+- **Recon takeaway:** Step 5 of the skill (typosquat candidate generation) maps directly here. For external recon, you LIST candidate typosquat names — you never publish unless explicitly authorized. The deliverable is "these 17 typosquat variants of your top deps are currently unclaimed; recommendation: register them defensively."
 
 ### 11. Alex Birsan dependency-confusion disclosure (Feb 2021)
 

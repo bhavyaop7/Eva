@@ -5,6 +5,9 @@ description: HTTP request smuggling and desync hunting for authorized bug bounty
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, smuggler, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/http_smuggling_hunter.md`.
+
 # HTTP-SMUGGLING-HUNTER — desync, safely, to impact
 
 **Core idea:** two HTTP parsers in a chain (CDN → load balancer → app) disagree on where a request ends. Bytes one side treats as body the other treats as the start of the next request. Whoever sends the next request on that connection gets your prefix. Kettle's 2025 research ("HTTP/1.1 must die") paid over $200k in two weeks from new desync variants, so this class is far from dead.

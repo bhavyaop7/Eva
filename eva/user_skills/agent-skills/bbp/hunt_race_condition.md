@@ -5,6 +5,9 @@ description: Hunting skill for race condition vulnerabilities. Built from 12 pub
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, turbo intruder, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_race_condition.md`.
+
 ## Firing a race — two primitives (tooling-agnostic)
 
 Winning a race needs requests that arrive in the *same* narrow window — sequential sends never
@@ -366,9 +369,5 @@ The race window equals the time between worker N's `SELECT ... FOR UPDATE` and w
 
 ### Wireshark validation
 
-To confirm your attack tool is genuinely producing one-packet sync (vs accidentally fragmenting):
 
-1. Capture the loopback or your egress interface during the attack: `sudo tcpdump -i lo0 -w race.pcap port 443` (or interface 0).
-2. Open in Wireshark, filter `tls and tcp.port == 443`.
-
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_race_condition.md` (34433 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/hunt_race_condition.md` (34653 characters).

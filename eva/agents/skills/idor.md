@@ -12,6 +12,8 @@
   shared with the attacker (it is in the attacker's own listing), or the
   endpoint answers the same for an id that does not exist.
 - Ids can hide in paths, query strings and JSON bodies. Numeric, UUID and
-  hex ids all count. Only GET here; changing or deleting needs the human.
+  hex ids all count. Prove with reads (the proof replays as GET, HEAD or OPTIONS). Writing to
+  the victim's object works only when the victim is EVA's own test account;
+  any other write is held, so note it as a lead.
 - Deeper guides: kb_search bug_class=idor source=core-skills; your
   operator's own pack: kb_search bug_class=idor source=user_skills.

@@ -5,6 +5,8 @@ description: Hunt Spring Boot specific vulnerabilities — Actuator endpoints (h
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_springboot.md`.
+
 # HUNT-SPRINGBOOT — Spring Boot Specific Vulnerabilities
 
 ## Crown Jewel Targets
@@ -228,10 +230,10 @@ curl -s "https://$TARGET/jolokia/exec/com.sun.management:type=DiagnosticCommand/
 
 ## Validation
 
-✅ Heap dump: strings command extracts readable passwords/tokens from .hprof file
-✅ Actuator/env: secrets visible in JSON response
-✅ SpEL: arithmetic expression evaluates (7*7=49) or OOB callback received
-✅ H2 console: SQL executed, `id` output returned
+Yes Heap dump: strings command extracts readable passwords/tokens from .hprof file
+Yes Actuator/env: secrets visible in JSON response
+Yes SpEL: arithmetic expression evaluates (7*7=49) or OOB callback received
+Yes H2 console: SQL executed, `id` output returned
 
 **Severity:**
 - Heapdump with credentials: Critical

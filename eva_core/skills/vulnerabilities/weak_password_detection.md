@@ -5,6 +5,15 @@ description: Weak password detection, credential stuffing, and brute-force testi
 
 # Weak Password Detection / Credential Brute-Force
 
+> How EVA uses this page (Eva change). Bug bounty programs ban credential stuffing, password
+> spraying and brute force against real users, so in EVA this page means three checks only:
+> (1) a short list of vendor default credentials on an in-scope admin or device login, a few
+> tries, never a wordlist; (2) the password policy and lockout, tested on EVA's own test
+> accounts; (3) whether the login, reset and 2FA endpoints limit attempts, shown with a small
+> burst (about 20 requests) against your own account. Never run hydra, medusa, NSE brute
+> scripts or a password list against anyone else's account, and stop on 429. The rest of the
+> page stays as background knowledge.
+
 Weak or default credentials remain one of the most prevalent and high-impact vulnerabilities. This skill covers systematic detection of weak passwords through dictionary attacks, credential stuffing, system-generated password prediction, and brute-force tooling.
 
 ## Attack Surface

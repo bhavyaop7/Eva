@@ -134,8 +134,12 @@ class EvaSkills(unittest.TestCase):
         self.assertIn("## EVA additions", idor)
         self.assertIn("`eva/cross_tenant_bola`", idor)
         self.assertTrue(os.path.isfile(os.path.join(run_dir, "eva_run", "hunter_playbook.md")))
-        self.assertEqual(wf, [os.path.join(self.root, "kb", "agent-skills-full", "sqli_hunter_agent.md")
-                              + ":eva-skills/sqli_hunter_agent.md"])
+        kb = os.path.join(self.root, "kb")
+        self.assertEqual(wf, [os.path.join(kb, "agent-skills-full", "sqli_hunter_agent.md")
+                              + ":eva-skills/sqli_hunter_agent.md"]
+                         + [os.path.join(kb, "agent-skills-original", f) + ":eva-skills/original/" + f
+                            for f in ("apex_hunter.md", "hunt_idor.md", "sqli_hunter_agent.md",
+                                      "webapp_pentest.md")])
         brief = read(p.instruction_file)
         self.assertIn("eva/proof_standard", brief)
 
@@ -160,7 +164,8 @@ class EvaSkills(unittest.TestCase):
         self.assertEqual(got["mine"], ["bbp/apex_hunter", "bbp/hunt_idor", "bbp/sqli_hunter_agent",
                                        "bbp/webapp_pentest", "eva/auth_matrix", "eva/cross_tenant_bola",
                                        "eva/dom_xss_proof", "eva/js_batch_mining", "eva/mass_assignment",
-                                       "eva/proof_standard", "eva/waf_403_bypass"])
+                                       "eva/proof_standard", "eva/report_quality", "eva/tool_map",
+                                       "eva/waf_403_bypass", "eva/waf_bypass_encoding"])
         self.assertIsNone(got["err"])
         self.assertTrue(got["idor_body_start"].startswith("> Operator's skill page"))
 

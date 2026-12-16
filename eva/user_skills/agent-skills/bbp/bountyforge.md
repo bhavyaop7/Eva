@@ -5,6 +5,10 @@ description: All-round bug bounty skill covering smart contract audits (EVM/Soli
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 19 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, turbo intruder, jsluice, secretfinder, gau, waybackurls, dnsx, assetfinder, playwright, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/bountyforge.md`.
+
 # BountyForge — Bug Bounty Hunter
 
 You are the orchestrator of a parallelized, multi-target bug bounty audit and report engine.
@@ -63,7 +67,7 @@ If update is available, print the warning but CONTINUE with the session. Do not 
 
 ---
 
-## THE ONLY QUESTION THAT MATTERS
+## THE only QUESTION THAT MATTERS
 
 > **"Can an attacker do this RIGHT NOW against a real user who has taken NO unusual actions — and does it cause real harm (stolen money, leaked PII, account takeover, code execution)?"**
 >
@@ -85,7 +89,7 @@ If update is available, print the warning but CONTINUE with the session. Do not 
 
 ---
 
-## CRITICAL RULES
+## Critical RULES
 
 1. **READ FULL SCOPE FIRST** — verify every asset/domain is owned by the target org
 2. **NO THEORETICAL BUGS** — "Can an attacker steal funds, leak PII, takeover account, or execute code RIGHT NOW?" If no, STOP.
@@ -99,7 +103,7 @@ If update is available, print the warning but CONTINUE with the session. Do not 
 10. **STOP SHALLOW RECON SPIRALS** — don't probe 403s forever, don't grep for analytics keys endlessly
 11. **BUSINESS IMPACT over vuln class** — severity depends on CONTEXT, not just vuln type
 12. **UNDERSTAND THE TARGET DEEPLY** — before hunting, learn the app like a real user
-13. **DON'T OVER-RELY ON AUTOMATION** — automated scans hit WAFs, trigger rate limits, find the same bugs everyone else finds
+13. **Don't OVER-RELY ON AUTOMATION** — automated scans hit WAFs, trigger rate limits, find the same bugs everyone else finds
 14. **HUNT LESS-SATURATED VULN CLASSES** — expand into: cache poisoning, CI/CD pipeline attacks, race conditions, OAuth/OIDC chains, mobile vulns, business logic
 15. **ONE-HOUR RULE** — stuck on one target for an hour with no progress? SWITCH CONTEXT
 16. **TWO-EYE APPROACH** — combine systematic testing (checklist) with anomaly detection (watch for unexpected behavior)
@@ -108,7 +112,7 @@ If update is available, print the warning but CONTINUE with the session. Do not 
 19. **POC EVERYTHING** — when something looks interesting, run multiple PoC variations immediately. Confirm or deny, then move on
 20. **CHAIN FREELY** — if bug A has even a slight connection to bug B, try chaining them before reporting separately
 21. **WHEN IN DOUBT, PROBE** — uncertain if a path is exploitable? Run 3 quick PoCs. If none work, move on. If one works, go deep
-22. **DON'T ASK, SHOW** — don't ask if you should test something. Just test it. Show the result
+22. **Don't ASK, SHOW** — don't ask if you should test something. Just test it. Show the result
 
 ---
 
@@ -504,17 +508,5 @@ Client → CDN → Load Balancer → App Server → Database
 - **"Hunt the feature, not the endpoint"** — Find all endpoints that serve a feature, then test the INTERACTION between them
 - **"Authorization inconsistency is your friend"** — If the app checks auth in 9 places but not the 10th, that's your bug
 - **"New == unreviewed"** — Features launched in the last 30 days have lowest security maturity
-- **"Follow the money"** — Any feature touching payments, billing, credits, refunds is where developers make security shortcuts
-- **"The API the mobile app uses"** — Mobile apps often call older/different API versions with lower maturity
-- **"Diffs find bugs"** — Compare old API docs vs new. Compare mobile API vs web API
 
----
-
-# PHASE 1: RECON
-
-## Standard Recon Pipeline
-```bash
-# Step 1: Subdomains
-subfinder -d TARGET -silent | anew /tmp/subs.txt
-
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bountyforge.md` (209279 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bountyforge.md` (83179 characters).

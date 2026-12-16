@@ -8,6 +8,7 @@
 - Name the parameter in submit_candidate. The validator sends its own fresh
   marker and checks the content type, so a stale or cached reflection does
   not count.
-- Only GET. Forms that use POST are out of reach here.
+- GET first. A POST form is fine on your own account's session; the
+  finding's proof still needs a replayable request.
 - Deeper guides: kb_search bug_class=reflected_xss source=core-skills; your
   operator's own pack: kb_search bug_class=reflected_xss source=user_skills.

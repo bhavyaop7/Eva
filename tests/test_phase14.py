@@ -260,10 +260,10 @@ class Skills(unittest.TestCase):
         full = os.listdir(os.path.join(agentskills.SHIPPED, "agent-skills-full"))
         eva_pages = sorted(f[:-3] for f in os.listdir(os.path.join(agentskills.EVA_SKILLS, "eva")))
         print(f"\n    shipped: {len(pages)} pages, {len(full)} full texts; EVA pages: {eva_pages}")
-        self.assertEqual(len(pages), 122)
-        self.assertEqual(len(full), 53)
+        self.assertEqual(len(pages), 111)
+        self.assertEqual(len(full), 31)
         for p in ("auth_matrix", "cross_tenant_bola", "dom_xss_proof", "js_batch_mining", "mass_assignment",
-                  "proof_standard", "waf_403_bypass"):
+                  "proof_standard", "waf_403_bypass", "waf_bypass_encoding", "report_quality", "tool_map"):
             self.assertIn(p, eva_pages)
         self.assertEqual(agentskills.user_root(self.tmp), agentskills.SHIPPED)  # nothing imported: shipped copy
 
@@ -275,8 +275,8 @@ class Skills(unittest.TestCase):
         out = os.path.join(pdir, "agents", "skills-run")
         rep = agentskills.build_run_skills(self.tmp, out, program_dir=pdir, kb_path=kbp)
         print("\n    run skills:", {k: v for k, v in rep.items() if k != "by_class"})
-        self.assertEqual(rep["pages"], 122)
-        self.assertGreaterEqual(rep["with_classes"], 110)
+        self.assertEqual(rep["pages"], 111)
+        self.assertGreaterEqual(rep["with_classes"], 100)
         idor = open(os.path.join(out, "bbp", "hunt_idor.md"), encoding="utf-8").read()
         tail = idor[idor.index("## EVA additions"):]
         print("    hunt_idor additions:\n      " + tail[:600].replace("\n", "\n      "))

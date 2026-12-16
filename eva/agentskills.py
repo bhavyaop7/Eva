@@ -111,7 +111,8 @@ def select(zf: zipfile.ZipFile) -> dict[str, str]:
 
 
 def import_zip(zip_path: str, out_root: str) -> list[dict]:
-    """Write agent skill pages for the zip's security skills. Returns one row per skill."""
+    """Write agent skill pages for the zip's security skills, then tune them (eva/skilltune.py).
+    Returns one row per page: the tuned pages, the knowledge-base-only ones and the merged ones."""
     try:
         with open(zip_path, "rb") as fh:
             data = fh.read()
@@ -149,14 +150,34 @@ def import_zip(zip_path: str, out_root: str) -> list[dict]:
             with open(os.path.join(pages, s + ".md"), "w", encoding="utf-8") as fh:
                 fh.write(f"---\n{front}---\n\n" + NOTE + shown)
             rows.append({"name": s, "source": path, "chars": len(body), "cut": cut})
-    return rows
+    from . import skilltune
+
+    summary = skilltune.tune(out_root, max_inline=MAX_INLINE, note=NOTE)
+    source = {r["name"]: r["source"] for r in rows}
+    tuned = []
+    for sub, kb_only in ((pages, False), (os.path.join(out_root, "agent-skills-kb"), True)):
+        for f in sorted(os.listdir(sub)):
+            if not f.endswith(".md"):
+                continue
+            n = f[:-3]
+            full_path = os.path.join(full, f)
+            size = os.path.getsize(full_path if os.path.isfile(full_path) else os.path.join(sub, f))
+            tuned.append({"name": n, "source": source.get(n, "made by EVA from your pages"), "chars": size,
+                          "cut": os.path.isfile(full_path), "kb_only": kb_only})
+    for old, target in skilltune.MERGES.items():
+        if old in source and not any(t["name"] == old for t in tuned):
+            tuned.append({"name": old, "source": source[old], "chars": 0, "cut": False, "kb_only": False,
+                          "merged_into": target})
+    for t in tuned:
+        t["summary"] = summary
+    return tuned
 
 
 SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "user_skills")
 PLAYBOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "playbook", "hunter.md")
 RUN_CATEGORY = "eva_run"
 SHARED = ("eva_run/hunter_playbook", "eva/proof_standard")  # loaded by every agent (EVA_SHARED_SKILLS)
-MAX_REPORTS = 12  # disclosed reports listed under each upgraded page
+MAX_REPORTS = 20  # disclosed reports listed under each upgraded page
 
 # EVA's own pages that go with each bug class.
 RELATED = {
@@ -169,10 +190,16 @@ RELATED = {
     "jwt": ["eva/auth_matrix"],
     "mass_assignment": ["eva/mass_assignment"],
     "business_logic": ["eva/mass_assignment", "eva/auth_matrix"],
-    "xss": ["eva/dom_xss_proof", "eva/waf_403_bypass"],
+    "xss": ["eva/dom_xss_proof", "eva/waf_403_bypass", "eva/waf_bypass_encoding"],
     "dom_xss": ["eva/dom_xss_proof"],
     "prototype_pollution": ["eva/dom_xss_proof"],
-    "waf_bypass": ["eva/waf_403_bypass"],
+    "waf_bypass": ["eva/waf_403_bypass", "eva/waf_bypass_encoding"],
+    "sqli": ["eva/waf_bypass_encoding"],
+    "ssti": ["eva/waf_bypass_encoding"],
+    "command_injection": ["eva/waf_bypass_encoding"],
+    "path_traversal": ["eva/waf_bypass_encoding"],
+    "nosqli": ["eva/waf_bypass_encoding"],
+    "ssrf": ["eva/waf_bypass_encoding"],
     "info_disclosure": ["eva/js_batch_mining"],
     "graphql": ["eva/cross_tenant_bola"],
 }
@@ -197,10 +224,14 @@ def skill_dirs(root: str, run_dir: str | None = None) -> list[str]:
 
 def workspace_files(root: str) -> list[str]:
     """--workspace-file values that put the full text of cut pages in the sandbox."""
-    full = os.path.join(user_root(root), "agent-skills-full")
-    if not os.path.isdir(full):
-        return []
-    return [f"{os.path.join(full, f)}:eva-skills/{f}" for f in sorted(os.listdir(full)) if f.endswith(".md")]
+    base = user_root(root)
+    out = []
+    for sub, dest in (("agent-skills-full", "eva-skills/"), ("agent-skills-original", "eva-skills/original/"),
+                      ("agent-skills-kb", "eva-skills/kb/")):
+        d = os.path.join(base, sub)
+        if os.path.isdir(d):
+            out += [f"{os.path.join(d, f)}:{dest}{f}" for f in sorted(os.listdir(d)) if f.endswith(".md")]
+    return out
 
 
 def _front(text: str) -> tuple[dict, str]:
@@ -264,7 +295,8 @@ def _additions(classes: list[str], kb) -> str:
                 related.append(r)
     if related:
         lines.append("- Load with it: " + ", ".join(f"`{r}`" for r in related))
-    lines.append("- Before you report: `eva/proof_standard`. EVA's gates in the brief win over this page.")
+    lines.append("- Before you report: `eva/proof_standard` and `eva/report_quality`. EVA's gates in the brief win over this page.")
+    lines.append("- Tool named here that EVA lacks: `eva/tool_map`.")
     if classes:
         lines.append("- Knowledge base: `GET http://eva-gateway.kb/search?class=" + classes[0] +
                      "&q=...` gives cards; `GET http://eva-gateway.kb/read/<id>?focus=...` gives one.")

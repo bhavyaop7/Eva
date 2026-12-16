@@ -5,6 +5,8 @@ description: External recon for software supply-chain attack surface — package
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/supply_chain_attack_recon.md`.
+
 ## When to use
 
 Trigger when:
@@ -177,7 +179,7 @@ for candidate in ...; do
 done
 ```
 
-**⚠ EXTERNAL-OFFENSIVE NOTE:** publishing a typosquat package to a public registry is an attack on the wider ecosystem. NEVER do this without explicit, written, scope-clarified sign-off. It can affect users outside your engagement and may be illegal.
+**Caution EXTERNAL-OFFENSIVE NOTE:** publishing a typosquat package to a public registry is an attack on the wider ecosystem. Never do this without explicit, written, scope-clarified sign-off. It can affect users outside your engagement and may be illegal.
 
 ---
 
@@ -416,12 +418,12 @@ Reference: polyfill.io was compromised in 2024 to serve malicious payloads. Pres
 
 ## Anti-patterns
 
-- **DO NOT publish a typosquat / dep-confusion package without explicit, signed, scope-clarified authorization** — this affects users outside the engagement
-- **DO NOT submit PRs to client repos as part of testing without specific OK** — workflow injection PoCs may be needed but they touch CI/CD and other developers
-- **DO NOT scrape entire npm/PyPI for typosquat candidates** — irresponsible and noisy
-- **DO NOT confuse "name is unclaimed" with "exploitable dependency confusion"** — the build system matters; many orgs use proper scope-mapping that prevents the attack
-- **DO NOT touch GitHub Actions self-hosted runners** — they may be inside the client network and outside the external scope
-- **DO NOT pull large Docker images blindly** — image bandwidth can be 5-50GB; review tags first
+- **Do not publish a typosquat / dep-confusion package without explicit, signed, scope-clarified authorization** — this affects users outside the engagement
+- **Do not submit PRs to client repos as part of testing without specific OK** — workflow injection PoCs may be needed but they touch CI/CD and other developers
+- **Do not scrape entire npm/PyPI for typosquat candidates** — irresponsible and noisy
+- **Do not confuse "name is unclaimed" with "exploitable dependency confusion"** — the build system matters; many orgs use proper scope-mapping that prevents the attack
+- **Do not touch GitHub Actions self-hosted runners** — they may be inside the client network and outside the external scope
+- **Do not pull large Docker images blindly** — image bandwidth can be 5-50GB; review tags first
 
 ---
 
@@ -510,4 +512,4 @@ Twelve well-documented public cases, mapped to the recon surface above. Each ent
 - **Flow:** Attackers gained access to Codecov's Docker image build process via a credential mistake in the image-creation flow, then modified the `Bash Uploader` script (`https://codecov.io/bash`) to exfiltrate environment variables to a third-party IP. The modification persisted from 31 Jan 2021 to 1 Apr 2021 — two months before detection by a customer who noticed an SHA-256 mismatch.
 - **Root cause:** Docker image build leaked a credential allowing modification of the served bash script; no integrity verification (no signed pinned hash) on the customer side.
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/supply_chain_attack_recon.md` (41213 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/supply_chain_attack_recon.md` (41323 characters).

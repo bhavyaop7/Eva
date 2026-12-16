@@ -5,6 +5,9 @@ description: Hunt gRPC vulnerabilities — server reflection enabled (enumerate 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_grpc.md`.
+
 # HUNT-GRPC — gRPC Security
 
 ## Crown Jewel Targets
@@ -261,7 +264,7 @@ gRPC's failure modes look like successes to a naive `grep`. Apply these gates be
 
 5. **OOB / Collaborator for anything blind.** If an RPC takes a URL/host argument (webhook, import, render), it is an SSRF candidate: point it at a Burp Collaborator payload with a unique subdomain and confirm the DNS+HTTP interaction before claiming SSRF. No interaction = no SSRF. Hand off to **hunt-ssrf**.
 
-6. **DoS is authorization-gated and version-verifiable.** Never submit CVE-2023-44487 off a benchmark "slowdown." Either (a) version-match an unpatched HTTP/2 stack from the `server:` banner, or (b) demonstrate the reset-flood ONLY under explicit written authorization with an agreed window — then stop immediately. A slow response is not proof.
+6. **DoS is authorization-gated and version-verifiable.** Never submit CVE-2023-44487 off a benchmark "slowdown." Either (a) version-match an unpatched HTTP/2 stack from the `server:` banner, or (b) demonstrate the reset-flood only under explicit written authorization with an agreed window — then stop immediately. A slow response is not proof.
 
 **Severity guide (after the gates above pass):**
 - Sensitive/admin RPC callable with no auth, side-effect proven → **Critical**

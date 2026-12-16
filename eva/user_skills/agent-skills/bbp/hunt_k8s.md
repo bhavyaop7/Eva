@@ -5,6 +5,9 @@ description: Hunt Kubernetes & Docker — API anonymous access, kubelet 10250 ex
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_k8s.md`.
+
 # HUNT-K8S — Kubernetes & Docker Security
 
 ## Crown Jewel Targets

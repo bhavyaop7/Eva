@@ -26,6 +26,11 @@ _SKILL_TEMPLATES = Environment(
 )
 
 _INTERNAL_SKILL_CATEGORIES: frozenset[str] = frozenset({"scan_modes", "coordination", "analysis"})
+# Eva change: packaged pages for internal networks and Active Directory stay in the repo and in
+# the knowledge base, but are not offered to hunts: bug bounty scopes are public-facing apps.
+_NOT_OFFERED_SKILLS: frozenset[tuple[str, str]] = frozenset(
+    {("reconnaissance", "internal_network"), ("technologies", "active_directory")}
+)
 _ROOT_SKILL_CATEGORY = "root"
 
 # ``os.pathsep``-separated list of extra skill roots, read on every lookup so the
@@ -113,9 +118,10 @@ def _iter_user_skill_files() -> Iterator[tuple[str, str]]:
                 continue
             if category_dir.name in _INTERNAL_SKILL_CATEGORIES:
                 continue
+            builtin = skills_dir == get_eva_resource_path("skills")
             for file_path in sorted(category_dir.glob("*.md")):
                 key = (category_dir.name, file_path.stem)
-                if key in seen:
+                if key in seen or (builtin and key in _NOT_OFFERED_SKILLS):  # Eva change
                     continue
                 seen.add(key)
                 yield key

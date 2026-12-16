@@ -1,5 +1,8 @@
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, turbo intruder, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_race_condition.md`.
+
 ## Firing a race — two primitives (tooling-agnostic)
 
 Winning a race needs requests that arrive in the *same* narrow window — sequential sends never

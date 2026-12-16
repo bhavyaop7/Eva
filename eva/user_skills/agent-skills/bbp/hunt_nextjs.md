@@ -5,6 +5,9 @@ description: Hunt Next.js specific vulnerabilities — Server Actions arbitrary 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_nextjs.md`.
+
 # HUNT-NEXTJS — Next.js / SSR Framework Vulnerabilities
 
 ## Crown Jewel Targets
@@ -127,7 +130,7 @@ fetches URLs allowed by `images.remotePatterns` / `images.domains` in
 `next.config.js`. A non-whitelisted `url` returns **400 by default** — that is
 the optimizer's normal allowlist rejection, NOT a "block" you bypassed. A **200**
 returns an *optimized image*, not the upstream response body, so a status code
-alone NEVER confirms SSRF. Confirm only via an **out-of-band callback to a unique
+alone never confirms SSRF. Confirm only via an **out-of-band callback to a unique
 Collaborator subdomain** (above), or by body-diffing a known-internal vs
 known-external target. Do not report on status code.
 
@@ -188,10 +191,10 @@ curl -s "https://$TARGET/api/revalidate?token=GUESS&path=/admin"
 ## Phase 7 — Debug & Stack Frame Endpoints
 
 **Precondition:** `__nextjs_launch-editor` and `__nextjs_original-stack-frame`
-are react-dev-overlay middleware mounted ONLY under `next dev`. A production
+are react-dev-overlay middleware mounted only under `next dev`. A production
 build (`next build && next start`) does not register these routes — a 404 here
 is the normal, expected result, not a "filter" you need to bypass. They are
-reachable ONLY in the rare misconfiguration of literally running `next dev` in
+reachable only in the rare misconfiguration of literally running `next dev` in
 production. Treat any non-404 as the real finding; do NOT report a 404/filtered
 response as confirmation.
 
@@ -243,10 +246,10 @@ if m:
 
 ## Validation
 
-✅ Server Action: action executes without valid session, returns data or mutates state
-✅ SSRF: DNS/HTTP callback received from `/_next/image` SSRF
-✅ Middleware bypass: 200 response on protected route without auth cookie
-✅ Data leak: `__NEXT_DATA__` contains non-public secrets or other users' PII
+Yes Server Action: action executes without valid session, returns data or mutates state
+Yes SSRF: DNS/HTTP callback received from `/_next/image` SSRF
+Yes Middleware bypass: 200 response on protected route without auth cookie
+Yes Data leak: `__NEXT_DATA__` contains non-public secrets or other users' PII
 
 **Severity:**
 - Server Action auth bypass → data mutation: High/Critical

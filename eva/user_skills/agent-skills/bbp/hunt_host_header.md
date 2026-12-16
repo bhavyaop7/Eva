@@ -5,6 +5,9 @@ description: Hunt Host Header Injection — password reset poisoning → ATO, we
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_host_header.md`.
+
 # HUNT-HOST-HEADER — Host Header Injection
 
 ## Grounding / Provenance
@@ -238,16 +241,16 @@ done
 
 ## Validation (house discipline)
 
-✅ **Password reset:** the token URL in **your own test account's email** uses an
+Yes **Password reset:** the token URL in **your own test account's email** uses an
 attacker-controlled host. Strongest proof = inject a **Collaborator** host and show the inbound
 HTTP hit carrying the token when the link is clicked/previewed (OOB capture).
-✅ **Cache poison:** a request that **omits** the injected header (fresh egress IP / incognito)
+Yes **Cache poison:** a request that **omits** the injected header (fresh egress IP / incognito)
 still returns the attacker payload → shared-cache poisoning proven. Demote to Low if Vary-keyed or
 `MISS`/`Age:0` only.
-✅ **Routing SSRF:** real response body from `169.254.169.254` / internal host, **or** an OOB
+Yes **Routing SSRF:** real response body from `169.254.169.254` / internal host, **or** an OOB
 DNS/HTTP hit on your Collaborator from the front-end (blind case).
-✅ **Path-override:** status/body diff vs the edge-blocked direct request proves the override took.
-✅ **OAuth/OIDC:** the auth code / token is actually delivered to the attacker host (captured),
+Yes **Path-override:** status/body diff vs the edge-blocked direct request proves the override took.
+Yes **OAuth/OIDC:** the auth code / token is actually delivered to the attacker host (captured),
 not merely reflected.
 
 **Always rule out false positives:**

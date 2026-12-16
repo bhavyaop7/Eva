@@ -5,19 +5,16 @@ description: Finding validation before writing any report — 7-Question Gate (a
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 11 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/triage_validation.md`.
+
 # TRIAGE & VALIDATION
 
 One wrong answer = STOP **this finding**. Kill **the finding**. Move on **to the next test class**.
 
-> **Scope of "STOP" in this skill:** This skill's gates kill INDIVIDUAL FINDINGS that fail validation. They do NOT authorize stopping the engagement. Killing a finding via the 7-Question Gate just means *that finding* doesn't get submitted — every other test class in the engagement is still pending. See `redteam-mindset` "DO NOT STOP primary directive" for the coverage-axis rule.
+> **Scope of "STOP" in this skill:** This skill's gates kill INDIVIDUAL FINDINGS that fail validation. They do NOT authorize stopping the engagement. Killing a finding via the 7-Question Gate just means *that finding* doesn't get submitted — every other test class in the engagement is still pending. See `redteam-mindset` "do not STOP primary directive" for the coverage-axis rule.
 
 > "N/A hurts your validity ratio. Informative is neutral. Only submit what passes all 7 questions."
-
-## 2026 learning — CLI/CI findings use a command-level Q1, but the same proof bar
-
-For an in-scope CLI or CI action, Q1's "exact request" is the exact local command plus fixture, not an HTTP request. Confirm the official release binary, run the smallest scratch-repository PoC, and show the concrete outside-boundary effect in captured output. A fake consumer is valid when the root cause is extraction/link creation and the consumer only demonstrates normal filesystem resolution. State separately what was not tested: real vendor sandbox behavior, real secrets, RCE, and production CI execution.
-
----
 
 ## THE 7-QUESTION GATE
 
@@ -99,7 +96,7 @@ Search:
 
 ### Q7: Is this a known-invalid bug class?
 
-Check the NEVER SUBMIT list below. If it's on this list without a chain → **KILL IT.**
+Check the never SUBMIT list below. If it's on this list without a chain → **KILL IT.**
 
 ---
 
@@ -193,7 +190,7 @@ Run in sequence. ALL 4 must PASS.
 
 ---
 
-## NEVER SUBMIT LIST
+## Never SUBMIT LIST
 
 Submitting these destroys your validity ratio.
 
@@ -226,7 +223,7 @@ Pre-account takeover (usually — very specific conditions required)
 
 ---
 
-## CONDITIONALLY VALID — CHAIN REQUIRED
+## CONDITIONALLY VALID — CHAIN required
 
 Build the chain first, prove it works end to end, THEN report.
 
@@ -292,7 +289,7 @@ The goal is to QUICKLY disqualify bad leads so you hunt real bugs:
 1. **5-minute rule**: If you can't fill in Q1's template in 5 minutes → move on
 2. **Precondition count**: More than 2 preconditions simultaneously required → kill it
 3. **Impact test**: "What does attacker walk away with?" — if nothing tangible → kill it
-4. **Admin bypass**: "Admin can do X" is NEVER a bug → kill it immediately
+4. **Admin bypass**: "Admin can do X" is never a bug → kill it immediately
 5. **Design doc test**: If it's documented behavior → kill it immediately
 6. **Rabbit hole signal**: 30+ min on Q6 with no reproducible PoC → kill it
 
@@ -437,7 +434,7 @@ invalid_client      ->  the client id or its SECRET is wrong
 ```
 
 Reading them as one answer is how a whole class of findings gets a false positive **or** a
-false negative.  Always pair the probe with a made-up client id **and** a made-up realm on
+false negative. Always pair the probe with a made-up client id **and** a made-up realm on
 the **same** endpoint: if all three answers come back identical, the endpoint is not
 discriminating and none of your probes proved anything.
 
@@ -445,15 +442,20 @@ discriminating and none of your probes proved anything.
 
 Keycloak's built-in `admin-cli` and `account` clients are **public**: they have no secret, so
 the Resource Owner Password Credentials grant runs with **no `client_secret` parameter at
-all**.  A probe that always sends `client_secret=...` cannot tell a public client from a
+all**. A probe that always sends `client_secret=...` cannot tell a public client from a
 confidential one, and it will wrongly conclude the grant needs a credential.
 
 So, when you probe a direct grant, send it **twice**: once with no secret, once with the
-client's real secret, and once with a wrong secret.  `invalid_grant` with **no secret
+client's real secret, and once with a wrong secret. `invalid_grant` with **no secret
 present** means the client is public -- which is a materially different finding from
 "the grant is open", because it removes the client credential from the attack entirely.
 
 ### L-A-CHART-DEFAULT-IS-NOT-THE-DEPLOYED-KEY -- prove it with a per-host key-vs-control
 
+A public Helm chart that ships `edc.api.control.auth.apikey.value=password` is a **leak on
+every pull** -- but it is NOT proof that the deployed service uses it. The honest test is a
+**paired control on the same host**: send the chart's value and a wrong value to the SAME
+`x-api-key`-gated route and compare the answers.
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/triage_validation.md` (237054 characters).
+
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/triage_validation.md` (84282 characters).

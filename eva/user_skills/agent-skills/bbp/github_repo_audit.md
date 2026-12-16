@@ -1,9 +1,11 @@
 ---
 name: github_repo_audit
-description: Deep full-repository security audit skill. Trigger when the user wants to audit a GitHub repo, review source code for vulnerabilities, find secrets in code,...
+description: Deep full-repository security audit skill.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Original text of this page, unchanged: `/workspace/eva-skills/original/github_repo_audit.md`.
 
 # GitHub Repo Security Audit — Full Codebase Analysis
 
@@ -686,7 +688,7 @@ At the end, produce a table:
 
 ---
 
-## Audit Checklist — Mark each ✅ or ❌
+## Audit Checklist — Mark each Yes or No
 
 - [ ] All .env and config files reviewed
 - [ ] Git history scanned for secrets

@@ -1,5 +1,8 @@
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, ysoserial, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_rce.md`.
+
 ## Autonomous Testing Priority
 
 **Content-type is the #1 silent failure mode for command injection.**
@@ -492,24 +495,24 @@ Cross-references:
 ## 2026-11-29 — the SSTI escalation, with the verdict that survives contact with a real estate
 
 **AN SSTI SWEEP OVER 6 826 HOSTS PRODUCED ZERO FINDINGS — AND THE FIRST VERDICT PRODUCED 78
-FALSE POSITIVES.  THE REPAIRS MATTER MORE THAN THE RESULT.**
+FALSE POSITIVES. THE REPAIRS MATTER MORE THAN THE RESULT.**
 
-**1. THE VERDICT MUST BE POSITIONAL: THE RESULT MUST APPEAR *WHERE THE MARKER WAS*.**  The first
+**1. THE VERDICT must BE POSITIONAL: THE RESULT must APPEAR *WHERE THE MARKER WAS*.** The first
 verdict — *"the expected result is present in the payload response AND absent from the control
 response AND the payload is not echoed literally"* — produced 78 "injections" out of 319
 reflectors, and **every one was junk**: an object-storage bucket listing whose XML contained `49`,
-a 403 page whose *reference number* contained `49`, a WAF block page.  **Take the bytes that
+a 403 page whose *reference number* contained `49`, a WAF block page. **Take the bytes that
 PRECEDE the marker in the control response; the payload response must contain that exact run of
-bytes with the evaluated result in the marker's place.  AND THE RESPONSE MUST BE A `200` — a WAF
+bytes with the evaluated result in the marker's place. AND THE RESPONSE must BE A `200` — a WAF
 block and an error page are the edge and the application REFUSING.**
 
-**2. A REFLECTION CENSUS COMES FIRST.**  319 of 6 826 hosts reflected an inert marker.  **A
+**2. A REFLECTION CENSUS COMES FIRST.** 319 of 6 826 hosts reflected an inert marker. **A
 payload sent to the other 6 507 proved nothing.**
 
-**3. THE MATRIX MUST BE COMPLETE** — `{{7*7}}` does nothing on Freemarker, Velocity, ERB or
+**3. THE MATRIX must BE COMPLETE** — `{{7*7}}` does nothing on Freemarker, Velocity, ERB or
 Thymeleaf, so a sweep that sends one syntax reports a clean estate on hosts that are wide open.
 
 **4. THE ESCALATION IS STILL THE RIGHT TARGET** — `{{config.__class__.__init__.__globals__['os']
 .popen('id').read()}}` (Jinja2), `<#assign ex="freemarker.template.utility.Execute"?new()>${ex
-("id")}` (Freemarker), `<%= \`id\` %>` (ERB).  **But escalate ONLY on a positional hit, and never
+("id")}` (Freemarker), `<%= \`id\` %>` (ERB). **But escalate only on a positional hit, and never
 on a page that merely echoes the payload.**

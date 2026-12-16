@@ -1,9 +1,11 @@
 ---
 name: hunt_dispatch
-description: Skill-set loader for /hunt orchestrator. Fingerprints the target, picks the right platform attack skills, and loads the Red Team or WAPT skill set. Use when...
+description: Skill-set loader for /hunt orchestrator. Fingerprints the target, picks the right platform attack skills, and loads the Red Team or WAPT skill set.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_dispatch.md`.
 
 # hunt-dispatch
 

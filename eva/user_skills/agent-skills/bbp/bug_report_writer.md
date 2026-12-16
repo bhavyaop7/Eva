@@ -5,6 +5,9 @@ description: Generate a perfectly formatted, submission-ready bug bounty report 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 16 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/bug_report_writer.md`.
+
 # Bug Bounty Report Writer
 
 Turns a raw finding (requests, screenshots, notes, half-written draft) into a clean,
@@ -15,12 +18,12 @@ formula, copy-pasteable PoC, no fluff, no overclaiming.
 
 1. **Gate the finding first.** Before writing anything, run it through
    `/mnt/skills/user/triage-validation/SKILL.md`'s 7-Question Gate and 4
-   pre-submission gates. If it fails any gate, tell the user which one and why,
+   pre-submission gates. If it fails any gate, tell the operator which one and why,
    and don't produce a report for it (or downgrade severity per Q6 if that's
    the failure mode).
 2. **Check for a chain.** If the raw severity looks low (open redirect, CORS
    wildcard, self-XSS, clickjacking, etc.), consult
-   `/mnt/skills/user/bug-chaining/SKILL.md` — ask the user if the chain step
+   `/mnt/skills/user/bug-chaining/SKILL.md` — ask the operator if the chain step
    was actually completed and proven before writing the report as the
    higher-severity chained bug. Never write up a theoretical chain as if it
    were proven.
@@ -241,130 +244,6 @@ closed as N/A. Apply them to every write-up.
 
 ---
 
-## Cross-cutting lessons — 2026-11 (CIAM / gateway auth-surface session)
-
-**An empty-body `403` from an API gateway is an input-filter rejection, not an authentication verdict.** Gateways
-run input filters that reject malformed header values (a non-numeric id, the literal string `None` from a failed
-variable interpolation, a missing version header) with `403 Access Denied` and an empty body. That is a *filter*
-rejection, not the origin's auth result. **Re-run the identical request on a brand-new cookie jar with a brand-new
-throwaway account before drawing any conclusion from a 403.** A header you blamed for the 403 may be irrelevant —
-the same request succeeded with it, without it, and with two different values of it.
-
-**Never reuse one cookie jar across probes.** A shared `requests.Session` carries the previous principal's session
-cookie, so the same request can flip between `200` / `401` / `403` depending only on what ran before it. One fresh
-jar per probe. Attach a session deliberately, and only for the control probe that is *meant* to have one.
-
-**Where the identity travels is a separate axis from what the identity is.** A server may read the subject id from a
-raw HTTP header while the shipped client sends the same value as a query parameter (or the reverse). Test the value
-in every plausible carrier — header, query, body, path — before concluding an endpoint is closed. Copying the
-client's request shape is not the same as reproducing what the server actually reads.
-
-**Then check the CLIENT's carrier too, and write both into the report.** A report that says "the server honours the
-header" and leaves the client's shape unstated invites a reviewer to open the APK, find the client uses something
-else, and discount the whole submission. Prove the client's carrier from the decompiled source (on Android, identify
-the obfuscated Retrofit annotation: `@Header` carries member `allowUnsafeNonAsciiValues`, `@Query` carries
-`encoded()`; the obfuscated `RequestFactory` dispatch order is upstream Retrofit's
-`@Url→@Path→@Query→@QueryName→@QueryMap→@Header→@HeaderMap→@Field→@FieldMap→@Part→@PartMap→@Body`), then state
-plainly which carrier the client uses. **If the two match, say so in the Impact section** — the exploit request is
-then the app's own request with a different id in it, and "our client does it differently" is not available to the
-vendor. If the two differ, say that too, and explain why the request still works.
-
-**A carrier differential in the report needs four rows, not two.** "header → 200, query → 401" is dismissible. Add:
-the query form against a subject that was already registered by the first row (**must fail at identity resolution,
-never reach the "already exists" check**) and the header form against the *query-target* subject (**must succeed,
-proving the rejected form had no side effect**). That pair is what makes the claim "the query string is not an
-alternative transport" instead of "the query string failed once".
-
-**One-shot server state creates false negatives.** If the resource is one-shot per identity, your own earlier probe
-consumed the slot and the next identical request now fails. Re-verify every "blocked" result against a fresh,
-reporter-created account.
-
-**Prove the state change, not the `200`.** Show the victim's own identical request being refused afterwards
-(`ALREADY_EXISTS` / `ERR_*_ALREADY_*`); that is what turns "I got a 200" into "I wrote state owned by another
-principal", which is a real integrity impact and survives triage.
-
-**Never let a blocked final step inflate the severity.** If the obvious next step of a chain (a vendor attestation,
-a signature, an approval) cannot be completed from your network, say **"this step was not completed and is not
-claimed"**, describe exactly what blocked it, and score the severity on what you actually proved. An overclaimed
-chain gets the whole report closed — including the parts you genuinely did prove.
-
-**Quote the target's own error vocabulary.** When the app ships an enum mapping opaque server codes
-(a vendor-specific `ERR_IAM_1xx_xxx`) to its own journey-node names (`CustomerAlreadyRegistered`), quote it. It converts an
-unexplained error string into a citation-grade statement of what the server was doing, and it is the fastest way to
-name a failure precisely instead of guessing.
-
-**For this skill specifically:** put the carrier matrix in the Evidence section (header vs query vs
-body), show the fresh-jar control, and keep the "not claimed" paragraph verbatim — a triager who sees an honest
-boundary keeps reading; one who sees an inflated chain stops there.
-
-**If you correct a report after delivering it, re-deliver it and mark it as superseding.** Say which file it
-replaces and what changed, in the message preamble. And when you fix a factual claim in a *shipped* artifact, fix
-it in **every** artifact that carries the claim — the report, the findings register, the notes, the session
-checklist — or the next session will read the stale one and re-derive the wrong version. A mechanical cross-verifier
-script (cited-file-exists / no-orphan-files / no-stale-values-without-a-marker) makes this cheap to verify.
-
-## General lessons (2026-11-04 - CIAM stateless-identity session)
-
-General, target-agnostic rules distilled from a deep mobile-CIAM hunt. They apply to any programme; the identifiers in the lessons are placeholders.
-
-### L-DELIVER - Know the delivery channel's limits before you send
-
-Discord webhooks: message content **max 2000 characters** (`400 "Must be 2000 or fewer in
-length."`) and **max 10 attachments** per message (`30015`). Split a long headline into paragraphs
-of at most 1900 characters, post the attachments in separate messages, and check every response
-code (`204` accepted, `200` ok). Never treat a `4xx` as sent - re-post the failed chunk and confirm
-it.
-
-### L-EVID - Keep the evidence in the project, not in a temp transcript
-
-Raw output written to a task's temporary output file can vanish mid-session, leaving you citing a
-file that no longer exists. Redirect every long-running probe's output straight into a project
-log (`> name.log`), and keep a checker that asserts **every path cited in the report exists**
-before you send it. A report citing a missing file gets closed as unreproducible, and the
-reproduction steps go with it.
-
-### L-REPORT - Severity follows the proven impact, and the impact follows the echo
-
-Score the finding on what you demonstrated, not on what the flow *could* lead to. Cross-customer
-binding proven with an echoed principal is a real customer-data impact. A chain that stops at a
-vendor attestation or an approval you cannot complete: say **"this step was not completed and is
-not claimed"**, describe exactly what blocked it, and score only the proven part. An overclaimed
-chain gets the whole report closed - including the parts you genuinely did prove.
-
-### L-ECHO - Assert on an echoed-principal field, never on the status code
-
-A `200` proves the request was accepted, not *whose* data it acted on. Find a response field that
-names the resolved principal - WebAuthn/FIDO2 `serverData` is the cleanest oracle, but an echoed
-`customerId` / `userId` / `sub` claim works just as well - and assert on **its value** in every
-test. A `200` whose echo shows the wrong customer is a full cross-customer read. A `200` with no
-echo at all is not yet evidence of anything: it is a status code.
-
-### L-STATS - A multi-step auth flow may be stateless and steerable: the target is a free parameter
-
-Some CIAM flows never put the principal in server-side state. The client sends the subject in a
-request header on *every* hop, and the flow handle (an `authId`, a session id, a continuation
-token) carries **no subject at all**. Four symptoms, each individually sufficient to suspect it:
-
-1. the flow handle decodes (base64url the middle segment of the JWT) to a payload with **no**
-   `sub` / customer id / principal claim;
-2. a continuation succeeds on a **brand-new cookie jar carrying no cookie at all** - there is no
-   client session to lose, so there is no session to attack;
-3. the flow **entry** does not need to name a target at all;
-4. a continuation that names a *different* principal is accepted and the server binds the response
-   to **that** principal.
-
-Procedure: decode the handle; run the continuation on a fresh jar with no cookies; run
-entry=A -> continue=B; and read back a response field that **echoes the resolved principal**
-(L-ECHO). If the echo follows the header, the flow is steerable and the impact is cross-customer,
-not merely "one request forgot to check a header".
-
-Mandatory control: drop the identity from the continuation entirely. If it fails outright with a
-specific error rather than falling back to the entry-time identity, the flow has **no entry-time
-binding either** - so do not claim a session-fixation variant; the only binding is the header.
-Report exactly what you proved and nothing beyond it.
-
----
-
 ## Template additions (appended 2026-11-05 — realtime + published-credential session)
 
 ### R-ACK — Add a "Relationship to previously acknowledged reports" appendix
@@ -410,17 +289,122 @@ A triager who tries the frame step with curl will get silence and conclude the P
 
 ---
 
-## General lessons (2026-11-05 - vendor-RP-gated CIAM escalation session)
+## Packaging the evidence (added 2026-11-08)
 
-### L-ONESHOT - A second attempt failing does not mean the first one succeeded
+The report is the artefact a triager reads; the **archive** is the artefact a
+programme actually stores. When you send both, the archive must be able to
+prove it is complete - see the general lessons **`L-PACKAGESELFVERIFY`**,
+**`L-CITATIONPROSE`**, **`L-REDACTPRECISE`**, **`L-IDPROV`** and
+**`L-NONEMPTY`** in this skill's cross-cutting section for the full text.
 
-When a flow is one-shot per principal (a registration slot, a nonce, a challenge, a
-verification code), the *second* call legitimately fails with an "already used / already
-registered / expired" style error - **even when the first call did nothing at all**. Reading
-that second error as proof that the first call succeeded is the single easiest way to report
-a takeover that never happened.
+The short version:
 
-Before claiming a state change from a second-call error:
-- re-read the first call's response and confirm it actually reported success;
+* **Generate the archive from the documents**, resolving the citations out of
+  them, and **verify the archive you just wrote**: every member non-empty,
+  every citation resolvable *inside* it, every identifier proven yours, no
+  live secret.
+* **Fail the build** rather than shipping something you cannot prove.
+* **Redact your own secrets on the way in** - with a pattern precise enough
+  that your own redaction tooling survives - and leave the on-disk originals
+  working.
+* **Generate the index from the same pass**, and state what is deliberately
+  **not** in the package and why. A triager who cannot find something you
+  promised will assume the package is incomplete.
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bug_report_writer.md` (101888 characters).
+---
+
+## Generated numbers in the report set (added 2026-11-08)
+
+Any number that appears in **more than one** of your artefacts - a member
+count, a citation count, an archive size - goes stale as soon as one of them
+is edited. Generate them, but **generate them safely**: see the general
+lessons **`L-GENERATEDNUM`** and **`L-PACKAGELAYOUT`** in this skill's
+cross-cutting section.
+
+The rule that matters: **a tool that rewrites numbers must know which numbers
+are its own.** Anchor the rewrite on the values you last wrote, keep the
+historical values in your corpus as sentinels, and fail the run if a rewrite
+would touch one. A generic "replace every `X.XX MB`" silently rewrites the
+historical record of your own engagement, and it looks like it worked.
+
+---
+
+## T20 - the generated numbers are current, and the historical ones are intact (added 2026-11-08)
+
+Before offering a report set, assert mechanically:
+
+1. every **generated** count in every document matches the artefact it
+   describes (the archive's real member count, its real citation count, its
+   real size);
+2. every **historical** value in every document is still the value it was
+   (the size a directory had at the time, the member count a build once
+   reached, the old CVSS score with its correction marker);
+3. no document contains a leftover **format template** where a value belongs.
+
+A generated count that is stale is the kind of drift that loses a triage: it
+is the first line a reviewer reads, and it tells them the rest was not
+checked either.
+
+---
+
+## The report set has to RENDER (added 2026-11-08)
+
+A report set can be structurally perfect and still be unreadable. A markdown
+table only renders as a table if it has a **header row**, a **separator row**,
+and **contiguous data rows**; a blank line inside it, a row with the wrong
+number of cells, or a row split across two lines ends the table and prints
+the rest as literal text.
+
+Every check in this skill reads the source. **Add one that reads the render**:
+parse the delivered documents with a real markdown renderer and assert that no
+row block renders as a paragraph, that every row's cell count matches its
+header's, and that no non-row line sits between two rows. Self-test it with
+one instance of each defect class - a gate that cannot fail is worse than no
+gate.
+
+The general lessons are **`L-RENDER`** and **`L-ANCHOR`** in this skill's
+cross-cutting section. The second one is the one to remember when you write
+the generator that builds your report set: anchor every edit on a **complete,
+unique line**, let a prefix only *locate* a line, never append table rows
+without a header, and make the generator refuse to run twice.
+
+---
+
+## T21 - the report set renders, and its generator cannot break it again (added 2026-11-08)
+
+Before offering a report set, assert mechanically:
+
+1. every delivered document **renders**: no headerless row block, no row whose
+   cell count differs from its header's, no row split across two lines;
+2. the check is **self-tested** - one instance of each defect class is fed to
+   it and must be caught;
+3. the script that builds the set **cannot re-run**: it carries a guard, and a
+   duplicate row number would be caught by the row-number audit rather than by
+   the eye.
+
+A broken table does not fail a structural scan - it fails to BE a table, and
+the reviewer is the one who finds out.
+
+## Framing rules for multi-tenant findings (added 2026-11-09)
+
+**Name the boundary the platform actually enforces — not the one you assumed.** Before
+writing "cross-tenant", measure it: request the scoping id from every account and read
+the matrix. Accounts created together are often sub-tenants of one company, and the
+platform's real boundary may be the sub-tenant. Writing "cross-tenant" when the leak is
+"cross-sub-tenant inside one company" gets a valid finding closed as
+"same-organization behaviour".
+
+**Anchor the claim on the platform's own behaviour.** The strongest evidence for a missing
+authorization check is a sibling route that returns **403** for the same request while the
+vulnerable route returns 200 with the object. Quote both.
+
+**Split the impact by precondition.** A finding can have one impact that needs nothing but
+an id (a disclosure, an existence oracle, a state mutation) and a second that needs a
+one-time secret (a write that needs an upload id or nonce). Report them as separate
+impact lines with their own preconditions, and do not let the unmet precondition on one
+line weaken the other.
+
+**Say "measured", not "assumed", about the negative results too.** A 4xx with an empty
+body is not proof that the endpoint did nothing — it may have done the thing and found
+nothing to return. If a previous cycle of your own notes claimed "no effect" from a 4xx,
+re-test it with a positive control before repeating the claim in a report.

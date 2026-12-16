@@ -5,6 +5,9 @@ description: Client-Side Path Traversal (CSPT) hunting for authorized bug bounty
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/cspt_hunter.md`.
+
 # CSPT Hunter — client-side path traversal → CSRF / ATO
 
 **Core idea (Doyensec, CSPT2CSRF, 2024):** the SPA builds an API path from attacker input — `fetch('/api/v1/orders/' + id)` — and sends it with the victim's session and the app's own CSRF header. Put `../` in `id` and the same request, with the same method, headers and body, lands on a different endpoint. Because the browser treats it as a same-origin request the app made itself, SameSite and anti-CSRF tokens don't help.

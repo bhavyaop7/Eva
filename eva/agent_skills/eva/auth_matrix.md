@@ -1,6 +1,6 @@
 ---
 name: auth_matrix
-description: Plan and run authentication and authorization tests with two accounts - unauthenticated, attacker and victim - including 2FA, password reset, session and OAuth checks, inside EVA's approval gate.
+description: Plan and run authentication and authorization tests with two accounts - unauthenticated, attacker and victim - including 2FA, password reset, session and OAuth checks, inside EVA's write rule (own test accounts go through, the rest is held).
 ---
 
 # The auth matrix
@@ -9,7 +9,8 @@ description: Plan and run authentication and authorization tests with two accoun
 
 - Unauthenticated (no `X-Eva-Session`), `attacker` and `victim` sessions from `sessions/`, or two
   temp-mail accounts created through `http://eva-gateway.accounts/` when the program allows it.
-  Sign-up and log-in requests need approval unless scope.yaml auto-approves them.
+  Sign-up and log-in requests for EVA's own accounts go through (up to four per allowed account);
+  with `approval.writes: ask` they wait unless scope.yaml auto-approves them.
 - Never print tokens. The gateway adds them.
 
 ## Matrix
@@ -18,7 +19,7 @@ Write `/workspace/auth-matrix.md` with one row per endpoint and a column per ide
 (none / attacker / victim / admin if you have one). Fill each cell with the status and whether
 private data came back. Rows where an identity gets more than it should are your candidates.
 
-## Authentication checks (reads first, writes with approval)
+## Authentication checks (reads first, then writes on your own accounts)
 
 - Endpoints that answer without any session that should need one (the unauth pass comes first).
 - Session handling: is the old session still valid after logout or password change? Does a

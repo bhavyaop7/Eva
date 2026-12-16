@@ -34,8 +34,8 @@ other endpoints. Look for them before you call an id unguessable.
 ## Function level (BFLA)
 
 Call admin or owner functions that the attacker's role does not show in the UI: member role
-changes, billing views, audit logs, settings reads. Reads are fine to test; changing calls need
-approval through the gateway first.
+changes, billing views, audit logs, settings reads. Reads are fine to test. Changing calls go
+through only on objects EVA's own accounts own; anything else is held (`held:`), so note it.
 
 ## Proof
 

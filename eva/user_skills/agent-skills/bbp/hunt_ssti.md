@@ -5,6 +5,9 @@ description: Hunt server-side template injection (SSTI) across Jinja2 (Flask/Dja
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Field lessons: 1 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_ssti.md`.
+
 ## Autonomous Testing Priority
 
 **Escalate straight to RCE — don't stop at arithmetic detection.**
@@ -117,42 +120,3 @@ preview). PortSwigger's *"SSTI using documentation"* class is this shape. Three 
 - **`triage-validation`** — Apply the Pre-Severity Gate before claiming Critical RCE. A `{{7*7}} → 49` reflection inside a sandboxed engine (e.g., Twig sandbox mode, Jinja2 SandboxedEnvironment with no escape) is Medium SSTI, not Critical RCE. Prove `id`/OOB DNS callback with a unique marker before writing the report.
 
 ---
-
-## Estate-wide lessons (2026-11-29) — the two false positives that cost 78 bogus findings
-
-**A CENSUS FIRST, AND A POSITIONAL VERDICT.**  Two rules, both learned the hard way:
-
-**1. A PAYLOAD SENT TO A HOST THAT DOES NOT REFLECT IT PROVES NOTHING.**  Run a **reflection
-census** first — one inert marker, two carriers (a query parameter and a path segment) — and only
-then send template expressions.  **In one estate-wide pass, 319 of 6 826 hosts reflected the
-marker; the other 6 507 were never worth a payload.**
-
-**2. THE VERDICT MUST BE POSITIONAL: THE RESULT MUST APPEAR *WHERE THE MARKER WAS*.**  The first
-verdict — *"the expected result is present in the payload response AND absent from the control
-response AND the payload is not echoed literally"* — produced **78 "template injections" out of
-319 reflectors, and every single one was junk:**
-  * an **object-storage bucket listing** whose XML contained `49` somewhere;
-  * a **403 "Access Denied" page** whose *reference number* contained `49`;
-  * a **WAF block page**.
-
-**A NUMBER APPEARING SOMEWHERE IN A PAGE IS NOT A TEMPLATE EVALUATION.**  Take the bytes that
-**precede** the marker in the control response; the payload response must contain **that exact run
-of bytes** with the **evaluated result in the marker's place**.  **AND THE RESPONSE MUST BE A
-`200`** — a WAF block and an error page are the edge and the application *refusing*, and a refusal
-is not a verdict.  **With the positional verdict, the same 6 826 hosts yielded ZERO.**
-
-**3. SEND THE WHOLE MATRIX, OR YOU WILL REPORT A CLEAN ESTATE ON HOSTS THAT ARE WIDE OPEN.**
-
-```
-{{7*7}}    -> 49        Jinja2 / Twig          ${7*7}   -> 49   Freemarker / Velocity / Mako
-{{7*'7'}}  -> 7777777   Jinja2 (Twig coerces)  #{7*7}   -> 49   Freemarker
-<%= 7*7 %> -> 49        ERB (Ruby)              *{7*7}   -> 49   Thymeleaf (Spring)
-```
-
-**4. A 403 OR A 502 IS NOT A VERDICT.**  An edge rule that blocks a payload containing `{` or
-`<` is doing its job — **and the control must be asked the same way**, so a WAF block is recorded
-as a WAF block and not as "no SSTI".
-
-**5. THE REFLECTED VALUE MUST BE IN THE MARKER'S SLOT, NOT MERELY SOMEWHERE ON THE PAGE.**  An
-`<input value="{{7*7}}">` echo contains the string `{{7*7}}` and no `49` at all — **that is
-reflection, not evaluation.**

@@ -197,7 +197,7 @@ Other rules that still hold:
   back as placeholders that only work through the gateway, the cap in
   `test_accounts.max_accounts` holds, and each account is logged in `evidence.db`.
 - Your skill zip: `eva skills "skills newhackbot.zip"` turns the zip's skill pages into agent
-  skills (122 pages with your current zip); `eva skills` with no zip lists what the agents load.
+  skills (111 tuned pages with your current zip, every original kept); `eva skills` with no zip lists what the agents load.
 - Agent options go after `--`, for example `eva run <program> -- --scan-mode deep`.
   `--plan-only` prints the plan and starts nothing.
 - Telemetry and self-update are off.
@@ -334,7 +334,7 @@ eva/eval       seeded IDOR lab, auth lab (sign-up and mail) and the Phase 7 eval
 eva/browser    your Chrome, driven over DevTools, every request through the gateway
 eva/mail       temp-mail and IMAP alias mailboxes, mail digest, test-account book
 eva/kb         reference knowledge base: pinned sources, licence checks, importer, RAG retrieval
-eva/user_skills  your 122 skills, shipped (pages for the agents and full texts)
+eva/user_skills  your skills, shipped: 111 tuned pages, full texts, the 122 untouched originals, KB-only pages
 eva/agent_skills EVA's own skill pages (eva/...)
 eva/playbook   the hunter playbook every agent loads
 eva/ui         Textual terminal UI, read-only browser viewer, web dashboard
@@ -546,6 +546,39 @@ points EVA at what they skip and keeps it from filing what someone else already 
   placeholders. An unvalidated finding gets a NOT VALIDATED banner. EVA never submits.
 - **Bug bounty only.** The lab eval and lab flags are gone from the help and the docs; the seeded
   labs stay only inside the test suite.
+
+## Skills update for Claude Opus 5.5 (Dec 16)
+
+The skill pages were tuned for the model EVA's agents now run on, with nothing removed.
+
+- **Backup.** `skills_backup/2026-12-16/` holds every skill page exactly as it was (your pack,
+  EVA's pages, the hunter pages and playbook, the engine pages), and commit `ba7773d` is the last
+  commit before the change. `git checkout ba7773d -- eva/user_skills` restores the old pack.
+- **No knowledge removed.** `eva skills <zip>` now runs `eva/skilltune.py` after the import. Your
+  122 originals are kept unchanged in `eva/user_skills/agent-skills-original/` and are mounted in
+  the sandbox at `/workspace/eva-skills/original/`. A test checks that every paragraph of every
+  original (20,572) is still in a page, a full text or a knowledge-base page.
+- **Shorter, clearer pages.** The JS recon block copied into 39 pages is kept once as
+  `bbp/js_recon`; 580 copied lesson sections are kept once each in `bbp/field_lessons`. That lets
+  each page's own bug class fit inside the 24,000 characters an agent reads, so 31 pages are cut
+  instead of 53. Shouting (MUST, NEVER, ALWAYS), emoji and paths to files EVA doesn't ship were
+  reworded; code blocks are untouched.
+- **Merged.** Four near-copies became one page each (sqli_hunter_agent into hunt_sqli, xss_hunter
+  into xss_hunter_final, idor_claude into idor_ato_hunter, tommy_v1 into johnwick); every
+  paragraph not already in the target is appended under "Merged from".
+- **Knowledge base only.** Nine pages that don't fit public bug bounty work (red team, M365, Okta,
+  mobile red team pipelines, local toolkit and others) moved to `agent-skills-kb/`. Agents aren't
+  offered them, but they stay searchable and in the sandbox at `/workspace/eva-skills/kb/`.
+- **New EVA pages.** `eva/waf_bypass_encoding` (fingerprinting, encodings per context, Unicode
+  and overlong forms, JSON escapes, parameter pollution by stack, content-type and charset
+  switching, body size limits, second-order paths), `eva/report_quality` (P1/P2 title, impact,
+  reproduction, CVSS and what gets reports closed) and `eva/tool_map` (what to use for tools EVA
+  doesn't ship). Each page now gets up to 20 disclosed reports from the knowledge base (was 12).
+- **Write rule.** Thirteen EVA pages still said every write waits for approval; they now say what
+  the gateway does: writes on EVA's own test accounts go through, anything else is held.
+- **Engine.** The weak-password page is limited to default credentials, password policy and rate
+  limits on EVA's own accounts; the internal network and Active Directory pages aren't offered to
+  hunts (unchanged, still in the knowledge base).
 
 ## Licence
 

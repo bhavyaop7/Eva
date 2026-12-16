@@ -5,6 +5,8 @@ description: Hunt mishandling of exceptional conditions — feed an endpoint mal
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Original text of this page, unchanged: `/workspace/eva-skills/original/hunt_exceptional_conditions.md`.
+
 # HUNT-EXCEPTIONAL-CONDITIONS — Verbose Errors / Fail-Open (A10:2025)
 
 ## What actually pays

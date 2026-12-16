@@ -5,6 +5,9 @@ description: Use at the START of any bug bounty hunting session, when switching 
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
+> Tools: this page names burp, jsluice, gau, amass, dalfox, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/bb_methodology.md`.
+
 # Bug Bounty Methodology: Workflow + Mindset
 
 Master orchestrator for hunting sessions. Combines the 5-phase non-linear workflow with the critical thinking framework that separates top 1% hunters from the rest.
@@ -17,7 +20,7 @@ Master orchestrator for hunting sessions. Combines the 5-phase non-linear workfl
 
 | Engagement type | What counts as a finding | What gets rejected |
 |---|---|---|
-| **Bug bounty** (H1 / Bugcrowd / Intigriti / private VDP) | Impact-demonstrated bugs ONLY. Full chain to attacker-attainable harm. | Hygiene (EoL software alone, permissive CSP alone, stack traces, info disclosure without concrete impact, "best practice" violations) |
+| **Bug bounty** (H1 / Bugcrowd / Intigriti / private VDP) | Impact-demonstrated bugs only. Full chain to attacker-attainable harm. | Hygiene (EoL software alone, permissive CSP alone, stack traces, info disclosure without concrete impact, "best practice" violations) |
 | **Red team** (external client engagement) | Hygiene findings + recon + IoCs + defensive-state observations are ALL deliverables | Nothing — even "no finding here" is reportable as a positive defensive observation |
 | **Pentest** (signed SoW / WAPT) | Depends on SoW. Read scope explicitly. Usually accepts hygiene + impact + recon | Out-of-scope assets, unsigned testing |
 | **Internal audit** | Compliance-mapped findings (PCI / ISO / NIST / DPDPA / GDPR) | Findings without a control-mapping |
@@ -40,7 +43,7 @@ Before touching any tool:
 
 1. **Define**: "Today I target [feature/domain] to achieve [CIA impact]"
 2. **Select**: Choose 1-2 vuln classes (IDOR, Race Condition, etc.)
-3. **Execute**: Focus ONLY on selected techniques. No wandering.
+3. **Execute**: Focus only on selected techniques. No wandering.
 
 ### 5 Ultimate Goals (Pick One Per Session)
 
@@ -153,7 +156,7 @@ Before touching any tool:
 
 1. **Define**: "Today I target [feature/domain] to achieve [C/I/A/ATO/RCE]"
 2. **Select**: Choose 1-2 vuln classes (IDOR, XSS, SSRF, etc.)
-3. **Execute**: Focus ONLY on selected techniques
+3. **Execute**: Focus only on selected techniques
 
 **Route selection -- Wide or Deep?**
 
@@ -310,7 +313,7 @@ Examples of independent reproductions:
 - Python `requests` + raw socket via `ssl.wrap_socket` (one library normalises, one doesn't)
 - Burp Repeater + Python `urllib` (same wire result expected from both)
 
-The reproduction commands MUST be paste-into-shell ready in the report — a triager copies them verbatim. If the curl version requires special flags or breaks on certain systems, include a Python alternative.
+The reproduction commands must be paste-into-shell ready in the report — a triager copies them verbatim. If the curl version requires special flags or breaks on certain systems, include a Python alternative.
 
 **Lesson from an authorized engagement:** All three Critical findings (Authentication.asmx brute-force, TE.CL smuggling, NTLM Type-2 disclosure) were each independently reproduced via curl + Python raw sockets + Burp tooling. The cross-tool consistency was what convinced the triage write-up that the findings were not artefacts.
 
@@ -403,15 +406,15 @@ Before pushing back with "I think we're done because X," do this:
 
 Most retracted findings come from four recurring process bugs. Each has a hard rule.
 
-> **Important framing:** These discipline rules are about *correctness of findings* — not throttling of effort. They tell you which signals are real findings and which aren't. They do **not** tell you to send fewer probes. If you find yourself using these rules to justify stopping early, you're misreading them — load `redteam-mindset` (DO NOT STOP primary directive) and continue. Coverage discipline and finding-correctness discipline are orthogonal axes; you need both on full.
+> **Important framing:** These discipline rules are about *correctness of findings* — not throttling of effort. They tell you which signals are real findings and which aren't. They do **not** tell you to send fewer probes. If you find yourself using these rules to justify stopping early, you're misreading them — load `redteam-mindset` (Do not STOP primary directive) and continue. Coverage discipline and finding-correctness discipline are orthogonal axes; you need both on full.
 
 ### Marker Discipline
 
-When testing for reflection, cache poisoning, parameter pollution, or OOB SSRF, the marker string you inject MUST be unique and unmistakable.
+When testing for reflection, cache poisoning, parameter pollution, or OOB SSRF, the marker string you inject must be unique and unmistakable.
 
 **Rules:**
 - Markers are random alphanumeric strings, **8+ characters**, no English words, no protocol keywords.
-- **NEVER** use `test`, `marker`, `evil`, `attacker`, `payload`, `javascript`, `script`, `AAAA`, `BBBB`, your domain name, or any string that could plausibly appear naturally in the target's HTML/JS/error messages.
+- **Never** use `test`, `marker`, `evil`, `attacker`, `payload`, `javascript`, `script`, `AAAA`, `BBBB`, your domain name, or any string that could plausibly appear naturally in the target's HTML/JS/error messages.
 - **Good markers:** `cpmark987abc`, `x4hd2k9pq`, a Collaborator subdomain prefix like `dlsrcurl.<collab>.oastify.com`, or `__ZZ_MARKER_<random>_ZZ__`.
 - Before claiming reflection: search the **baseline** (no-marker) response for the marker string. If it appears naturally, change your marker. This single check catches 80% of false-positive reflection reports.
 - For OOB testing, sub-tag each Collaborator payload (e.g., `dlsrcurl.<collab>`, `authsrc.<collab>`) so callbacks identify the specific sink that fired.
@@ -459,6 +462,5 @@ For any iteration that runs more than 5 times, **use Python (with try/except per
 
 ## Related Skills & Chains
 
-- **`hunt-dispatch`** — When PART 0 mode is confirmed (redteam / wapt + blackbox|greybox). Workflow primitive: after the engagement-type answer is locked, hand off to `hunt-dispatch` to fingerprint the target and load the matching platform + hunt-* skill set; this skill stops being the active context once dispatch prints its taxonomy.
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bb_methodology.md` (29021 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/bb_methodology.md` (29249 characters).

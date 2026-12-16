@@ -1,9 +1,12 @@
 ---
 name: security_arsenal
-description: Security payloads, bypass tables, wordlists, gf pattern names, always-rejected bug list, and conditionally-valid-with-chain table. Use when you need specific...
+description: Security payloads, bypass tables, wordlists, gf pattern names, always-rejected bug list, and conditionally-valid-with-chain table.
 ---
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
+
+> Tools: this page names burp, smuggler, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/security_arsenal.md`.
 
 # SECURITY ARSENAL
 
@@ -746,7 +749,7 @@ gf cors         # CORS-related parameters
 
 ---
 
-## ALWAYS REJECTED — NEVER SUBMIT
+## Always REJECTED — never SUBMIT
 
 Submitting these destroys your validity ratio. N/A hurts. Don't.
 
@@ -781,7 +784,7 @@ Autocomplete on password fields
 
 ## CONDITIONALLY VALID — REQUIRES CHAIN
 
-These are valid ONLY when combined with a chain that proves real impact:
+These are valid only when combined with a chain that proves real impact:
 
 | Standalone Finding | Chain Required | Result if Chained |
 |---|---|---|
@@ -859,9 +862,5 @@ sensitive.txt      # Sensitive paths (.env, config.json, backup, etc.)
 - **`triage-validation`** — When deciding if a finding is reportable at all. Workflow primitive: the "Always Rejected" and "Conditionally Valid — Requires Chain" tables in both skills must agree; `triage-validation` runs the 7-Question Gate, this skill provides the chain-required mapping used by Q7.
 - **`web2-recon`** — When the URL set has been classified by `gf` patterns. Workflow primitive: `gf xss/ssrf/sqli` outputs from recon → look up the corresponding payload section here; `gf` pattern names index directly into this skill's payload sections.
 - **`evidence-hygiene`** — When a payload produces output worth screenshotting. Workflow primitive: after a payload demonstrates impact (cookie theft, data exfil), hand off to `evidence-hygiene` for redaction before the screenshot becomes evidence.
-- **`bb-methodology`** — When Phase 3 (Discovery) routes by input type. Workflow primitive: Phase 3's decision flow ("ID param → IDOR checklist", "URL input → SSRF checklist") names which section of this arsenal to load.
 
----
-
-
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/security_arsenal.md` (29013 characters).
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/security_arsenal.md` (29224 characters).

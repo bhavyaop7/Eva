@@ -5,27 +5,12 @@ description: Complete reference for 26 web2 bug classes with root causes, detect
 
 > Operator's skill page, imported by Eva. The program rules in your brief, EVA's scope and approval gates come first; where this page says otherwise, follow the brief. Requests the gateway refuses stay refused.
 
-<!-- MANDATORY-JS-RECON-DOCTRINE v1 — injected across EVERY skill. Do not delete or gate behind a condition. -->
+> JS recon: the JS recon steps that were copied into this page are on the page `bbp/js_recon` (load it when the target serves JavaScript).
+> Field lessons: 36 lesson section(s) from earlier hunts that were copied here are kept once each on `bbp/field_lessons`, and you can search them in the knowledge base.
+> Tools: this page names burp, turbo intruder, sourcemapper, webcrack, unwebpack, jsluice, linkfinder, secretfinder, gau, waybackurls, dnsx, ysoserial, phpggc, smuggler, playwright, which EVA's sandbox doesn't have; `eva/tool_map` says what to use instead.
+> Original text of this page, unchanged: `/workspace/eva-skills/original/web2_vuln_classes.md`.
 
-# 🚨 MANDATORY JS RECON GATE — NO SKIP, NO EXCEPTIONS
-
-**This block is law in every skill.** Whatever else this skill does, if a web/HTTP target is
-anywhere in scope you MUST complete the JS recon pipeline below BEFORE you conclude recon,
-rank surface, declare "nothing found," or move to the next phase. Skipping any step is a
-**process failure, not an optimization.** There is no file-count exception, no time-pressure
-exception, no "it's a small app / SPA / static site" exception.
-
-> Client-side JS is the attack-surface map of the entire application. Every bundle, chunk,
-> worker, and source map leaks endpoints, secrets, roles, feature flags, and business logic
-> the server never meant you to see. Hunters who skip JS lose the P1s.
-
-## 2026 learning — archive extraction symlink escape
-
-Source-review and CI tools that export attacker-controlled commits with `git archive` and then call a tar unpacker must reject symlink and hard-link entries before extraction. Validating only the destination parent does not validate the link target: a committed mode-`120000` entry such as `leak -> ../../../outside-marker` is created inside the reviewer clone but resolves outside it. Prove the boundary with a scratch repository, a synthetic outside marker, and a fake reviewer that reads the link and returns the marker in its report. This is a file-read primitive, not RCE. A same-repository CI branch can score High (`AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:N/A:N`); the local user-assisted review is Medium.
-
----
-
-## RULE 1 — The three crawlers are MANDATORY on EVERY live host
+## RULE 1 — The three crawlers are mandatory on EVERY live host
 
 Run **all three** — never just one, never "pick your favourite." Enumerate subdomains first,
 then run this per host (each subdomain can ship its own bundle, secrets, and logic):
@@ -69,7 +54,7 @@ sourcemapper -url "https://$HOST/static/main.js.map" -output ./recovered/   # or
 grep -oE '[0-9]+:"[0-9a-f]{6,}"' beautified/*runtime* 2>/dev/null | head -50
 ```
 
-**Grep is a triage pass to prioritize — NEVER the analysis itself.** Grep finds `apikey` and
+**Grep is a triage pass to prioritize — never the analysis itself.** Grep finds `apikey` and
 `fetch(`. It does not tell you a URL-upload feature silently proxies server-side (SSRF), or that
 a role flag is set client-side and never re-checked. **Every beautified/deobfuscated file gets
 read end to end.** No exception for hundreds of files across dozens of hosts — budget the time;
@@ -90,7 +75,7 @@ live keys), `jsluice urls|secrets js_files/*.js`, `mantra -f js.txt`, `SecretFin
   `/api/`, `/internal/`, `/admin/`, `/graphql`, `v1|v2|v3`, `*-dev|staging|uat|sandbox`. Real payout
   pattern: `/api/v2/internal/users` recovered from obfuscated JS → full user DB → $25k.
 - **Client-side auth & roles** — `isAdmin`, `role === 'admin'`, `hasPermission`, `parseJwt`,
-  `atob(token)`, `localStorage.setItem('admin',…)`. Any UI/route gated ONLY client-side is a
+  `atob(token)`, `localStorage.setItem('admin',…)`. Any UI/route gated only client-side is a
   BAC/BFLA lead — call the endpoint directly with a low-priv token.
 - **Hidden routes & feature flags** — dump the SPA router table (React Router / Vue Router / Angular
   route config) from the bundle → visit admin/beta/internal routes the nav never links. **Flip
@@ -135,13 +120,13 @@ Nothing gets reported on a regex hit alone. Prove it live:
 
 Root cause, pattern, bypass table, chaining opportunity, real paid examples.
 
-> **Auth-required classes** (🔐): the ones below need **at least one logged-in
+> **Auth-required classes** (): the ones below need **at least one logged-in
 > session** loaded into the hunt to be testable. Use `hunt.py --auth-file
 > .private/T.json` or `--cookie/--bearer` flags — every recon/scan tool then
 > inherits the headers automatically. For IDOR/BOLA/priv-esc, load **two
 > sessions** (low- and high-priv) and diff. See `docs/auth-sessions.md`.
 >
-> 🔐 IDOR · Broken Auth/Access Control · Mass Assignment · OAuth/OIDC · JWT ·
+> IDOR · Broken Auth/Access Control · Mass Assignment · OAuth/OIDC · JWT ·
 > GraphQL field-level auth · LLM/AI chatbot IDOR · MFA (rate-limit + response
 > manipulation tests) · ATO chains · SSRF behind login
 >
@@ -160,7 +145,7 @@ Root cause, pattern, bypass table, chaining opportunity, real paid examples.
 
 ---
 
-## 1. IDOR — INSECURE DIRECT OBJECT REFERENCE  🔐
+## 1. IDOR — INSECURE DIRECT OBJECT REFERENCE
 > #1 most paid web2 class — 30% of all submissions that get paid.
 > **Needs two sessions** (A=attacker, B=victim) — load both via `--auth-file`
 > and diff audit-log `session_id` hashes to confirm cross-tenant access.
@@ -227,7 +212,7 @@ def get_order(order_id):
 
 ---
 
-## 2. BROKEN AUTH / ACCESS CONTROL  🔐
+## 2. BROKEN AUTH / ACCESS CONTROL
 > #2 most paid class. The sibling function rule: if 9 endpoints have auth, the 10th that doesn't is your bug.
 > **Needs auth loaded** — you're testing which sibling routes a logged-in
 > user can reach that shouldn't be reachable. Compare authed responses
@@ -476,5 +461,57 @@ Thread 2: deducts → -10 remaining (DOUBLE SPEND)
 ### Classic Double-Spend
 ```python
 # VULNERABLE
+def spend_credit(user_id, amount):
+    balance = get_balance(user_id)    # CHECK
+    if balance >= amount:
+        deduct(user_id, amount)       # USE — gap here
 
-> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/web2_vuln_classes.md` (320487 characters).
+# SECURE (atomic)
+rows = db.execute("UPDATE balances SET amount=amount-? WHERE user_id=? AND amount>=?",
+                  amount, user_id, amount)
+if rows == 0: raise InsufficientBalance()
+```
+
+### Testing
+```bash
+# Turbo Intruder (Burp) with Last-Byte Sync
+# Python parallel
+import threading, requests
+threads = [threading.Thread(target=lambda: requests.post(url, json={'code':'PROMO123'},
+           headers={'Authorization': f'Bearer {token}'})) for _ in range(20)]
+for t in threads: t.start()
+for t in threads: t.join()
+```
+
+### Race Targets
+- Coupon/promo code redemption
+- Gift card / credit spending
+- Limited stock purchase
+- Rate limit bypass (send before counter increments)
+- Email verification token
+
+---
+
+## 7. SQL INJECTION
+
+### Detection
+```bash
+' OR '1'='1
+' UNION SELECT NULL--
+'; SELECT 1/0--   → divide by zero confirms SQLi
+
+# sqlmap
+python3 ~/tools/sqlmap/sqlmap.py -u "https://target.com/search?q=test" --batch --level=3
+```
+
+### Grep for Vulnerable Code
+```bash
+# Python — no placeholder = string concat = vulnerable
+grep -rn "execute\|executemany\|raw(" --include="*.py" | grep -v "?"
+
+# JavaScript — string concat in query
+grep -rn "\.query(" --include="*.js" --include="*.ts" | grep "\+"
+
+# PHP — variable in raw query
+
+> Page cut at 24000 characters. The full text is in the sandbox at `/workspace/eva-skills/web2_vuln_classes.md` (120652 characters).
