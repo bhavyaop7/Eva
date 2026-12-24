@@ -16,9 +16,9 @@
 # EVA_ENGINE=classic (EVA's code-first hunters, deploy/docker-compose.vps.yml), set in deploy/vps.env
 # or deploy/<program>.env.
 #
-# Before start: the program folder exists (eva init), you saved both logins
-# (eva session <program> attacker / victim), reviewed `eva prepare <program>` and gave
-# `eva go <program>`. Without a go the service waits and tells you why; it never runs anyway.
+# Before start: the program folder exists (eva init) and has two test logins (eva accounts
+# <program> --create, or eva session <program> attacker / victim). With start: go in scope.yaml
+# it also needs `eva go <program>`; without a go the service waits and tells you why.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(dirname "$here")"
@@ -150,5 +150,5 @@ case "$cmd" in
     compose "$2" logs -f --tail 100 "$svc"
     ;;
   *)
-    sed -n '2,22p' "$0"; exit 2 ;;
+    sed -n '2,21p' "$0"; exit 2 ;;
 esac

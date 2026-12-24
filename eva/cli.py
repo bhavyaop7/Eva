@@ -175,6 +175,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("chains", help="pairs of EVA's findings that make a higher-severity chain, with the proof left")
     s.add_argument("program")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("doctor", help="check this computer is ready to hunt (Python, Docker, images, disk, keys, "
+                                      "Chrome, knowledge base, programs) and say how to fix what is not")
+    s.add_argument("--no-docker", action="store_true", help="skip the Docker checks")
     s = sub.add_parser("draft", help="write full report drafts (curl steps, evidence, impact, CVSS) into review/")
     s.add_argument("program")
     s.add_argument("candidate", nargs="*", help="candidate ids; none means every finding that is not rejected")
@@ -1018,6 +1021,14 @@ def cmd_matrix(args) -> int:
     return 0
 
 
+def cmd_doctor(args) -> int:
+    from . import doctor
+    checks = doctor.run_all(args.root, docker=not args.no_docker)
+    print("EVA doctor\n")
+    print(doctor.render(checks))
+    return 1 if any(c.status == doctor.FAIL for c in checks) else 0
+
+
 def cmd_draft(args) -> int:
     sc = _load(args)
     if sc is None:
@@ -1293,5 +1304,5 @@ def cmd_agent_skills(args) -> int:
 
 _COMMANDS.update({"serve": cmd_serve, "skills": cmd_agent_skills, "health": cmd_health, "run": cmd_eva,
                   "import-findings": cmd_eva_import})
-_COMMANDS.update({"draft": cmd_draft, "approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
+_COMMANDS.update({"doctor": cmd_doctor, "draft": cmd_draft, "approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
                   "kb": cmd_kb, "matrix": cmd_matrix})

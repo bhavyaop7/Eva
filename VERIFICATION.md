@@ -5,7 +5,7 @@ One section per phase: what was tested, exact commands, exact results, and what 
 ## Phase 1: workspace, scope.yaml, egress gateway, evidence.db, step counter
 
 Run on 2026-12-11 in a Linux cloud container (Python 3.13.18, Docker Engine 29.10.1).
-Not yet run on Windows. Full raw output: `test-output-phase1-linux.txt`.
+Not yet run on Windows. Full raw output: `test-outputs/test-output-phase1-linux.txt`.
 
 ### Commands
 
@@ -74,7 +74,7 @@ Run on 2026-12-11 in a Linux cloud container (Python 3.13.18, Docker Engine 29.1
 fresh copy of the repo in a fresh virtual environment (PyYAML 6.0.4, textual 8.2.8), with the
 sandbox image rebuilt with `--no-cache` from that copy. **Not yet run on Windows.**
 
-Full raw output of every test, Phase 1 included: `test-output-phases1-7-linux.txt`.
+Full raw output of every test, Phase 1 included: `test-outputs/test-output-phases1-7-linux.txt`.
 Raw eval output: `eval-results/eval-lab-output.txt`, `eval-results/eval-juiceshop-output.txt`.
 Raw PowerShell parser output: `eval-results/powershell-parser-check.txt`.
 
@@ -236,9 +236,9 @@ lab 2 true positives, 0 false positives, 0 missed, 122 steps, 241561 / 2605 toke
 1 true positive, 0 false positives, 0 missed, 95 steps, 318641 / 1890 tokens (a fresh Juice
 Shop container; input tokens differ by 284 from the run above because its seeded data differs).
 
-The raw files `test-output-phases1-7-linux.txt` and `eval-results/` now hold these post-rename
+The raw files `test-outputs/test-output-phases1-7-linux.txt` and `eval-results/` now hold these post-rename
 runs; the figures in the sections above came from the pre-rename runs.
-`test-output-phase1-linux.txt` is the original Phase 1 record and still says hackbot.
+`test-outputs/test-output-phase1-linux.txt` is the original Phase 1 record and still says hackbot.
 
 ## Phase 8: one-command scan, more hunters, coverage, report, viewer
 
@@ -299,7 +299,7 @@ Ran 154 tests in 165.937s
 OK
 ```
 
-Raw: `test-output-phases1-8-linux.txt`. Lines from it:
+Raw: `test-outputs/test-output-phases1-8-linux.txt`. Lines from it:
 
 ```
     status done; agents ['access_control', 'exposure', 'reflection']; TP [['/api/admin/users', 'bfla'], ['/api/debug/config', 'info_disclosure'], ['/api/orders/{id}', 'idor'], ['/api/users/export', 'info_disclosure'], ['/search', 'reflected_xss']]; FP []; missed []; model calls 84/240
@@ -417,7 +417,7 @@ OK (skipped=1)
 
 The one skip is the real-Chromium browser test: "Chromium is not installed here (download
 blocked); run on your machine". PowerShell parser check (mcr.microsoft.com/powershell):
-`all 11 script files ok`. Raw: `test-output-phases1-9-linux.txt`. Lines from it:
+`all 11 script files ok`. Raw: `test-outputs/test-output-phases1-9-linux.txt`. Lines from it:
 
 ```
 first try: {'refused': 'approval', 'pending_approval': 'apr_...', 'reason': 'method POST needs your approval. ...'}
@@ -464,7 +464,7 @@ Ran 14 tests in 17.239s
 OK
 ```
 
-Validator verdicts from that run (raw: `test-output-phase10-classes-linux.txt`):
+Validator verdicts from that run (raw: `test-outputs/test-output-phase10-classes-linux.txt`):
 
 ```
 /go (bug): confirmed (control ok True)
@@ -517,7 +517,7 @@ Ran 7 tests in 0.271s
 OK
 ```
 
-Raw: `test-output-phase10-skills-linux.txt`.
+Raw: `test-outputs/test-output-phase10-skills-linux.txt`.
 
 ### Not verified (part 2)
 
@@ -543,7 +543,7 @@ once fixed; a run cut off by a restart is recorded; the log masks key-shaped tex
 `eva serve` process scanned the seeded lab, `eva health` returned 0, SIGTERM stopped it in 0.6 s
 with exit 0, then `eva health` returned 1.
 
-Docker, the real deployment file against the lab container (raw: `test-output-phase10-vps-docker.txt`):
+Docker, the real deployment file against the lab container (raw: `test-outputs/test-output-phase10-vps-docker.txt`):
 
 ```
 first scan: {'status': 'waiting', 'last_status': 'done', 'last_promoted': 2, 'reason': 'scan finished: done'}
@@ -595,7 +595,7 @@ unchanged; every later Eva edit to it is marked and listed in `third_party/strix
 ### Results (raw files in the repo)
 
 ```
-test_phase11_accounts_proxy   Ran 4 tests  OK   (test-output-phase11-accounts-proxy.txt)
+test_phase11_accounts_proxy   Ran 4 tests  OK   (test-outputs/test-output-phase11-accounts-proxy.txt)
     POST /new: 200, password EVASECRET_ placeholder
     sign-up through the proxy: 201 (auto-approved by scope.yaml), real password reached the lab
     inbox digest: 1 in-scope link placeholder, code as placeholder, 2 links dropped
@@ -607,14 +607,14 @@ test_phase11_accounts_proxy   Ran 4 tests  OK   (test-output-phase11-accounts-pr
     third /new: 403 account cap reached; /new when not allowed: 403
 test_phase11_strixskills      Ran 4 tests  OK   (Strix's own loader lists the pages)
 test_phase11_strixserve       Ran 5 tests  OK
-test_phase11_strix_docker     Ran 1 test   OK   (test-output-phase11-strix-docker.txt)
+test_phase11_strix_docker     Ran 1 test   OK   (test-outputs/test-output-phase11-strix-docker.txt)
     14 of 14 bypass checks pass from Strix's network: no direct internet, no gateway API,
     out-of-scope hosts and IPs refused, CONNECT to out-of-scope refused, POST held for approval
     Strix refuses to put its sandbox on 'bridge'
     after SIGKILL: restart count 0 -> 1; eva-vps.sh down removes a leftover sandbox
 Strix's own test suite (with Eva's edits): 2968 passed, 4 skipped, 3 xfailed
 PowerShell parser (real pwsh, all 11 scripts): 0 parse errors
-Full Eva suite: Ran 258 tests, OK (skipped=1)   (test-output-phase11-full-suite.txt)
+Full Eva suite: Ran 258 tests, OK (skipped=1)   (test-outputs/test-output-phase11-full-suite.txt)
 ```
 
 With your real zip, `eva strix-skills` wrote 122 skill pages (53 cut to fit, full text given to
@@ -648,14 +648,14 @@ What was built:
 Results (raw output in the files named):
 
 ```
-test_phase12_traversal       Ran 4 tests  OK   (test-output-phase12-traversal.txt)
+test_phase12_traversal       Ran 4 tests  OK   (test-outputs/test-output-phase12-traversal.txt)
     /download confirmed; /view, /attach, /manual not confirmed
-test_phase12_kb_proxy        Ran 4 tests  OK   (test-output-phase12-kb-proxy.txt)
-test_phase12_mail_fallback   Ran 3 tests  OK   (test-output-phase12-mail-fallback.txt)
-test_phase12_housekeeping    Ran 3 tests  OK   (test-output-phase12-housekeeping.txt)
-test_phase11_strix_docker    Ran 1 test   OK   (test-output-phase12-strix-docker.txt, images rebuilt)
+test_phase12_kb_proxy        Ran 4 tests  OK   (test-outputs/test-output-phase12-kb-proxy.txt)
+test_phase12_mail_fallback   Ran 3 tests  OK   (test-outputs/test-output-phase12-mail-fallback.txt)
+test_phase12_housekeeping    Ran 3 tests  OK   (test-outputs/test-output-phase12-housekeeping.txt)
+test_phase11_strix_docker    Ran 1 test   OK   (test-outputs/test-output-phase12-strix-docker.txt, images rebuilt)
 docker compose config (strix and vps files): valid
-Full Eva suite: Ran 272 tests, OK (skipped=1)   (test-output-phase12-full-suite.txt)
+Full Eva suite: Ran 272 tests, OK (skipped=1)   (test-outputs/test-output-phase12-full-suite.txt)
 ```
 
 Strix's own code and the PowerShell scripts did not change in this phase, so their suites were
@@ -695,15 +695,15 @@ What was built:
 Results (raw output in the files named):
 
 ```
-test_phase13_dashboard        Ran 9 tests   OK   (test-output-phase13-dashboard.txt)
-test_phase13_factory          Ran 15 tests  OK   (test-output-phase13-factory.txt)
-Full EVA suite                Ran 296 tests OK (skipped=7)   (test-output-phase13-full-suite.txt)
+test_phase13_dashboard        Ran 9 tests   OK   (test-outputs/test-output-phase13-dashboard.txt)
+test_phase13_factory          Ran 15 tests  OK   (test-outputs/test-output-phase13-factory.txt)
+Full EVA suite                Ran 296 tests OK (skipped=7)   (test-outputs/test-output-phase13-full-suite.txt)
 Docker: agents stack bypass, VPS service, gateway bypass, sandbox hunt
-                              Ran 6 tests   OK   (test-output-phase13-docker.txt, images rebuilt)
-eva_core suite                2965 passed, 4 skipped, 3 xfailed   (test-output-phase13-core.txt)
-PowerShell ASCII + parser     all 11 script files ok   (test-output-phase13-pscheck.txt)
+                              Ran 6 tests   OK   (test-outputs/test-output-phase13-docker.txt, images rebuilt)
+eva_core suite                2965 passed, 4 skipped, 3 xfailed   (test-outputs/test-output-phase13-core.txt)
+PowerShell ASCII + parser     all 11 script files ok   (test-outputs/test-output-phase13-pscheck.txt)
 docker compose config (agents and vps files): valid
-Lab eval, deep, Demo provider (test-output-phase13-eval.txt):
+Lab eval, deep, Demo provider (test-outputs/test-output-phase13-eval.txt):
   no limits:      9 found, 0 false, 0 missed; 523 steps, 35.9% at target; 155 calls;
                   853,358 tokens read; avg 5,506 / max 17,685 per call
   Phase 13 limits: same findings and steps; 680,738 tokens read (-20%); avg 4,392 / max 13,236
@@ -735,12 +735,12 @@ sends; they now name `X-Eva-Refused` and `X-Eva-Approval-Needed`.
 Results (raw output in the files named):
 
 ```
-test_phase14                  Ran 19 tests  OK   (test-output-phase14.txt)
-Full EVA suite                Ran 315 tests OK (skipped=7)   (test-output-phase14-full-suite.txt)
+test_phase14                  Ran 19 tests  OK   (test-outputs/test-output-phase14.txt)
+Full EVA suite                Ran 315 tests OK (skipped=7)   (test-outputs/test-output-phase14-full-suite.txt)
 Docker: agents stack bypass, VPS service, gateway bypass, sandbox hunt
-                              Ran 6 tests   OK   (test-output-phase14-docker.txt, images rebuilt)
-eva_core suite                2965 passed, 4 skipped, 3 xfailed   (test-output-phase14-core.txt)
-PowerShell ASCII + parser     all 11 script files ok   (test-output-phase14-pscheck.txt)
+                              Ran 6 tests   OK   (test-outputs/test-output-phase14-docker.txt, images rebuilt)
+eva_core suite                2965 passed, 4 skipped, 3 xfailed   (test-outputs/test-output-phase14-core.txt)
+PowerShell ASCII + parser     all 11 script files ok   (test-outputs/test-output-phase14-pscheck.txt)
 docker compose config (agents and vps files): valid
 ```
 
@@ -801,11 +801,11 @@ Results (raw output in the files named):
 ```
 Phase 15 tests                accounts 19, assets 10, chains 5, live 8, matrix 4, reports 5,
                               surface 11, eva_core control 3: all pass (inside the runs below)
-Full EVA suite                Ran 377 tests OK (skipped=2)   (test-output-phase15-full-suite.txt)
+Full EVA suite                Ran 377 tests OK (skipped=2)   (test-outputs/test-output-phase15-full-suite.txt)
 Docker: sandbox hunt, gateway bypass (with planted-bypass control), agents stack bypass, VPS
-                              Ran 6 tests   OK   (test-output-phase15-docker.txt, images rebuilt)
+                              Ran 6 tests   OK   (test-outputs/test-output-phase15-docker.txt, images rebuilt)
 eva_core suite                2968 passed, 4 skipped, 3 xfailed (run in this workspace)
-PowerShell ASCII + parser     all 11 script files ok   (test-output-phase15-pscheck.txt)
+PowerShell ASCII + parser     all 11 script files ok   (test-outputs/test-output-phase15-pscheck.txt)
 ```
 
 The first Docker run had one error: the bypass test tried to rebuild the image itself, and
@@ -847,14 +847,14 @@ What changed:
 Tests run:
 
 - Browser and account tests, against a stand-in Chrome that speaks the same protocol
-  (`tests/fake_chrome.py`): `test-output-phase15-chrome.txt`, 53 tests OK, 3 skipped (the
+  (`tests/fake_chrome.py`): `test-outputs/test-output-phase15-chrome.txt`, 53 tests OK, 3 skipped (the
   three real-Chrome tests; no Chrome here).
-- Full EVA suite: `test-output-phase15-chrome-full-suite.txt`, 385 tests OK, 3 skipped. The first
+- Full EVA suite: `test-outputs/test-output-phase15-chrome-full-suite.txt`, 385 tests OK, 3 skipped. The first
   run had one failure: the check that only listed modules open network connections flagged
   `cdp.py`. It is now listed, with the local-only rule as the reason.
 - Docker sandbox, bypass, agents and VPS tests on images rebuilt from this code:
-  `test-output-phase15-chrome-docker.txt`, 6 tests OK.
-- PowerShell parser check: `test-output-phase15-chrome-pscheck.txt`, all 11 script files ok.
+  `test-outputs/test-output-phase15-chrome-docker.txt`, 6 tests OK.
+- PowerShell parser check: `test-outputs/test-output-phase15-chrome-pscheck.txt`, all 11 script files ok.
 
 ### Not verified (browser follow-up)
 
@@ -884,7 +884,7 @@ WAF bypass and encoding material.
 - No loss: every paragraph of every original after rewording (20,572) is found in a page, a full
   text or a knowledge-base page (`test_skills_update.ShippedPack.test_nothing_lost`, 0 missing).
 - The originals equal the pages shipped before the update (`test_originals_match_backup`).
-- EVA suite: 392 tests, OK (skipped=9), output in `test-output-skills-update.txt`.
+- EVA suite: 392 tests, OK (skipped=9), output in `test-outputs/test-output-skills-update.txt`.
 - Engine suite (tests_core): 2,968 passed, 4 skipped, 3 xfailed, after the two engine skill
   changes (listed in third_party/eva_core/NOTICE.md).
 - EVA's own loader (`test_eva_loads_them`, run with the engine's Python): the three new EVA pages
@@ -899,3 +899,31 @@ WAF bypass and encoding material.
 - Proposal points that turned out to need no change: the "step-by-step reasoning" lines were
   methodology headings, the old model names were real fingerprinting examples, and most "never
   stop" lines were technique advice. They were left as they were.
+
+## Setup on your SSD with WSL, and `eva doctor` (Dec 24)
+
+### Verified (run here)
+
+- `scripts/wsl-setup.sh` ran twice in a fresh `ubuntu:24.04` container as a normal user with
+  sudo: packages installed, systemd turned on in /etc/wsl.conf, user added to the docker group,
+  `.venv` made and EVA installed, `.env` (mode 600) and `providers.yaml` copied, `eva doctor` run.
+  The second run changed nothing and finished the same way. For the test the script's WSL check
+  read a fake kernel version file (a container's /proc/version can't say WSL); the copy under
+  test differed from the committed script only in that path.
+- shellcheck reports nothing on `scripts/wsl-setup.sh`.
+- `scripts/wsl-ssd.ps1` is ASCII and parses with the real PowerShell parser (`check_ps.ps1`: all
+  12 script files ok).
+- `eva doctor` on this machine, with and without Docker running, and `tests/test_doctor.py`
+  (7 tests: missing files, a key never printed, the price hint, a bad scope, WSL path detection,
+  Docker up and down with a fake runner, the guide and scripts present).
+- Full EVA suite with Docker running: 399 tests, OK (skipped=3), output in
+  `test-outputs/test-output-wsl-setup-full-suite.txt`.
+
+### Not verified
+
+- Nothing was run on Windows or on real WSL: not `wsl --install --location`, `wsl --manage
+  --move`, export and import, `.wslconfig`, Docker Desktop's disk move, or `wsl-ssd.ps1` against
+  a real drive (it needs Windows' Get-Volume and Get-Disk).
+- Google Chrome's download in `wsl-setup.sh` was refused by this environment's network, so the
+  Chrome install step ran only its failure path (it reports and carries on).
+- `deploy/eva-vps.sh install` and the `eva@` service under WSL's systemd were not run here.

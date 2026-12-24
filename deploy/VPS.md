@@ -1,13 +1,14 @@
 # EVA on a Linux VPS
 
 EVA runs one long-lived service per program. By default the scan engine is the agent team
-(`EVA_ENGINE=eva`), with EVA's gates around it; `EVA_ENGINE=eva` runs EVA's own hunters instead.
+(`EVA_ENGINE=agents`), with EVA's gates around it; `EVA_ENGINE=classic` runs EVA's own code-first hunters instead.
 
 With the agents engine, each program has three containers:
 
 - **gateway**: the only container that can reach the internet (the target, your model providers,
   the test-mail service). Every request is checked against `scope.yaml`, state-changing requests
-  wait for your approval, and each request is logged as evidence. It holds your keys, logins and go.
+  go through only on EVA's own test accounts (the rest is held), and each request is logged as
+  evidence. It holds your keys and logins.
 - **eva**: runs `eva serve --engine agents`, an agent scan every `EVA_EVERY`. Model calls go
   through the gateway, so it never holds a key. Its findings go through EVA's validators; the ones
   EVA confirms are drafted in `programs/<program>/review/`.
@@ -46,12 +47,12 @@ The agents use the model of the `hunter` role in `providers.yaml`.
 ## Add a program
 
 ```
-python3 -m venv .venv && .venv/bin/pip install "PyYAML>=6,<7" "textual>=0.80,<9"
+python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/python -m eva doctor               # what is missing on this machine, and how to fix it
 .venv/bin/python -m eva init acme            # then edit programs/acme/scope.yaml
-.venv/bin/python -m eva session acme attacker   # paste the login headers (hidden input)
-.venv/bin/python -m eva session acme victim
+.venv/bin/python -m eva accounts acme --create  # attacker and victim with temp mail, if the program allows it
+#   or log in yourself: eva session acme attacker / eva session acme victim (hidden input)
 .venv/bin/python -m eva prepare acme         # read what would be tested
-.venv/bin/python -m eva go acme              # type the program name to confirm
 deploy/eva-vps.sh start acme
 ```
 
@@ -59,7 +60,7 @@ deploy/eva-vps.sh start acme
 `deploy/eva-vps.sh logs acme` follows the scan log. Settings are in `deploy/vps.env`, or
 `deploy/acme.env` for one program:
 
-- `EVA_ENGINE` eva or eva; `EVA_AGENT_ARGS` (for example `--scan-mode deep`)
+- `EVA_ENGINE` agents or classic; `EVA_AGENT_ARGS` (for example `--scan-mode deep`)
 - `EVA_EVERY` time between scans, `EVA_MAX_RUNS_PER_DAY`, `EVA_RECHECK`
 - `EVA_AGENTS_MEM`, `EVA_SANDBOX_MEM`, `EVA_SANDBOX_CPUS` limits
 - `EVA_KEEP_RUNS` (10): raw agent run folders kept; older ones are removed before each
@@ -76,15 +77,17 @@ Each scan's spend is capped by `budget.max_cost_usd` in `scope.yaml` (passed to 
 The service never works around a gate. It stops scanning, keeps its heartbeat, and looks again
 every 30 minutes (`EVA_RECHECK`) when:
 
-- there is no go, or `scope.yaml` changed since your go: run `eva prepare` and `eva go` again;
+- only with `start: go` in `scope.yaml`: there is no go, or `scope.yaml` changed since your go: run
+  `eva prepare` and `eva go` again (the default `start: auto` makes scope.yaml itself the go);
 - a login died ("re-login needed"): run `eva session <program> <label>` again;
 - a provider refused: you see it in the log and in `service/state.json`; it is not routed elsewhere;
 - a spend cap was reached: it waits for the next UTC day;
 - the data disk is nearly full (below `EVA_MIN_FREE_GB`): free space, for example with
   `deploy/eva-vps.sh prune`, which removes unused image layers and old build cache only.
 
-The agents' requests that change state (POST, PUT, DELETE and the like) are refused by the gateway
-unless you approved them, and the agents are told so in its brief. Findings wait for you in
+The agents' requests that change state (POST, PUT, DELETE and the like) go through only on EVA's own
+test accounts and the objects they made; anything else is held, and the agents are told so in their
+brief. With `approval.writes: ask` in `scope.yaml` they wait for `eva approve` instead. Findings wait for you in
 `programs/<program>/review/` (confirmed by EVA) and `programs/<program>/unproven/` (the agents said so,
 EVA could not confirm). Nothing is submitted.
 

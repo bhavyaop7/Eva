@@ -1,4 +1,4 @@
-# test.ps1 - run all tests and save the raw output next to VERIFICATION.md.
+# test.ps1 - run all tests and save the raw output in test-outputs\.
 # Run from the repo root:  powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
@@ -10,7 +10,9 @@ if (-not (Test-Path $python)) {
     exit 1
 }
 
-$out = Join-Path $root "test-output-windows.txt"
+$outDir = Join-Path $root "test-outputs"
+if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+$out = Join-Path $outDir "test-output-windows.txt"
 Write-Host "== PowerShell and batch file check =="
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "check_ps.ps1") 2>&1 | Tee-Object -FilePath $out
 $checkCode = $LASTEXITCODE

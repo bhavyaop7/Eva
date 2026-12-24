@@ -5,7 +5,7 @@ bounty hunting only: no lab or CTF modes.
 Deterministic code owns scope, evidence, budgets and pass/fail. Model agents only decide where to
 look and what a result means. A human (you) reviews and submits everything; EVA never submits.
 
-Status: **Phases 1 to 15 built.** EVA's agent team (`eva_core/`) runs its agents, browser,
+Status: **Phases 1 to 15 built, plus the WSL/SSD setup and `eva doctor`.** EVA's agent team (`eva_core/`) runs its agents, browser,
 terminal, Python and proxy tools in a sandbox whose only way out is EVA's scope gateway. Around it
 EVA keeps scope, approvals, the go step, test accounts, evidence, validators, cold review and
 memory. The code-first hunters still run with `--engine classic`. Phase 15 (below) made the scope
@@ -26,6 +26,14 @@ you -- terminal UI / command line
 
 ## Windows setup
 
+**Recommended: run EVA inside WSL on your SSD.** `docs/SETUP-WSL-SSD.md` walks through it step by
+step: Ubuntu 24.04 and Docker's data on a second drive so C: stays free, `scripts/wsl-setup.sh`
+installs everything inside Ubuntu, and you use the dashboard from your Windows browser. After any
+setup, `python -m eva doctor` checks Python, Docker, the images, disk space, keys, Chrome, the
+knowledge base and your programs, and says how to fix what is missing.
+
+The steps below run EVA directly on Windows with Docker Desktop instead.
+
 1. **Python 3.12 or newer** from python.org (tick "Add python.exe to PATH"; the `py` launcher is used).
 2. **Docker Desktop** (needed for the sandbox, real hunts and the sandbox tests):
    1. Open PowerShell as Administrator and run `wsl --install`, then restart Windows.
@@ -41,7 +49,7 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 ```
 
 `test.ps1` runs the PowerShell parser check and every test, and saves the raw output to
-`test-output-windows.txt`. Without Docker the sandbox tests are reported as skipped, not passed.
+`test-outputs/test-output-windows.txt`. Without Docker the sandbox tests are reported as skipped, not passed.
 Use Windows Terminal for the UI; the old console host draws Textual apps poorly.
 
 ## Start a hunt
@@ -579,6 +587,22 @@ The skill pages were tuned for the model EVA's agents now run on, with nothing r
 - **Engine.** The weak-password page is limited to default credentials, password policy and rate
   limits on EVA's own accounts; the internal network and Active Directory pages aren't offered to
   hunts (unchanged, still in the knowledge base).
+
+## Setup on your SSD with WSL, and `eva doctor` (Dec 24)
+
+- **`docs/SETUP-WSL-SSD.md`**: installing WSL 2, putting Ubuntu 24.04 on the SSD (new install
+  with `--location`, or moving an existing one), memory limits and swap on the SSD, Docker Engine
+  inside Ubuntu or Docker Desktop with its disk moved, cloning the private repo, keys, images, the
+  knowledge base, a first program, the dashboard from Windows, backups and troubleshooting.
+- **`scripts/wsl-setup.sh`**: run inside Ubuntu; installs Docker Engine and compose, Python's
+  venv, git, jq and Google Chrome, turns on systemd, adds you to the docker group, installs EVA
+  into `.venv` and copies the example config. It refuses to run from `/mnt/c` or `/mnt/e`.
+- **`scripts/wsl-ssd.ps1 -Drive E`**: Windows, read-only. Checks the drive is NTFS with room,
+  shows where each WSL distro lives now and prints the commands to put Ubuntu on the drive.
+- **`eva doctor`**: one screen of ok, warn and FAIL lines with the fix for each. It never prints
+  a key: for `.env` it says which variable names are set.
+- **Tidier repo**: test outputs moved to `test-outputs/`; `deploy/VPS.md` and `eva-vps.sh` no longer
+  say every write waits for approval or that a go is always needed.
 
 ## Licence
 
