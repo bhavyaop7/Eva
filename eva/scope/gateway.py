@@ -670,6 +670,18 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0, deny_from=(
         def do_POST(self):
             if self._not_a_proxy():
                 return
+            if self.path.startswith("/v1/route/"):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if 0 < length <= tunnel.MAX_BODY else b""
+                status, data, note = tunnel.route(gw.providers, self.path[len("/v1/route"):], self.headers, body,
+                                                  gw.keys, gw.spend)
+                gw.log.info("provider route: %s", note)
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if self.path.startswith("/v1/provider/"):
                 rest = self.path[len("/v1/provider/"):]
                 name, _, sub = rest.partition("/")

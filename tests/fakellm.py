@@ -42,10 +42,20 @@ class FakeLLM:
                     elif mode == "refusal":
                         msg = {"content": [], "stop_reason": "refusal",
                                "stop_details": {"type": "refusal", "category": "cyber", "explanation": "declined"}}
+                    elif self.path.endswith("/chat/completions"):  # the OpenAI shape
+                        msg = None
                     else:
                         msg = {"content": [{"type": "text", "text": "hello from fake"}], "stop_reason": "end_turn"}
-                    msg = {"id": "msg_fake", "type": "message", "role": "assistant", "model": body.get("model"),
-                           "usage": {"input_tokens": 1000, "output_tokens": 500}, **msg}
+                    if msg is None:
+                        msg = {"id": "chatcmpl_fake", "object": "chat.completion", "created": 0,
+                               "model": body.get("model"),
+                               "choices": [{"index": 0, "finish_reason": "stop",
+                                            "message": {"role": "assistant", "content": "hello from fake"}}],
+                               "usage": {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500,
+                                         "prompt_tokens_details": {"cached_tokens": 200}}}
+                    else:
+                        msg = {"id": "msg_fake", "type": "message", "role": "assistant", "model": body.get("model"),
+                               "usage": {"input_tokens": 1000, "output_tokens": 500}, **msg}
                     data = json.dumps(msg).encode()
                     self.send_response(200)
                 self.send_header("Content-Type", "application/json")

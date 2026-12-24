@@ -183,17 +183,33 @@ cd ~/eva
 `eva doctor` lists every check as ok, warn or FAIL with the fix for each. Run it again after
 each of the next steps.
 
-## 9. Keys and model providers
+## 9. Pick your model providers and add their keys
+
+EVA isn't tied to Claude. Pick a ready setup, then put the keys it names in `.env`:
 
 ```bash
-nano .env              # ANTHROPIC_API_KEY=... (only the providers you use)
-nano providers.yaml    # roles, models and daily spend caps
+.venv/bin/python -m eva providers presets        # claude, deepseek, tokenharbor, mix
+.venv/bin/python -m eva providers use deepseek   # your old providers.yaml is kept as a backup
+nano .env                                        # only the keys that setup needs
+.venv/bin/python -m eva doctor                   # shows which models run each job, and missing keys
 ```
 
-`providers.yaml` won't load until every provider in it has its prices filled in (EVA enforces
-spend caps with them). Fill in DeepSeek's and GLM's prices from their price pages, or delete
-those providers and take them out of `roles:`. With only Claude, both `hunter` and `triager` can
-list `{provider: claude, model: claude-opus-5-5}`. Never paste a key into a chat.
+- **DeepSeek:** make a key at platform.deepseek.com (API keys) and put `DEEPSEEK_API_KEY=...` in
+  `.env`. The preset uses DeepSeek's Anthropic-shaped endpoint (`https://api.deepseek.com/anthropic`)
+  with `deepseek-flash` for recon and `deepseek-v4-pro` for the rest.
+- **Token Harbor:** make a `thk_live_` key at tokenharbor.ai and put `TOKENHARBOR_API_KEY=...` in
+  `.env`. The preset uses its `/v1/messages` endpoint. Keep free models switched off in your Token
+  Harbor account: its privacy page says free routes may keep prompts and staff may read them, and
+  EVA's prompts hold target data. EVA refuses such routes unless you set
+  `allow_prompt_keeping: true` in `providers.yaml`.
+- **A mix:** `eva providers use mix` runs DeepSeek for recon, Token Harbor's Qwen in the middle and
+  Claude for proof, each provider with its own key, price and daily cap.
+- **Anything else:** add it to `providers.yaml` (see `providers/README.md`). A provider with an
+  Anthropic-compatible endpoint works everywhere in EVA; one that only speaks the OpenAI shape
+  works for the agent team with `kind: openai`.
+
+Prices in the presets were read from each provider's page on 2026-12-24; check them, because
+EVA's spend caps are only as right as these numbers. Never paste a key into a chat.
 
 ## 10. Build EVA's images
 
@@ -261,8 +277,9 @@ own. For hunting around the clock, use a VPS (`deploy/VPS.md`).
 - Get the latest EVA: `.venv/bin/python -m eva update` pulls (fast-forward only), reinstalls,
   rebuilds the images if EVA's code changed, and runs the doctor. `--check` only shows what's
   new. Restart running services after it: `deploy/eva-vps.sh stop acme` then `start acme`.
-- A model per job: `providers.yaml` has `hunter_effort` (Haiku for recon and JS reading, Sonnet in
-  the middle, Opus for proof). Remove that role to run every agent on Opus.
+- A model per job: `providers.yaml` has `hunter_effort`, cheapest model first; the presets fill it
+  in for Claude, DeepSeek, Token Harbor or a mix. Remove that role to run every agent on the
+  hunter's model.
 - Start a scan on one area: `EVA_FOCUS=business_logic` in `deploy/vps.env` (also `access_control`,
   `auth`, `injection`, `client_side`), or `eva run acme --focus business_logic`.
 
@@ -278,5 +295,5 @@ own. For hunting around the clock, use a VPS (`deploy/VPS.md`).
 | WSL won't start after the SSD was unplugged | Plug it back in on the same letter, `wsl --shutdown`, open Ubuntu again. |
 | Everything is slow | The repo is under `/mnt/...`: clone it into `~/eva` (step 7). `eva doctor` warns about this. |
 | Disk keeps growing | `deploy/eva-vps.sh prune`, `EVA_KEEP_RUNS` in `deploy/vps.env`, and `sparseVhd=true` (step 5). |
-| `providers.yaml does not load` | Step 9: fill in each provider's prices or remove it. |
+| `providers.yaml does not load` | Step 9: switch to a preset (`eva providers use deepseek`), or fill in each provider's prices or remove it. |
 | Chrome missing | `bash scripts/wsl-setup.sh` again, or add `export EVA_CHROME_PATH=/path/to/chrome` to `~/.bashrc`. |

@@ -119,7 +119,7 @@ class EvaDeployment(unittest.TestCase):
         self.assertEqual(plan.returncode, 0, plan.stdout + plan.stderr)
         got = json.loads(plan.stdout)
         self.assertEqual(got["env"]["EVA_DOCKER_SANDBOX_NETWORK"], NET)
-        self.assertEqual(got["env"]["LLM_API_BASE"], "http://eva-api:8080/v1/provider/claude")
+        self.assertEqual(got["env"]["LLM_API_BASE"], "http://eva-api:8080/v1/route")
         self.assertNotIn("sk-ant-test", plan.stdout)
         self.assertIn("http://lab:8000/", got["argv"])
         checks = ("import socket, urllib.request as u, json, docker\n"

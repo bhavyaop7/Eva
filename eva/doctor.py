@@ -152,11 +152,18 @@ def check_keys(root: str) -> list[Check]:
         hint = "fix the file (see providers.example.yaml)"
         if "price_in_per_mtok" in str(exc) or "price_out_per_mtok" in str(exc):
             hint = ("fill in that provider's prices from its price page (EVA enforces spend caps with them), "
-                    "or delete the provider and take it out of the roles")
+                    "or delete the provider and take it out of the roles; or switch with `eva providers use <preset>`")
         return [Check("providers.yaml", FAIL, f"does not load: {exc}"[:200], hint)]
     env = read_env(ep) if os.path.isfile(ep) else {}
     used = {c.provider for chain in cfg.roles.values() for c in chain}
-    out = []
+    hunter = (cfg.roles.get("hunter") or [None])[0]
+    effort = cfg.roles.get("hunter_effort") or []
+    plan = ", ".join(f"{c.provider}/{c.model}" for c in (effort or ([hunter] if hunter else [])))
+    out = [Check("Models", OK, (f"agents, lowest effort first: {plan}" if effort else f"agents: {plan}")
+                 + (" (prompt keeping allowed)" if cfg.allow_prompt_keeping else ""))]
+    if cfg.allow_prompt_keeping:
+        out.append(Check("Prompt keeping", WARN, "allow_prompt_keeping is on: target data may go to routes that keep "
+                         "or read prompts", "turn it off unless the program's rules allow it"))
     for name in sorted(used):
         spec = cfg.providers.get(name)
         if spec is None or not spec.key_env:

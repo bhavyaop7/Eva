@@ -149,6 +149,7 @@ programs/*/service/
 /kb/
 spend.db
 providers.yaml
+providers.yaml.bak-*
 __pycache__/
 *.pyc
 .dashboard/

@@ -1,5 +1,7 @@
 # providers.yaml: copy to providers.yaml and edit. Keys go in .env, never here.
-# Every provider must speak the Anthropic Messages API shape.
+# A provider speaks the Anthropic Messages API (kind: anthropic, the default) or, for the agent
+# team only, the OpenAI Chat Completions API (kind: openai). Ready setups for DeepSeek, Token
+# Harbor and a mix are in providers/ (eva providers use <name>).
 # Prices are USD per million tokens; copy them from each provider's price page.
 # daily_cap_usd is enforced in code per provider per UTC day, by EVA and by the gateway.
 # This file loads as it is with only ANTHROPIC_API_KEY in .env.

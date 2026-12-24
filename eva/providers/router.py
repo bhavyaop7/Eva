@@ -76,6 +76,9 @@ class Router:
         spec = self.config.providers[name]
         if spec.kind == "demo":
             b = self.demo
+        elif spec.kind == "openai":
+            raise ProviderError(f"{name} speaks only the OpenAI shape, which EVA carries for the agent team only; "
+                                "EVA's own hunters and triager need an Anthropic-shaped provider")
         else:
             key = self.env.get(spec.key_env, "")
             if not key and self.tunnel:

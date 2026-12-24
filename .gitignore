@@ -30,3 +30,4 @@ programs/*/service/
 programs/*/assets.json
 programs/*/surface/
 programs/*/drafts/
+providers.yaml.bak-*

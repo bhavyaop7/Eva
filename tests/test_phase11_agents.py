@@ -64,8 +64,8 @@ class Plan(unittest.TestCase):
         self.assertIn("--max-budget", p.argv)
         self.assertEqual(p.argv[p.argv.index("--max-budget") + 1], "3.5")
         e = p.env
-        self.assertEqual(e["EVA_LLM"], "anthropic/claude-opus-5-5")
-        self.assertEqual(e["LLM_API_BASE"], "http://eva-api:8080/v1/provider/claude")
+        self.assertEqual(e["EVA_LLM"], "anthropic/claude/claude-opus-5-5")  # <provider>/<model> for the router
+        self.assertEqual(e["LLM_API_BASE"], "http://eva-api:8080/v1/route")
         self.assertEqual(e["LLM_API_KEY"], agentrun.NO_KEY)  # the gateway injects the real key
         self.assertEqual(e["LLM_DISABLE_STREAMING"], "true")
         self.assertEqual((e["EVA_LLM_INPUT_COST_PER_MTOK"], e["EVA_LLM_OUTPUT_COST_PER_MTOK"]), ("4.0", "20.0"))

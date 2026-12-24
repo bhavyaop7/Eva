@@ -230,7 +230,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("session", help="save a test account's login headers (hidden input, never printed)")
     s.add_argument("program")
     s.add_argument("label", choices=["attacker", "victim"])
-    sub.add_parser("providers", help="show providers, roles, whether keys are set, spend today")
+    s = sub.add_parser("providers", help="show providers, roles, whether keys are set, spend today; "
+                                         "`providers use <preset>` switches to a ready setup")
+    s.add_argument("action", nargs="?", choices=["show", "presets", "use"], default="show")
+    s.add_argument("preset", nargs="?", help="claude, deepseek, tokenharbor or mix (see providers/README.md)")
     s = sub.add_parser("scan", help="one command: session check, recon, hunters, validator, triager, gates, report")
     s.add_argument("program", nargs="?")
     s.add_argument("--target", help="base URL; with no program, the one program whose scope allows it")
@@ -489,12 +492,49 @@ def cmd_memory(args) -> int:
 
 def cmd_providers(args) -> int:
     from .app import provider_lines
+    if getattr(args, "action", "show") in ("presets", "use"):
+        return _provider_presets(args)
     try:
         lines = provider_lines(_root(args), os.environ.get("EVA_GATEWAY"))
     except Exception as exc:  # noqa: BLE001 - shown to you as is
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
     print("\n".join(lines))
+    return 0
+
+
+def _provider_presets(args) -> int:
+    import shutil
+    from .providers.config import ProviderConfigError, load_providers
+    pdir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "providers")
+    names = sorted(f[:-5] for f in os.listdir(pdir) if f.endswith(".yaml")) if os.path.isdir(pdir) else []
+    if args.action == "presets" or not args.preset:
+        for n in names:
+            with open(os.path.join(pdir, n + ".yaml"), encoding="utf-8") as fh:
+                first = fh.readline().strip("# \n")
+            print(f"{n:12} {first}")
+        print("Switch with: eva providers use <name>")
+        return 0 if args.action == "presets" else 2
+    if args.preset not in names:
+        print(f"no preset {args.preset!r}; have: {', '.join(names)}", file=sys.stderr)
+        return 2
+    src = os.path.join(pdir, args.preset + ".yaml")
+    try:
+        cfg = load_providers(src)
+    except ProviderConfigError as exc:
+        print(f"REFUSED: the preset does not load: {exc}", file=sys.stderr)
+        return 2
+    dest = os.path.join(_root(args), "providers.yaml")
+    if os.path.exists(dest):
+        bak = f"{dest}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
+        shutil.copy2(dest, bak)
+        print(f"kept your old providers.yaml as {os.path.basename(bak)}")
+    shutil.copy2(src, dest)
+    keys = sorted({cfg.providers[c.provider].key_env for ch in cfg.roles.values() for c in ch
+                   if cfg.providers[c.provider].kind != "demo"})
+    print(f"providers.yaml is now the {args.preset} preset. Keys it needs in .env: {', '.join(keys)}")
+    print("Running services pick it up when they restart (deploy/eva-vps.sh stop/start <program>). "
+          "Check with: eva doctor")
     return 0
 
 

@@ -1,0 +1,40 @@
+# EVA providers preset: everything through Token Harbor (one key, many vendors' models).
+# Use it: eva providers use tokenharbor   (your old providers.yaml is kept as a backup)
+# Key: TOKENHARBOR_API_KEY in .env (a thk_live_ key from tokenharbor.ai).
+# Model IDs and prices from tokenharbor.ai/models, read 2026-12-24 (shown there as live prices).
+# Token Harbor serves the Anthropic shape at /v1/messages, used here. Check the page before you
+# rely on these numbers.
+#
+# Free models: Token Harbor's privacy page (updated 2026-12-24) says free routes may keep prompts
+# and responses, staff may read them, and the serving providers may train on them. EVA's prompts
+# hold target data, so EVA refuses any model marked keeps_prompts (and any id ending in :free)
+# unless you set allow_prompt_keeping: true, which only makes sense if the program allows it.
+# In your Token Harbor account, keep free models switched off.
+
+providers:
+  tokenharbor:
+    base_url: https://tokenharbor.ai
+    key_env: TOKENHARBOR_API_KEY
+    price_in_per_mtok: 4.00       # the dearest listed model; every model below has its own price
+    price_out_per_mtok: 20.00
+    daily_cap_usd: 5
+    models:
+      claude-opus-5.6:   {price_in_per_mtok: 4.00, price_out_per_mtok: 20.00}
+      claude-sonnet-5.6: {price_in_per_mtok: 2.00, price_out_per_mtok: 10.00}
+      deepseek-v4-pro:   {price_in_per_mtok: 1.32, price_out_per_mtok: 3.96}   # peak price
+      qwen4-max:         {price_in_per_mtok: 1.50, price_out_per_mtok: 4.50}
+      glm-5.4:           {price_in_per_mtok: 1.40, price_out_per_mtok: 4.40}
+      gpt-6.1-terra:     {price_in_per_mtok: 1.00, price_out_per_mtok: 5.00}
+  demo:
+    kind: demo
+
+roles:
+  planner:   [{provider: demo}]
+  hunter:    [{provider: tokenharbor, model: claude-opus-5.6}]
+  validator: [{provider: demo}]
+  triager:   [{provider: tokenharbor, model: claude-sonnet-5.6}]
+  hunter_effort:
+    - {provider: tokenharbor, model: deepseek-v4-pro}
+    - {provider: tokenharbor, model: claude-sonnet-5.6}
+    - {provider: tokenharbor, model: claude-opus-5.6}
+triager_differs_from_hunter: true

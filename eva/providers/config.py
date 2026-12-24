@@ -25,7 +25,9 @@ class ProviderConfigError(Exception):
 @dataclass
 class ProviderSpec:
     name: str
-    kind: str  # "anthropic" (Messages API over HTTP) or "demo" (offline, no key)
+    # "anthropic" (Messages API: POST {base_url}/v1/messages), "openai" (Chat Completions:
+    # POST {base_url}/chat/completions, agent team only) or "demo" (offline, no key)
+    kind: str
     base_url: str = ""
     key_env: str = ""
     price_in_per_mtok: float = 0.0
@@ -37,6 +39,13 @@ class ProviderSpec:
     # Per-model prices (USD per million tokens) for a provider that serves models at different
     # prices. A model listed here is billed at its own price; any other at the provider's.
     model_prices: dict[str, tuple[float, float]] = field(default_factory=dict)
+    # A route that may keep, read or train on prompts (a free tier, for example). Target data goes
+    # there only with allow_prompt_keeping: true at the top of providers.yaml.
+    keeps_prompts: bool = False
+    model_keeps_prompts: set[str] = field(default_factory=set)
+
+    def keeps(self, model: str) -> bool:
+        return self.keeps_prompts or model in self.model_keeps_prompts or model.endswith(":free")
 
     def prices(self, model: str | None = None) -> tuple[float, float]:
         if model:
@@ -70,6 +79,15 @@ class ProvidersConfig:
     providers: dict[str, ProviderSpec]
     roles: dict[str, list[RoleChoice]] = field(default_factory=dict)
     triager_differs_from_hunter: bool = True
+    allow_prompt_keeping: bool = False
+
+    def route(self, routed: str) -> tuple[ProviderSpec, str] | None:
+        """'<provider>/<model>' (what the agent team sends to the gateway) -> (provider, model)."""
+        name, sep, model = routed.partition("/")
+        spec = self.providers.get(name)
+        if not sep or not model or spec is None or spec.kind not in ("anthropic", "openai"):
+            return None
+        return spec, model
 
     def chain(self, role: str) -> list[RoleChoice]:
         if role not in self.roles:
@@ -96,8 +114,10 @@ def _num(v, where: str, minimum: float = 0.0) -> float:
 
 
 def parse_providers(data: dict) -> ProvidersConfig:
-    if not isinstance(data, dict) or set(data) - {"providers", "roles", "triager_differs_from_hunter"}:
-        raise ProviderConfigError("providers.yaml takes 'providers', 'roles' and 'triager_differs_from_hunter'")
+    if not isinstance(data, dict) or set(data) - {"providers", "roles", "triager_differs_from_hunter",
+                                                  "allow_prompt_keeping"}:
+        raise ProviderConfigError("providers.yaml takes 'providers', 'roles', 'triager_differs_from_hunter' "
+                                  "and 'allow_prompt_keeping'")
     raw = data.get("providers") or {}
     if not isinstance(raw, dict) or not raw:
         raise ProviderConfigError("providers must be a non-empty mapping")
@@ -107,15 +127,15 @@ def parse_providers(data: dict) -> ProvidersConfig:
         if not isinstance(p, dict):
             raise ProviderConfigError(f"{where} must be a mapping")
         allowed = {"kind", "base_url", "key_env", "price_in_per_mtok", "price_out_per_mtok",
-                   "daily_cap_usd", "timeout_s", "max_tokens", "prompt_cache", "models"}
+                   "daily_cap_usd", "timeout_s", "max_tokens", "prompt_cache", "models", "keeps_prompts"}
         if set(p) - allowed:
             raise ProviderConfigError(f"{where}: unknown keys {sorted(set(p) - allowed)}")
         kind = p.get("kind", "anthropic")
         if kind == "demo":
             provs[name] = ProviderSpec(name=name, kind="demo")
             continue
-        if kind != "anthropic":
-            raise ProviderConfigError(f"{where}.kind must be 'anthropic' or 'demo'")
+        if kind not in ("anthropic", "openai"):
+            raise ProviderConfigError(f"{where}.kind must be 'anthropic', 'openai' or 'demo'")
         base = str(p.get("base_url", "")).rstrip("/")
         parts = urlsplit(base)
         local = (parts.hostname or "") in ("127.0.0.1", "localhost")
@@ -129,14 +149,19 @@ def parse_providers(data: dict) -> ProvidersConfig:
         for k in ("price_in_per_mtok", "price_out_per_mtok", "daily_cap_usd"):
             if p.get(k) in (None, ""):
                 raise ProviderConfigError(f"{where}.{k} is required (copy it from the provider's price page)")
+        if any(c in name for c in "/: ") or not name:
+            raise ProviderConfigError(f"{where}: a provider name can't contain '/', ':' or spaces")
         spec = ProviderSpec(
-            name=name, kind="anthropic", base_url=base, key_env=key_env,
+            name=name, kind=kind, base_url=base, key_env=key_env,
             price_in_per_mtok=_num(p["price_in_per_mtok"], f"{where}.price_in_per_mtok"),
             price_out_per_mtok=_num(p["price_out_per_mtok"], f"{where}.price_out_per_mtok"),
             daily_cap_usd=_num(p["daily_cap_usd"], f"{where}.daily_cap_usd"),
             timeout_s=_num(p.get("timeout_s", 120), f"{where}.timeout_s", 1),
             max_tokens=int(_num(p.get("max_tokens", 16000), f"{where}.max_tokens", 256)),
         )
+        if not isinstance(p.get("keeps_prompts", False), bool):
+            raise ProviderConfigError(f"{where}.keeps_prompts must be true or false")
+        spec.keeps_prompts = p.get("keeps_prompts", False)
         cache = p.get("prompt_cache")
         if cache is None:
             # On by default only where the endpoint is known to accept cache_control.
@@ -151,8 +176,11 @@ def parse_providers(data: dict) -> ProvidersConfig:
             raise ProviderConfigError(f"{where}.models must map a model name to its prices")
         for mname, mp in models.items():
             mw = f"{where}.models.{mname}"
-            if not isinstance(mp, dict) or set(mp) != {"price_in_per_mtok", "price_out_per_mtok"}:
-                raise ProviderConfigError(f"{mw} takes price_in_per_mtok and price_out_per_mtok")
+            if not isinstance(mp, dict) or not {"price_in_per_mtok", "price_out_per_mtok"} <= set(mp) \
+                    or set(mp) - {"price_in_per_mtok", "price_out_per_mtok", "keeps_prompts"}:
+                raise ProviderConfigError(f"{mw} takes price_in_per_mtok, price_out_per_mtok and keeps_prompts")
+            if mp.get("keeps_prompts") is True:
+                spec.model_keeps_prompts.add(str(mname))
             pin, pout = _num(mp["price_in_per_mtok"], mw), _num(mp["price_out_per_mtok"], mw)
             if pin <= 0 or pout <= 0:
                 raise ProviderConfigError(f"{mw}: prices must be above 0, or spend caps cannot work")
@@ -182,12 +210,32 @@ def parse_providers(data: dict) -> ProvidersConfig:
     if effort:
         if len(effort) < 2:
             raise ProviderConfigError("roles.hunter_effort lists two or more models, lowest effort first")
-        if len({c.provider for c in effort}) != 1 or provs[effort[0].provider].kind != "anthropic":
-            raise ProviderConfigError("roles.hunter_effort: every model must be on one Anthropic-shaped provider "
-                                      "(the hunter's), because the agents reach them through one connection")
-        if len({c.model for c in effort}) != len(effort):
+        if any(provs[c.provider].kind == "demo" for c in effort):
+            raise ProviderConfigError("roles.hunter_effort: the demo provider can't run the agent team")
+        if len({(c.provider, c.model) for c in effort}) != len(effort):
             raise ProviderConfigError("roles.hunter_effort lists a model twice")
-    return ProvidersConfig(provs, roles, bool(data.get("triager_differs_from_hunter", True)))
+    # The OpenAI shape is carried for the agent team only; EVA's own code (classic hunters, cold
+    # triager, owner) speaks the Messages API.
+    for role, chain in roles.items():
+        if role in ("hunter", "hunter_effort"):
+            continue
+        for c in chain:
+            if provs[c.provider].kind == "openai":
+                raise ProviderConfigError(f"roles.{role}: {c.provider} speaks only the OpenAI shape; {role} needs "
+                                          "an Anthropic-shaped provider (most providers offer one, see providers.example.yaml)")
+    allow = data.get("allow_prompt_keeping", False)
+    if not isinstance(allow, bool):
+        raise ProviderConfigError("allow_prompt_keeping must be true or false")
+    if not allow:
+        for role, chain in roles.items():
+            for c in chain:
+                spec = provs[c.provider]
+                if spec.kind != "demo" and spec.keeps(c.model):
+                    raise ProviderConfigError(
+                        f"roles.{role}: {c.provider} {c.model} is a route that may keep or read your prompts "
+                        "(a free tier, for example), and EVA's prompts hold target data. Pick a paid model, or set "
+                        "allow_prompt_keeping: true at the top of providers.yaml if the program's rules allow it.")
+    return ProvidersConfig(provs, roles, bool(data.get("triager_differs_from_hunter", True)), allow)
 
 
 def load_providers(path: str) -> ProvidersConfig:
@@ -205,7 +253,9 @@ DEMO_ONLY = {"providers": {"demo": {"kind": "demo"}},
 
 EXAMPLE = """\
 # providers.yaml: copy to providers.yaml and edit. Keys go in .env, never here.
-# Every provider must speak the Anthropic Messages API shape.
+# A provider speaks the Anthropic Messages API (kind: anthropic, the default) or, for the agent
+# team only, the OpenAI Chat Completions API (kind: openai). Ready setups for DeepSeek, Token
+# Harbor and a mix are in providers/ (eva providers use <name>).
 # Prices are USD per million tokens; copy them from each provider's price page.
 # daily_cap_usd is enforced in code per provider per UTC day, by EVA and by the gateway.
 # This file loads as it is with only ANTHROPIC_API_KEY in .env.

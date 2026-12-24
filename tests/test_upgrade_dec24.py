@@ -70,7 +70,7 @@ class ModelPerJob(unittest.TestCase):
         p = agentrun.plan(pdir, sc, gateway_url="http://eva-api:8080", gateway_proxy="eva-proxy:8081",
                           tools_network="t", providers=cfg, sessions=[])
         print("\n    EVA_LLM:", p.env["EVA_LLM"], " EVA_EFFORT_LLMS:", p.env["EVA_EFFORT_LLMS"])
-        self.assertEqual(p.env["EVA_EFFORT_LLMS"], "anthropic/claude-haiku-5-5,anthropic/claude-opus-5-5")
+        self.assertEqual(p.env["EVA_EFFORT_LLMS"], "anthropic/claude/claude-haiku-5-5,anthropic/claude/claude-opus-5-5")
         self.assertEqual(p.env["EVA_LLM_INPUT_COST_PER_MTOK"], "4.0")
         no_effort = agentrun.plan(pdir, sc, gateway_url="http://eva-api:8080", gateway_proxy="p:1",
                                   tools_network="t", providers=parse_providers(prov()), sessions=[])

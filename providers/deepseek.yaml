@@ -1,0 +1,29 @@
+# EVA providers preset: everything on DeepSeek (Anthropic-shaped API).
+# Use it: eva providers use deepseek   (your old providers.yaml is kept as a backup)
+# Key: DEEPSEEK_API_KEY in .env (platform.deepseek.com > API keys).
+# Model names and prices from api-docs.deepseek.com/quick_start/pricing, read 2026-12-24. Peak
+# prices are used; off-peak hours cost half, so EVA's count is on the high side then. DeepSeek
+# bills cache hits at 2% of the input price; EVA counts 10%, also on the high side.
+# Check the page before you rely on these numbers.
+
+providers:
+  deepseek:
+    base_url: https://api.deepseek.com/anthropic
+    key_env: DEEPSEEK_API_KEY
+    price_in_per_mtok: 1.32       # deepseek-v4-pro, peak
+    price_out_per_mtok: 3.96
+    daily_cap_usd: 2
+    models:
+      deepseek-flash: {price_in_per_mtok: 0.30, price_out_per_mtok: 1.20}
+  demo:
+    kind: demo
+
+roles:
+  planner:   [{provider: demo}]
+  hunter:    [{provider: deepseek, model: deepseek-v4-pro}]
+  validator: [{provider: demo}]
+  triager:   [{provider: deepseek, model: deepseek-v4-pro}]
+  hunter_effort:
+    - {provider: deepseek, model: deepseek-flash}
+    - {provider: deepseek, model: deepseek-v4-pro}
+triager_differs_from_hunter: true

@@ -325,30 +325,7 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
         "EVA_SHARED_SKILLS": ",".join(agentskills.SHARED),
     }
     if providers is not None:
-        entries = providers.roles.get(provider_role) or []
-        entry = next((e for e in entries if providers.providers[e.provider].kind == "anthropic"), None)
-        if entry is None:
-            raise EvaRefused(f"providers.yaml has no Anthropic-shaped provider for the {provider_role} role")
-        spec = providers.providers[entry.provider]
-        env.update({
-            "EVA_LLM": f"anthropic/{entry.model}",
-            "LLM_API_BASE": f"{gateway_url.rstrip('/')}/v1/provider/{entry.provider}",
-            "LLM_API_KEY": NO_KEY,
-        })
-        if spec.price_in_per_mtok:
-            env["EVA_LLM_INPUT_COST_PER_MTOK"] = str(spec.price_in_per_mtok)
-        if spec.price_out_per_mtok:
-            env["EVA_LLM_OUTPUT_COST_PER_MTOK"] = str(spec.price_out_per_mtok)
-        pin, pout = spec.prices(entry.model)
-        env["EVA_LLM_INPUT_COST_PER_MTOK"], env["EVA_LLM_OUTPUT_COST_PER_MTOK"] = str(pin), str(pout)
-        # A model per job: sub-agents pick an effort level, and each level runs on the model listed
-        # for it in roles.hunter_effort (cheap for recon and JS reading, strongest for proof).
-        effort = providers.roles.get("hunter_effort") or []
-        if effort:
-            if effort[0].provider != entry.provider:
-                raise EvaRefused(f"roles.hunter_effort is on {effort[0].provider}, but the hunter runs on "
-                                 f"{entry.provider}; the agents reach both through one connection")
-            env["EVA_EFFORT_LLMS"] = ",".join(f"anthropic/{c.model}" for c in effort)
+        env.update(model_env(providers, provider_role, gateway_url))
 
     argv = ["agents"]
     if not interactive:
@@ -363,6 +340,39 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
         argv += ["--max-budget", str(scope.budget.max_cost_usd)]
     argv += rest
     return EvaPlan(argv=argv, env=env, workdir=work, targets=targets, instruction_file=instr)
+
+
+def model_env(providers, provider_role: str, gateway_url: str) -> dict[str, str]:
+    """Model settings for the agent team. Every model goes through the gateway's router as
+    '<provider>/<model>', so one run can use models from several providers (roles.hunter_effort):
+    the gateway sends each to its own provider, with that provider's key, price and daily cap."""
+    entries = providers.roles.get(provider_role) or []
+    entry = next((e for e in entries if providers.providers[e.provider].kind in ("anthropic", "openai")), None)
+    if entry is None:
+        raise EvaRefused(f"providers.yaml has no Anthropic- or OpenAI-shaped provider for the {provider_role} role")
+
+    def llm_id(choice) -> str:
+        kind = providers.providers[choice.provider].kind
+        return f"{'anthropic' if kind == 'anthropic' else 'openai'}/{choice.provider}/{choice.model}"
+
+    spec = providers.providers[entry.provider]
+    pin, pout = spec.prices(entry.model)
+    env = {
+        "EVA_LLM": llm_id(entry),
+        "LLM_API_BASE": f"{gateway_url.rstrip('/')}/v1/route",
+        "LLM_API_KEY": NO_KEY,
+        # EVA's engine prices its own --max-budget at the hunter's price; the gateway's ledger
+        # prices each call at its own model's price and is the one that enforces the caps.
+        "EVA_LLM_INPUT_COST_PER_MTOK": str(pin),
+        "EVA_LLM_OUTPUT_COST_PER_MTOK": str(pout),
+    }
+    effort = providers.roles.get("hunter_effort") or []
+    if effort:
+        env["EVA_EFFORT_LLMS"] = ",".join(llm_id(c) for c in effort)
+    used = [entry] + list(effort)
+    if any(providers.providers[c.provider].kind == "openai" for c in used):
+        env["EVA_API_TYPE"] = "chat_completions"  # the router carries Chat Completions, not Responses
+    return env
 
 
 def run(p: EvaPlan) -> int:

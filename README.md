@@ -632,6 +632,28 @@ The skill pages were tuned for the model EVA's agents now run on, with nothing r
   fingerprints and bypasses per vendor) and the OWASP API Security Top 10 2023 (CC BY-SA 4.0).
   Run `eva kb import` to rebuild your index with them.
 
+## Any provider, mixed per job (Dec 24)
+
+EVA doesn't need Claude. The agent team now reaches every model through one gateway endpoint
+(`/v1/route`), naming it `<provider>/<model>`, and the gateway sends each call to that provider
+with that provider's key, price and daily cap. So one run can use DeepSeek for recon, Token
+Harbor for the middle steps and Claude for proof, or any one of them alone.
+
+- **Presets:** `eva providers presets` and `eva providers use claude|deepseek|tokenharbor|mix`
+  (the old file is kept as a backup). Model names and prices come from each provider's page,
+  dated 2026-12-24, in `providers/`.
+- **Both API shapes:** providers with an Anthropic-compatible endpoint (DeepSeek, Token Harbor,
+  Z.ai and others) work everywhere in EVA. Providers that only speak the OpenAI Chat Completions
+  shape work for the agent team with `kind: openai`; EVA's own triager still needs an
+  Anthropic-shaped one.
+- **Routes that may keep prompts:** a model marked `keeps_prompts: true`, or any id ending in
+  `:free`, is refused by the config check and by the gateway unless `allow_prompt_keeping: true`
+  is set, because EVA's prompts hold target data. Token Harbor's privacy page says its free
+  routes may keep prompts and let staff read them.
+- **The gateway checks** the provider speaks the shape asked for, the model is listed (so
+  DeepSeek can't silently remap a Claude name), and the provider's own daily cap. `eva doctor`
+  shows which model runs each job and which keys are missing.
+
 ## Licence
 
 EVA's agent team (`eva_core/`) is built on Strix 1.8.1 (Apache-2.0). That licence requires the

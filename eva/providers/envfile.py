@@ -40,5 +40,6 @@ ENV_EXAMPLE = """\
 # .env is gitignored. Never paste a key into a chat.
 ANTHROPIC_API_KEY=
 DEEPSEEK_API_KEY=
+TOKENHARBOR_API_KEY=
 ZAI_API_KEY=
 """

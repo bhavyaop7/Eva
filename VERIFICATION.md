@@ -969,3 +969,39 @@ WAF bypass and encoding material.
   side when cheaper sub-agents run; the gateway's ledger uses the real per-model prices.
 - `eva update` was not run against GitHub, and its image rebuild was not run for real.
 - Devox and the HackerOne report index were not re-imported (their upstream commits are unchanged).
+
+## Any provider, mixed per job (Dec 24)
+
+### Verified (run here)
+
+- EVA's real model stack (the engine's OpenAI Agents SDK and LiteLLM, run with the engine's
+  Python) through the gateway's new `/v1/route`, against fake providers: a DeepSeek-like
+  Anthropic-shaped one got `/v1/messages`, model `deepseek-flash` and its own key; a
+  Token-Harbor-like OpenAI-shaped one got `/v1/chat/completions`, model `qwen4-max` and
+  `Authorization: Bearer` with its own key and no `x-api-key`. Each was priced at its own model's
+  price (cached OpenAI tokens at a tenth). A wrong shape and an unlisted model were refused
+  before anything was sent (`test_phase11_agents_llm`, 5 tests).
+- The engine accepts a mixed `EVA_EFFORT_LLMS` (Anthropic- and OpenAI-shaped, three providers)
+  on one gateway endpoint (`resolve_effort_models`).
+- Router refusals over plain HTTP: wrong shape, unknown provider, no provider part, unlisted model,
+  a route that may keep prompts, a path other than the two, and the per-provider daily cap (429);
+  no key in the gateway log (`test_any_provider`).
+- Config: OpenAI-shaped providers allowed only for hunter and hunter_effort; `:free` ids and
+  `keeps_prompts` models refused unless `allow_prompt_keeping: true`.
+- The four presets load; `eva providers use` switches and keeps a timestamped backup; `eva doctor`
+  shows the models per job and which keys are missing.
+
+### Not verified
+
+- No real DeepSeek or Token Harbor key was used, so nothing here proves that their live
+  endpoints accept EVA's requests with tools over a whole agent run, or that the model names and
+  prices are still current. Only a real key and a short run can prove that.
+- Token Harbor's free-model ids: its pages don't show how free models are named. EVA catches ids
+  ending in `:free` (from a copy of its FAQ, not confirmed on its site) and any model you mark
+  `keeps_prompts: true`; the safe setting is to keep free models switched off in the account.
+- DeepSeek's cache-hit price is 2% of input, but EVA counts 10%, and peak prices are used, so its
+  spend count is on the high side.
+- EVA suite with Docker running: 422 tests, OK (skipped=3), output in
+  `test-outputs/test-output-any-provider-full-suite.txt`. Images rebuilt with this code; the
+  Docker tests (sandbox, egress bypass, agents in Docker with the new `/v1/route` base, VPS stack)
+  passed: `test-outputs/test-output-any-provider-docker.txt`.

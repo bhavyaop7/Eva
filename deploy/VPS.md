@@ -42,7 +42,9 @@ nano .env                            # your keys; the file is chmod 600 and neve
 nano providers.yaml                  # roles and daily spend caps (enforced in code)
 ```
 
-The agents use the model of the `hunter` role in `providers.yaml`.
+The agents use the `hunter` role's model in `providers.yaml`, and the `hunter_effort` models for
+their sub-agents, from any providers listed there. `python3 -m eva providers use deepseek` (or
+`tokenharbor`, `mix`, `claude`) switches to a ready setup; see `providers/README.md`.
 
 ## Add a program
 
