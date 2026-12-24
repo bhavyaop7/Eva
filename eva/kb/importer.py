@@ -446,8 +446,53 @@ def import_devox(kb: KB, src: Source, path: str, *, cache_dir: str | None = None
     return n
 
 
+# Markdown documents split by section: the files or folders to read and the classes every entry gets.
+MDDOC = {
+    "awesome-waf": (("README.md",), ("waf_bypass",), "Awesome-WAF"),
+    "owasp-api-top10": (("editions/2023/en",), (), "OWASP API Security Top 10 2023"),
+}
+_API_RISK = re.compile(r"^0xa\d", re.I)
+
+
+def import_mddoc(kb: KB, src: Source, path: str) -> int:
+    paths, base_classes, label = MDDOC[src.name]
+    files = []
+    for rel in paths:
+        full = os.path.join(path, rel)
+        if os.path.isfile(full):
+            files.append(rel)
+        elif os.path.isdir(full):
+            for f in sorted(os.listdir(full)):
+                # the API Top 10 keeps one risk per 0xa1..0xaa file; the rest is front matter
+                if f.endswith(".md") and (src.name != "owasp-api-top10" or _API_RISK.match(f)):
+                    files.append(os.path.join(rel, f))
+    n = 0
+    for rel in files:
+        with open(os.path.join(path, rel), encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        doc = os.path.basename(rel)[:-3]
+        title_line = next((ln[2:].strip() for ln in text.splitlines() if ln.startswith("# ")), doc)
+        title_line = re.sub(r"!?\[(!\[[^\]]*\]\([^)]*\))?[^\]]*\]\([^)]*\)", "", title_line).strip() or doc
+        for head, body in _sections(text):
+            if not body or SKIP_HEADINGS.match(head or "") or len(body) < 80:
+                continue
+            classes = list(base_classes) + taxonomy.classes_of(title_line, head)
+            if BYPASS.search(head):
+                classes.append("waf_bypass")
+            for i, chunk in enumerate(_chunks(body)):
+                title = f"{label} - {title_line} - {head}" if head else f"{label} - {title_line}"
+                kb.add(source=src.name, licence=src.licence, url=_github_url(src, rel, head),
+                       title=title + (f" (part {i + 1})" if i else ""),
+                       body=chunk + f"\n\n({label}, {src.licence})",
+                       bug_classes=sorted(set(classes)) or ["guidance"],
+                       tech=taxonomy.tech_of(title_line, head, chunk[:1500]),
+                       kind="payloads" if chunk.count("```") >= 2 else "technique")
+                n += 1
+    return n
+
+
 PARSERS = {"patt": import_patt, "owasp": import_owasp, "h1csv": import_h1csv, "mdskills": import_mdskills,
-           "mdlinks": import_mdlinks, "wstg": import_wstg, "devox": import_devox}
+           "mdlinks": import_mdlinks, "wstg": import_wstg, "devox": import_devox, "mddoc": import_mddoc}
 
 
 # ---- your own skill pack (a zip you supply) --------------------------------

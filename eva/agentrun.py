@@ -339,6 +339,16 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
             env["EVA_LLM_INPUT_COST_PER_MTOK"] = str(spec.price_in_per_mtok)
         if spec.price_out_per_mtok:
             env["EVA_LLM_OUTPUT_COST_PER_MTOK"] = str(spec.price_out_per_mtok)
+        pin, pout = spec.prices(entry.model)
+        env["EVA_LLM_INPUT_COST_PER_MTOK"], env["EVA_LLM_OUTPUT_COST_PER_MTOK"] = str(pin), str(pout)
+        # A model per job: sub-agents pick an effort level, and each level runs on the model listed
+        # for it in roles.hunter_effort (cheap for recon and JS reading, strongest for proof).
+        effort = providers.roles.get("hunter_effort") or []
+        if effort:
+            if effort[0].provider != entry.provider:
+                raise EvaRefused(f"roles.hunter_effort is on {effort[0].provider}, but the hunter runs on "
+                                 f"{entry.provider}; the agents reach both through one connection")
+            env["EVA_EFFORT_LLMS"] = ",".join(f"anthropic/{c.model}" for c in effort)
 
     argv = ["agents"]
     if not interactive:

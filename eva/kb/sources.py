@@ -40,15 +40,15 @@ class Source:
 
 SOURCES: tuple[Source, ...] = (
     Source("payloadsallthethings", "https://github.com/swisskyrepo/PayloadsAllTheThings.git",
-           "e404f83fa710db87a0972d6a404c3a66485fc97f", "MIT", "LICENSE",
+           "22a2a5f0a3016efd5ecf83d77512d5db2d01ce0a", "MIT", "LICENSE",
            "Permission is hereby granted", "patt",
            "Payloads and bypass techniques per bug class; split by section."),
     Source("owasp-cheatsheets", "https://github.com/OWASP/CheatSheetSeries.git",
-           "fd05f032bd1a200e0346c189caa67477e47f42b0", "CC-BY-SA-4.0", "LICENSE.md",
+           "d815ee3f4a366c384fc1eea0d0cc4871e68a18d4", "CC-BY-SA-4.0", "LICENSE.md",
            "Attribution-ShareAlike 4.0 International", "owasp",
            "OWASP Cheat Sheet Series; each entry keeps its attribution and licence."),
     Source("core-skills", "https://github.com/usestrix/strix.git",
-           "826bd575af73700d822b5cf33ebd58c8807aede5", "Apache-2.0", "LICENSE",
+           "1435efc26a73d0fcf7f8f2e572c610980716d71d", "Apache-2.0", "LICENSE",
            "Apache License", "mdskills",
            "the core skill pages (eva_core/skills): testing guides per bug class, protocol, framework and "
            "tool. Apache-2.0; each entry links back to the page at the pinned commit."),
@@ -64,7 +64,7 @@ SOURCES: tuple[Source, ...] = (
            lfs_path="harness/knowledge-stage2/vuln_knowledge_base_stage2.db",
            lfs_sha256="3245a6f6b9a4f496580ab5951c00ad06a167fdeb9991e42a8c796e1195d87896"),
     Source("owasp-wstg", "https://github.com/OWASP/wstg.git",
-           "4560f01d4976ba891e567ad37bf5c89e169d98e9", "CC-BY-SA-4.0", "LICENSE",
+           "9416755578669d3ba84bfcd95b88f32581debaa3", "CC-BY-SA-4.0", "LICENSE",
            "Attribution-ShareAlike 4.0 International", "wstg",
            "OWASP Web Security Testing Guide: how to test each area, split by section."),
     Source("writeups-awesome", "https://github.com/devanshbatham/Awesome-Bugbounty-Writeups.git",
@@ -75,6 +75,14 @@ SOURCES: tuple[Source, ...] = (
            "6a562dd7c75b84f0c6da81b098473102e0d61d7d", "none", "", "", "mdlinks",
            "Index of public bug bounty writeups by bug class (title, author and link). No licence: facts only.",
            facts_only=True),
+    Source("awesome-waf", "https://github.com/0xInfection/Awesome-WAF.git",
+           "d9b070d468e0d40ae1a3d474162c5513eb9c7c6d", "Apache-2.0", "LICENSE", "Apache License", "mddoc",
+           "Awesome-WAF: how to fingerprint each WAF vendor, evasion techniques, known bypasses per vendor. "
+           "Apache-2.0; split by section."),
+    Source("owasp-api-top10", "https://github.com/OWASP/API-Security.git",
+           "33cea37b2ffde3e2e62f6b5d79a029a22a846633", "CC-BY-SA-4.0", "LICENSE",
+           "Attribution-ShareAlike 4.0 International", "mddoc",
+           "OWASP API Security Top 10 (2023): each risk with attack scenarios and how to test. CC BY-SA 4.0."),
 )
 
 

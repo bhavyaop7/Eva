@@ -53,6 +53,29 @@ def _program_dir(args) -> str:
 HIDDEN_COMMANDS = ("eval",)
 
 
+FOCUS = {
+    "business_logic": ("business logic: map prices, quantities, coupons, credits, plan limits and workflow "
+                       "steps in /workspace/flows.md, then test them with the two test accounts", "eva/business_logic"),
+    "access_control": ("access control: IDOR, BOLA, BFLA and cross-tenant reads with the attacker and victim "
+                       "accounts over every endpoint that takes an id", "eva/cross_tenant_bola"),
+    "auth": ("authentication: sign-up, login, password reset, 2FA, OAuth and session handling",
+             "eva/auth_matrix"),
+    "injection": ("injection: SQL, NoSQL, SSTI, command injection, SSRF and path traversal, with the target's "
+                  "filters studied first", "eva/waf_bypass_encoding"),
+    "client_side": ("client side: DOM XSS, postMessage, prototype pollution and stored XSS proven in the browser",
+                    "eva/dom_xss_proof"),
+}
+
+
+def focus_args(focus: str | None) -> list[str]:
+    """A focus is a note for the agents, like eva say: it sets where they start, never scope or gates."""
+    if not focus:
+        return []
+    what, skill = FOCUS[focus]
+    return ["--instruction", f"Focus for this run: {what}. Load `{skill}` first. Spend most of the run "
+                             "here; other classes only when this area is covered."]
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="eva")
     p.add_argument("--root", default=os.environ.get("EVA_ROOT", "."), help="repo root holding programs/")
@@ -136,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--role", default="hunter", help="providers.yaml role whose model the agents use")
     s.add_argument("--interactive", action="store_true", help="the agents' terminal UI instead of headless")
     s.add_argument("--plan-only", action="store_true", help="print what would run, run nothing")
+    s.add_argument("--focus", choices=sorted(FOCUS), help="spend this run on one area first "
+                   "(business_logic, access_control, auth, injection, client_side)")
     s.add_argument("agent_args", nargs="*", help="agent options, after -- (e.g. -- --scan-mode deep)")
     s = sub.add_parser("skills", help="turn the security skills in your skill zip into agent skill pages "
                        "(kb/agent-skills); read from the zip, never extracted or run")
@@ -175,6 +200,14 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("chains", help="pairs of EVA's findings that make a higher-severity chain, with the proof left")
     s.add_argument("program")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("update", help="pull the latest EVA (fast-forward only), reinstall, rebuild images, run doctor")
+    s.add_argument("--check", action="store_true", help="only show what's new")
+    s.add_argument("--no-images", action="store_true", help="don't rebuild the Docker images")
+    s.add_argument("--allow-dirty", action="store_true", help="pull even with changes to EVA's own files")
+    s = sub.add_parser("alerts", help="phone alerts for confirmed P1/P2 findings: channels, pending, --test, --send")
+    s.add_argument("program")
+    s.add_argument("--test", action="store_true", help="send a test message to each channel")
+    s.add_argument("--send", action="store_true", help="send the alerts that have not gone out yet")
     s = sub.add_parser("doctor", help="check this computer is ready to hunt (Python, Docker, images, disk, keys, "
                                       "Chrome, knowledge base, programs) and say how to fix what is not")
     s.add_argument("--no-docker", action="store_true", help="skip the Docker checks")
@@ -303,7 +336,9 @@ def main(argv: list[str] | None = None) -> int:
         dotenv = read_env(env_path) if os.path.exists(env_path) else {}
         mail = sc.test_accounts.email
         mail_env = {n: (dotenv.get(n) or os.environ.get(n, "")) for n in (mail.imap_user_env, mail.imap_password_env) if n}
-        gw = Gateway(sc, _program_dir(args), providers=cfg, providers_raw=raw, keys=keys, env=mail_env)
+        from .alerts import env_from as alert_env_from
+        gw = Gateway(sc, _program_dir(args), providers=cfg, providers_raw=raw, keys=keys, env=mail_env,
+                     alert_env=alert_env_from(dotenv))
         print(f"provider tunnel: {'on for ' + ', '.join(sorted(cfg.providers)) if cfg else 'off (no providers.yaml)'};"
               f" keys held: {len(keys)}", flush=True)
         srv = make_server(gw, args.host, args.port, deny_from=args.api_deny_from)
@@ -373,6 +408,7 @@ def cmd_hunt(args) -> int:
     finally:
         rt.close()
     print(json.dumps(s, indent=2))
+    _send_alerts(args, rt.program_dir, rt.scope, getattr(args, "gateway", None) or os.environ.get("EVA_GATEWAY"))
     return 0 if s["status"] == "done" else 3
 
 
@@ -1021,6 +1057,62 @@ def cmd_matrix(args) -> int:
     return 0
 
 
+def _send_alerts(args, pdir, scope, gateway: str | None = None) -> None:
+    """After a scan or an import: phone alerts for newly confirmed P1/P2 findings, if set up."""
+    from . import alerts
+    try:
+        if gateway:
+            from .engine.egress import HttpEgress
+            res = HttpEgress(gateway, timeout=60).alert({"op": "pending"}).get("sent") or {}
+        else:
+            from .providers.envfile import read_env
+            env_path = os.path.join(_root(args), ".env")
+            env = alerts.env_from(read_env(env_path) if os.path.exists(env_path) else {})
+            if not alerts.channels(env):
+                return
+            res = dict(alerts.Notifier(pdir, scope.program, env).notify_pending())
+    except (OSError, ValueError) as exc:
+        print(f"alerts not sent: {exc}", file=sys.stderr)
+        return
+    for cid, r in res.items():
+        print(f"alert {cid}: {r.get('channels') or r.get('reason')}")
+
+
+def cmd_alerts(args) -> int:
+    from . import alerts
+    from .providers.envfile import read_env
+    env_path = os.path.join(_root(args), ".env")
+    env = alerts.env_from(read_env(env_path) if os.path.exists(env_path) else {})
+    chans = alerts.channels(env)
+    if not chans:
+        print("No alert channel is set. Put one of these in .env: EVA_ALERT_NTFY_URL, "
+              "EVA_ALERT_DISCORD_WEBHOOK, or EVA_ALERT_TELEGRAM_TOKEN with EVA_ALERT_TELEGRAM_CHAT "
+              "(docs/ALERTS.md).")
+        return 1
+    for name, problem in chans:
+        print(f"{name}: {'ready' if not problem else problem}")
+    sc = _load(args)
+    if sc is None:
+        return 2
+    n = alerts.Notifier(_program_dir(args), sc.program, env)
+    if args.test:
+        for name, r in n.test().items():
+            print(f"test {name}: {r}")
+        return 0
+    pend = n.pending()
+    print(f"{len(pend)} confirmed P1/P2 finding(s) not alerted yet" + (": " + ", ".join(pend) if pend else ""))
+    if args.send:
+        for cid, r in n.notify_pending():
+            print(f"alert {cid}: {r.get('channels') or r.get('reason')}")
+    return 0
+
+
+def cmd_update(args) -> int:
+    from .updater import Updater
+    return Updater(args.root).update(check_only=args.check, images=not args.no_images,
+                                     allow_dirty=args.allow_dirty)
+
+
 def cmd_doctor(args) -> int:
     from . import doctor
     checks = doctor.run_all(args.root, docker=not args.no_docker)
@@ -1210,6 +1302,7 @@ def _eva_import(args, pdir, scope, run_dir=None) -> int:
         print(f"{r.get('eva_id')}: {r.get('status')}: {r.get('title')}\n    {r.get('reason')}")
     n = sum(1 for r in res if r.get("status") == "validated")
     print(f"{len(res)} agent report(s); {n} validated by EVA and drafted in review/. EVA never submits.")
+    _send_alerts(args, pdir, scope, args.gateway)
     return 0
 
 
@@ -1248,7 +1341,8 @@ def cmd_eva(args) -> int:
             sessions = []
         plan = agentrun.plan(pdir, scope, gateway_url=args.gateway, gateway_proxy=args.proxy or "",
                              tools_network=args.tools_network or "", providers=cfg, provider_role=args.role,
-                             extra_args=[a for a in args.agent_args if a != "--"], sessions=sessions,
+                             extra_args=[a for a in args.agent_args if a != "--"] + focus_args(args.focus or (os.environ.get("EVA_FOCUS") if os.environ.get("EVA_FOCUS") in FOCUS else None)),
+                             sessions=sessions,
                              interactive=args.interactive)
     except (agentrun.EvaRefused, OSError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
@@ -1304,5 +1398,5 @@ def cmd_agent_skills(args) -> int:
 
 _COMMANDS.update({"serve": cmd_serve, "skills": cmd_agent_skills, "health": cmd_health, "run": cmd_eva,
                   "import-findings": cmd_eva_import})
-_COMMANDS.update({"doctor": cmd_doctor, "draft": cmd_draft, "approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
+_COMMANDS.update({"update": cmd_update, "alerts": cmd_alerts, "doctor": cmd_doctor, "draft": cmd_draft, "approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
                   "kb": cmd_kb, "matrix": cmd_matrix})

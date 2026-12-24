@@ -162,10 +162,13 @@ class EvaSkills(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout)
         self.assertEqual(got["mine"], ["bbp/apex_hunter", "bbp/hunt_idor", "bbp/sqli_hunter_agent",
-                                       "bbp/webapp_pentest", "eva/auth_matrix", "eva/cross_tenant_bola",
-                                       "eva/dom_xss_proof", "eva/js_batch_mining", "eva/mass_assignment",
-                                       "eva/proof_standard", "eva/report_quality", "eva/tool_map",
-                                       "eva/waf_403_bypass", "eva/waf_bypass_encoding"])
+                                       "bbp/webapp_pentest", "eva/auth_matrix", "eva/business_logic",
+                                       "eva/cache_poison_deception", "eva/cross_tenant_bola",
+                                       "eva/dom_xss_proof", "eva/graphql_deep", "eva/js_batch_mining",
+                                       "eva/mass_assignment", "eva/oauth_ato", "eva/proof_standard",
+                                       "eva/report_quality", "eva/ssrf_proof", "eva/subdomain_takeover",
+                                       "eva/tool_map", "eva/upload_xxe", "eva/waf_403_bypass",
+                                       "eva/waf_bypass_encoding"])
         self.assertIsNone(got["err"])
         self.assertTrue(got["idor_body_start"].startswith("> Operator's skill page"))
 

@@ -254,10 +254,12 @@ reference only and untrusted, and never goes into memory or evidence.
 |---|---|---|---|
 | Devox knowledge base (fatkz/devox) | MIT (the extractions) | yes | 28,233: 15,052 HackerOne report summaries (root cause, preconditions, how it was found, proof, when it is not a bug) and 13,068 GitHub advisories (CC BY 4.0), 112 WSTG notes |
 | reddelexc/hackerone-reports | none: facts only | yes (`--licensed-only` leaves it out) | 15,316 disclosed HackerOne reports: title, program, weakness, upvotes and link |
-| OWASP Cheat Sheet Series | CC BY-SA 4.0 | yes | 2,367 guidance sections, attribution kept |
-| OWASP Web Security Testing Guide | CC BY-SA 4.0 | yes | 1,139 sections of chapters 5 to 17 |
-| PayloadsAllTheThings | MIT | yes | 998 payload and filter/WAF bypass sections |
-| EVA agent skill pages | Apache-2.0 | yes | 1,185 sections |
+| OWASP Cheat Sheet Series | CC BY-SA 4.0 | yes | 2,392 guidance sections, attribution kept (Dec 24 pin) |
+| OWASP Web Security Testing Guide | CC BY-SA 4.0 | yes | 1,162 sections of chapters 5 to 17 (Dec 24 pin) |
+| PayloadsAllTheThings | MIT | yes | 1,004 payload and filter/WAF bypass sections (Dec 24 pin) |
+| Awesome-WAF (0xInfection) | Apache-2.0 | yes | 75 sections: fingerprints and known bypasses per WAF vendor (new Dec 24) |
+| OWASP API Security Top 10 2023 | CC BY-SA 4.0 | yes | 49 sections: each risk, attack scenarios, prevention (new Dec 24) |
+| EVA agent skill pages | Apache-2.0 | yes | 1,185 sections (Dec 24 pin) |
 | Awesome bug bounty writeups, bug-bounty-reference | none: facts only | yes (`--licensed-only` leaves them out) | 801 writeup titles, authors and links, by bug class |
 | your own skill zip | yours | `--skills-zip PATH` | the `.md` pages of your zip, read from the zip itself |
 
@@ -603,6 +605,32 @@ The skill pages were tuned for the model EVA's agents now run on, with nothing r
   a key: for `.env` it says which variable names are set.
 - **Tidier repo**: test outputs moved to `test-outputs/`; `deploy/VPS.md` and `eva-vps.sh` no longer
   say every write waits for approval or that a go is always needed.
+
+## A model per job, phone alerts, eva update, business logic, skills and KB (Dec 24)
+
+- **A model per job.** `providers.yaml` gets a `hunter_effort` role: the agent team's sub-agents
+  pick an effort level, and each level runs on its own model (Haiku 5.5, Sonnet 5.5, Opus 5.5 in
+  the example), all through the gateway. A provider can list per-model prices under `models:`,
+  and the gateway now forwards only models named in `providers.yaml` and counts cache reads and
+  writes, so every call is priced from your file. The example file now loads as it is with only
+  `ANTHROPIC_API_KEY` set.
+- **Phone alerts.** `docs/ALERTS.md`: ntfy, Discord or Telegram, for confirmed P1/P2 only, each
+  once, capped per day. The gateway holds the tokens and builds the message from the finding
+  file. `eva alerts <program> [--test | --send]`.
+- **`eva update`.** Fast-forward pull, reinstall if needed, rebuild the images if EVA's code
+  changed, then `eva doctor`. It refuses when EVA's own files have local changes.
+- **Business logic.** New page `eva/business_logic` (prices, coupons, credits, plan limits,
+  workflow order, one-time actions, small race bursts, no real money). `eva run <p> --focus
+  business_logic` or `EVA_FOCUS` in the service starts a scan there; also `access_control`,
+  `auth`, `injection` and `client_side`.
+- **Skills.** Six more EVA pages for classes that had none: `eva/ssrf_proof`, `eva/oauth_ato`,
+  `eva/graphql_deep`, `eva/cache_poison_deception`, `eva/upload_xxe`, `eva/subdomain_takeover`,
+  linked from each bug class and the playbook. EVA's previous pages are in
+  `skills_backup/2026-12-24/`. Your skill zip hasn't changed since Dec 13, so your pack is as it was.
+- **Knowledge base.** PayloadsAllTheThings, OWASP Cheat Sheets, OWASP WSTG and the core skill
+  pages pinned to their latest commits; two new sources: Awesome-WAF (Apache-2.0, WAF
+  fingerprints and bypasses per vendor) and the OWASP API Security Top 10 2023 (CC BY-SA 4.0).
+  Run `eva kb import` to rebuild your index with them.
 
 ## Licence
 

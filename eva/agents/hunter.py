@@ -28,7 +28,8 @@ BODY_CHARS = 3000
 # facts. Never cookies or anything credential-shaped.
 SHOWN_HEADERS = {"location", "vary", "refresh"}
 # Bug classes whose PoC must name the query parameter under test.
-KB_SOURCES = ("payloadsallthethings", "owasp-cheatsheets", "core-skills", "user_skills", "hackerone-reports")
+KB_SOURCES = ("payloadsallthethings", "owasp-cheatsheets", "core-skills", "user_skills", "hackerone-reports",
+              "awesome-waf", "owasp-api-top10")
 KB_CLASS_ALIASES = {"reflected_xss": "xss", "stored_xss": "xss", "bola": "idor"}
 PARAM_CLASSES = {"reflected_xss", "open_redirect", "ssti", "sqli", "path_traversal"}
 RECON_KINDS = ["endpoints", "forms", "js_files", "out_of_scope", "summary", "accounts", "memory"]

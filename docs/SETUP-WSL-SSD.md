@@ -254,6 +254,18 @@ own. For hunting around the clock, use a VPS (`deploy/VPS.md`).
   `wsl --export Ubuntu-24.04 E:\Backup\eva-ubuntu.tar`.
 - Free disk space: `deploy/eva-vps.sh prune` removes unused image layers and old build cache only.
 
+## 16. Phone alerts and updates
+
+- Phone alerts for confirmed P1/P2 findings: `docs/ALERTS.md` (ntfy, Discord or Telegram), then
+  `.venv/bin/python -m eva alerts acme --test`.
+- Get the latest EVA: `.venv/bin/python -m eva update` pulls (fast-forward only), reinstalls,
+  rebuilds the images if EVA's code changed, and runs the doctor. `--check` only shows what's
+  new. Restart running services after it: `deploy/eva-vps.sh stop acme` then `start acme`.
+- A model per job: `providers.yaml` has `hunter_effort` (Haiku for recon and JS reading, Sonnet in
+  the middle, Opus for proof). Remove that role to run every agent on Opus.
+- Start a scan on one area: `EVA_FOCUS=business_logic` in `deploy/vps.env` (also `access_control`,
+  `auth`, `injection`, `client_side`), or `eva run acme --focus business_logic`.
+
 ## Troubleshooting
 
 | Problem | Fix |

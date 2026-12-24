@@ -95,6 +95,7 @@ services:
       EVA_MIN_FREE_GB: "${EVA_MIN_FREE_GB:-5}"
       EVA_TOOLS_NETWORK: "eva-agents-${EVA_PROGRAM}-tools"
       EVA_AGENT_ARGS: "${EVA_AGENT_ARGS:-}"
+      EVA_FOCUS: "${EVA_FOCUS:-}"
       EVA_IMAGE: "${EVA_IMAGE:-eva-sandbox:1.4.2}"
       EVA_TELEMETRY: "0"
       # Limits for the sandbox container the agents start (read by eva_core/runtime/docker_client.py)

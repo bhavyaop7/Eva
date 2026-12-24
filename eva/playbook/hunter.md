@@ -67,12 +67,17 @@ a host covered only from the evidence log, so the report shows any host you neve
 In this order, as the surface allows; load the matching skill for each:
 
 1. IDOR / BOLA / broken access control, including cross-tenant (`eva/cross_tenant_bola`)
-2. Authentication bypass, 2FA bypass, password reset and account takeover (`eva/auth_matrix`)
+2. Authentication bypass, 2FA bypass, password reset and account takeover (`eva/auth_matrix`,
+   `eva/oauth_ato` for OAuth, SSO and social login)
 3. Business logic: prices, quantities, coupons, limits, workflow steps out of order, race
-   windows on one-time actions (reads, or writes on EVA's own accounts)
+   windows on one-time actions (`eva/business_logic`; reads, or writes on EVA's own accounts).
+   These are rarely duplicates: other AI hunters look for payloads, not broken rules.
 4. DOM XSS with browser execution (`eva/dom_xss_proof`), stored and reflected XSS
-5. SQL injection, SSRF, path traversal / LFI, SSTI, command injection and RCE paths
-6. Mass assignment (`eva/mass_assignment`), exposed secrets and files
+5. SQL injection, SSRF (`eva/ssrf_proof`), path traversal / LFI, SSTI, command injection, RCE
+   paths, uploads and XXE (`eva/upload_xxe`)
+6. Mass assignment (`eva/mass_assignment`), GraphQL resolvers (`eva/graphql_deep`), cache
+   poisoning and deception (`eva/cache_poison_deception`), subdomain takeover
+   (`eva/subdomain_takeover`), exposed secrets and files
 
 Use the knowledge base before you build payloads: `GET http://eva-gateway.kb/search?class=...`
 for the bug class and `&tech=...` for the stack. Disclosed reports for the class show where

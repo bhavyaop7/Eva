@@ -82,3 +82,7 @@ class HttpEgress:
 
     def save_session(self, spec: dict) -> dict:
         return self._call("POST", "/v1/session/save", spec)
+
+    def alert(self, spec: dict) -> dict:
+        """Ask the gateway (which holds the alert tokens) to send phone alerts for confirmed P1/P2s."""
+        return self._call("POST", "/v1/alert", spec)

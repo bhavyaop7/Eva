@@ -13,7 +13,9 @@ from urllib.parse import urlsplit
 
 import yaml
 
-ROLES = ("planner", "hunter", "validator", "triager", "owner")
+# hunter_effort is not a failover chain: it lists the agent team's sub-agent models from lowest to
+# highest effort, all on the hunter's provider (cheap ones for recon and JS reading, Opus for proof).
+ROLES = ("planner", "hunter", "validator", "triager", "owner", "hunter_effort")
 
 
 class ProviderConfigError(Exception):
@@ -32,12 +34,25 @@ class ProviderSpec:
     timeout_s: float = 120.0
     max_tokens: int = 16000
     prompt_cache: bool = False
+    # Per-model prices (USD per million tokens) for a provider that serves models at different
+    # prices. A model listed here is billed at its own price; any other at the provider's.
+    model_prices: dict[str, tuple[float, float]] = field(default_factory=dict)
 
-    def cost(self, input_tokens: int, output_tokens: int, cache_read: int = 0, cache_write: int = 0) -> float:
+    def prices(self, model: str | None = None) -> tuple[float, float]:
+        if model:
+            for name, pr in self.model_prices.items():
+                # Providers answer with the model id they ran, sometimes with a date suffix.
+                if model == name or model.startswith(name + "-"):
+                    return pr
+        return self.price_in_per_mtok, self.price_out_per_mtok
+
+    def cost(self, input_tokens: int, output_tokens: int, cache_read: int = 0, cache_write: int = 0,
+             model: str | None = None) -> float:
         """Cache reads bill at a tenth of the input price, cache writes at 1.25x
         (Anthropic's list rates for 5-minute caching)."""
+        pin, pout = self.prices(model)
         billed_in = input_tokens + 1.25 * cache_write + 0.1 * cache_read
-        return (billed_in * self.price_in_per_mtok + output_tokens * self.price_out_per_mtok) / 1_000_000
+        return (billed_in * pin + output_tokens * pout) / 1_000_000
 
     @property
     def host(self) -> str:
@@ -60,6 +75,14 @@ class ProvidersConfig:
         if role not in self.roles:
             raise ProviderConfigError(f"no providers configured for role {role!r}")
         return self.roles[role]
+
+    def allowed_models(self, provider: str) -> set[str]:
+        """Models the gateway forwards for a provider: those named in roles and in its models map."""
+        spec = self.providers.get(provider)
+        out = {c.model for chain in self.roles.values() for c in chain if c.provider == provider}
+        if spec is not None:
+            out |= set(spec.model_prices)
+        return out
 
 
 def _num(v, where: str, minimum: float = 0.0) -> float:
@@ -84,7 +107,7 @@ def parse_providers(data: dict) -> ProvidersConfig:
         if not isinstance(p, dict):
             raise ProviderConfigError(f"{where} must be a mapping")
         allowed = {"kind", "base_url", "key_env", "price_in_per_mtok", "price_out_per_mtok",
-                   "daily_cap_usd", "timeout_s", "max_tokens", "prompt_cache"}
+                   "daily_cap_usd", "timeout_s", "max_tokens", "prompt_cache", "models"}
         if set(p) - allowed:
             raise ProviderConfigError(f"{where}: unknown keys {sorted(set(p) - allowed)}")
         kind = p.get("kind", "anthropic")
@@ -123,6 +146,17 @@ def parse_providers(data: dict) -> ProvidersConfig:
         spec.prompt_cache = cache
         if spec.price_in_per_mtok <= 0 or spec.price_out_per_mtok <= 0:
             raise ProviderConfigError(f"{where}: prices must be above 0, or spend caps cannot work")
+        models = p.get("models") or {}
+        if not isinstance(models, dict):
+            raise ProviderConfigError(f"{where}.models must map a model name to its prices")
+        for mname, mp in models.items():
+            mw = f"{where}.models.{mname}"
+            if not isinstance(mp, dict) or set(mp) != {"price_in_per_mtok", "price_out_per_mtok"}:
+                raise ProviderConfigError(f"{mw} takes price_in_per_mtok and price_out_per_mtok")
+            pin, pout = _num(mp["price_in_per_mtok"], mw), _num(mp["price_out_per_mtok"], mw)
+            if pin <= 0 or pout <= 0:
+                raise ProviderConfigError(f"{mw}: prices must be above 0, or spend caps cannot work")
+            spec.model_prices[str(mname)] = (pin, pout)
         provs[name] = spec
 
     roles: dict[str, list[RoleChoice]] = {}
@@ -144,6 +178,15 @@ def parse_providers(data: dict) -> ProvidersConfig:
                 raise ProviderConfigError(f"roles.{role}: model is required for {c['provider']}")
             out.append(RoleChoice(c["provider"], model))
         roles[role] = out
+    effort = roles.get("hunter_effort")
+    if effort:
+        if len(effort) < 2:
+            raise ProviderConfigError("roles.hunter_effort lists two or more models, lowest effort first")
+        if len({c.provider for c in effort}) != 1 or provs[effort[0].provider].kind != "anthropic":
+            raise ProviderConfigError("roles.hunter_effort: every model must be on one Anthropic-shaped provider "
+                                      "(the hunter's), because the agents reach them through one connection")
+        if len({c.model for c in effort}) != len(effort):
+            raise ProviderConfigError("roles.hunter_effort lists a model twice")
     return ProvidersConfig(provs, roles, bool(data.get("triager_differs_from_hunter", True)))
 
 
@@ -158,33 +201,43 @@ def load_providers(path: str) -> ProvidersConfig:
 
 
 DEMO_ONLY = {"providers": {"demo": {"kind": "demo"}},
-             "roles": {r: [{"provider": "demo"}] for r in ROLES}}
+             "roles": {r: [{"provider": "demo"}] for r in ROLES if r != "hunter_effort"}}
 
 EXAMPLE = """\
 # providers.yaml: copy to providers.yaml and edit. Keys go in .env, never here.
 # Every provider must speak the Anthropic Messages API shape.
 # Prices are USD per million tokens; copy them from each provider's price page.
-# daily_cap_usd is enforced in code per provider per UTC day.
+# daily_cap_usd is enforced in code per provider per UTC day, by EVA and by the gateway.
+# This file loads as it is with only ANTHROPIC_API_KEY in .env.
 
 providers:
   claude:
     base_url: https://api.anthropic.com
     key_env: ANTHROPIC_API_KEY
-    price_in_per_mtok: 4.00     # claude-opus-5-5 list price; check before use
+    price_in_per_mtok: 4.00     # claude-opus-5-5 list price (Dec 2026); check before use
     price_out_per_mtok: 20.00
     daily_cap_usd: 5
-  deepseek:
-    base_url: https://api.deepseek.com/anthropic
-    key_env: DEEPSEEK_API_KEY
-    price_in_per_mtok:          # fill in from DeepSeek's price page
-    price_out_per_mtok:
-    daily_cap_usd: 2
-  glm:
-    base_url: https://api.z.ai/api/anthropic
-    key_env: ZAI_API_KEY
-    price_in_per_mtok:          # fill in from Z.ai's price page
-    price_out_per_mtok:
-    daily_cap_usd: 2
+    # Models billed at their own price. The gateway forwards only models named in this
+    # file (here or in roles), so every call is priced from your numbers.
+    models:
+      claude-sonnet-5-5: {price_in_per_mtok: 2.00, price_out_per_mtok: 10.00}
+      # Haiku 5.5 is 0.10 / 0.50 up to 100K prompt tokens and 0.50 / 2.50 above; agent turns
+      # often pass 100K, so the higher rate is used here and spend is never under-counted.
+      claude-haiku-5-5: {price_in_per_mtok: 0.50, price_out_per_mtok: 2.50}
+  # More providers: fill in the prices from their price pages, add the key to .env, then add
+  # them to a role below. EVA refuses a provider without prices, so spend caps always work.
+  # deepseek:
+  #   base_url: https://api.deepseek.com/anthropic
+  #   key_env: DEEPSEEK_API_KEY
+  #   price_in_per_mtok:
+  #   price_out_per_mtok:
+  #   daily_cap_usd: 2
+  # glm:
+  #   base_url: https://api.z.ai/api/anthropic
+  #   key_env: ZAI_API_KEY
+  #   price_in_per_mtok:
+  #   price_out_per_mtok:
+  #   daily_cap_usd: 2
   demo:
     kind: demo                  # offline, no key, scripted; for trying the harness
 
@@ -192,13 +245,20 @@ providers:
 # (HTTP 5xx or timeout). A refusal is never routed to another provider.
 roles:
   planner:   [{provider: demo}]   # reserved: the orchestrator is code; no model plans today
-# Model names for DeepSeek and GLM below are examples: check each provider's
-# current model list and put the exact name here.
-  hunter:    [{provider: claude, model: claude-opus-5-5}, {provider: deepseek, model: deepseek-chat}]
+  hunter:    [{provider: claude, model: claude-opus-5-5}]
   validator: [{provider: demo}]   # the validator is code; this role is not called by a model today
-  triager:   [{provider: glm, model: glm-4.6}, {provider: claude, model: claude-opus-5-5}]
+  triager:   [{provider: claude, model: claude-sonnet-5-5}]
+  # A model per job: the agent team's sub-agents, lowest effort first, all on the hunter's
+  # provider. Recon and JS reading go to the cheap end; proof and chains to the top.
+  # Remove this role to run every agent on the hunter's model.
+  hunter_effort:
+    - {provider: claude, model: claude-haiku-5-5}
+    - {provider: claude, model: claude-sonnet-5-5}
+    - {provider: claude, model: claude-opus-5-5}
 # Optional: the component-owner reader. Without it, the owner uses the triager's list.
-# owner:     [{provider: deepseek, model: deepseek-chat}, {provider: claude, model: claude-opus-5-5}]
+# owner:     [{provider: claude, model: claude-sonnet-5-5}]
+# With a second provider, put it first for the triager so a different model reads each finding:
+# triager:   [{provider: glm, model: glm-4.6}, {provider: claude, model: claude-sonnet-5-5}]
 
 # The cold readers (triager, owner) use the first provider in their list that
 # differs from the hunter's, where one is configured.

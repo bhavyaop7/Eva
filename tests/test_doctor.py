@@ -46,17 +46,6 @@ class Doctor(unittest.TestCase):
 
     def test_never_prints_a_key(self):
         shutil.copy(os.path.join(REPO, "providers.example.yaml"), os.path.join(self.root, "providers.yaml"))
-        with open(os.path.join(self.root, "providers.yaml"), encoding="utf-8") as fh:
-            text = fh.read()
-        # keep only claude so the file loads without other providers' prices
-        text = text.replace("{provider: claude, model: claude-opus-5-5}, {provider: deepseek, model: deepseek-chat}",
-                            "{provider: claude, model: claude-opus-5-5}")
-        text = text.replace("[{provider: glm, model: glm-4.6}, {provider: claude, model: claude-opus-5-5}]",
-                            "[{provider: claude, model: claude-opus-5-5}]")
-        start, end = text.index("  deepseek:"), text.index("  demo:")
-        text = text[:start] + text[end:]
-        with open(os.path.join(self.root, "providers.yaml"), "w", encoding="utf-8") as fh:
-            fh.write(text)
         secret = "sk-ant-THIS-MUST-NOT-APPEAR-123456"
         with open(os.path.join(self.root, ".env"), "w", encoding="utf-8") as fh:
             fh.write(f"ANTHROPIC_API_KEY={secret}\n")
@@ -67,7 +56,10 @@ class Doctor(unittest.TestCase):
         self.assertIn("ANTHROPIC_API_KEY set", out)
 
     def test_example_providers_hint(self):
-        shutil.copy(os.path.join(REPO, "providers.example.yaml"), os.path.join(self.root, "providers.yaml"))
+        with open(os.path.join(self.root, "providers.yaml"), "w", encoding="utf-8") as fh:
+            fh.write("providers:\n  ds:\n    base_url: https://api.deepseek.com/anthropic\n    key_env: DEEPSEEK_API_KEY\n"
+                     "    price_in_per_mtok:\n    price_out_per_mtok:\n    daily_cap_usd: 2\n"
+                     "roles:\n  hunter: [{provider: ds, model: deepseek-chat}]\n")
         checks = doctor.check_keys(self.root)
         self.assertEqual(checks[0].status, doctor.FAIL)
         self.assertIn("prices", checks[0].fix)

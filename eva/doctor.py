@@ -167,6 +167,19 @@ def check_keys(root: str) -> list[Check]:
     return out
 
 
+def check_alerts(root: str) -> Check:
+    from . import alerts
+    from .providers.envfile import read_env
+    ep = os.path.join(root, ".env")
+    chans = alerts.channels(alerts.env_from(read_env(ep) if os.path.isfile(ep) else {}))
+    if not chans:
+        return Check("Phone alerts", WARN, "no channel set", "optional: docs/ALERTS.md (ntfy, Discord or Telegram)")
+    bad = [f"{n}: {p}" for n, p in chans if p]
+    if bad:
+        return Check("Phone alerts", FAIL, "; ".join(bad)[:200], "fix the value in .env (docs/ALERTS.md)")
+    return Check("Phone alerts", OK, ", ".join(n for n, _ in chans) + " (test: eva alerts <program> --test)")
+
+
 def check_chrome() -> Check:
     from .browser.cdp import find_chrome
     p = find_chrome()
@@ -223,6 +236,7 @@ def run_all(root: str, docker: bool = True) -> list[Check]:
     checks = [Check("System", OK, f"{sysname}, {platform.machine()}"), check_python()]
     checks += check_repo(root, wsl)
     checks += check_keys(root)
+    checks.append(check_alerts(root))
     if docker:
         checks += check_docker()
     checks.append(check_chrome())

@@ -102,7 +102,7 @@ class Router:
         for choice in self.chain_for(role, avoid_provider):
             spec = self.config.providers[choice.provider]
             mt = max_tokens or (spec.max_tokens if spec.kind != "demo" else 4096)
-            worst = spec.cost(estimate_tokens(system, messages, tools), mt)
+            worst = spec.cost(estimate_tokens(system, messages, tools), mt, model=choice.model)
             if spec.kind != "demo":
                 try:
                     self.ledger.check(spec.name, spec.daily_cap_usd, worst)
@@ -129,7 +129,7 @@ class Router:
             tout = int(usage.get("output_tokens") or 0)
             cread = int(usage.get("cache_read_input_tokens") or 0)
             cwrite = int(usage.get("cache_creation_input_tokens") or 0)
-            cost = spec.cost(tin, tout, cread, cwrite) if spec.kind != "demo" else 0.0
+            cost = spec.cost(tin, tout, cread, cwrite, model=choice.model) if spec.kind != "demo" else 0.0
             self.ledger.record(spec.name, choice.model, role, tin + cread + cwrite, tout, cost)
             result = CallResult(role, spec.name, choice.model, msg, tin, tout, cost, failovers, cread, cwrite)
             if result.stop_reason == "refusal":

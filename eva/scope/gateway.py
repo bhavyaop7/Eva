@@ -147,8 +147,9 @@ class Gateway:
     def __init__(self, scope: Scope, program_dir: str, redactor: Redactor | None = None,
                  clock=time.monotonic, sleep=time.sleep, providers=None, providers_raw: dict | None = None,
                  keys: dict[str, str] | None = None, env: dict[str, str] | None = None,
-                 upstream_cafile: str | None = None) -> None:
+                 upstream_cafile: str | None = None, alert_env: dict[str, str] | None = None) -> None:
         self.scope = scope
+        self.alert_env = alert_env or {}  # phone alert tokens from .env (eva/alerts.py); never sent anywhere else
         # Tests only: trust a lab's own CA for upstream HTTPS. None means the system store.
         self.upstream_cafile = upstream_cafile
         self.providers = providers  # ProvidersConfig for the provider tunnel, or None
@@ -158,6 +159,10 @@ class Gateway:
         self.redactor = redactor or Redactor()
         for v in (keys or {}).values():
             self.redactor.add_secret(v)
+        from ..alerts import SECRET_VARS
+        for k in SECRET_VARS:
+            if self.alert_env.get(k):
+                self.redactor.add_secret(self.alert_env[k])
         self.sessions = SessionStore(os.path.join(program_dir, "sessions"), self.redactor)
         self.evidence = EvidenceStore(os.path.join(program_dir, "evidence.db"), scope.program, self.redactor)
         self.log = get_logger(f"gateway.{scope.program}", self.redactor,
@@ -532,6 +537,20 @@ class Gateway:
                                       spec.get("session_label"))
         return {"ok": False, "error": "op must be new_account, inbox or mark"}
 
+    def alert(self, spec: dict) -> dict:
+        """Phone alerts for findings EVA confirmed. The caller names a finding id (or asks for
+        every pending one); the message is built here from findings/<id>.json."""
+        from ..alerts import Notifier
+        n = Notifier(self.program_dir, self.scope.program, self.alert_env)
+        if spec.get("op") == "pending":
+            done = n.notify_pending()
+            for cid, r in done:
+                self.log.info("alert %s: %s", cid, r.get("channels") or r.get("reason"))
+            return {"ok": True, "sent": {cid: r for cid, r in done}}
+        r = n.notify(str(spec.get("finding") or ""))
+        self.log.info("alert %s: %s", spec.get("finding"), r.get("channels") or r.get("reason"))
+        return r
+
     def save_session(self, spec: dict) -> dict:
         """Save headers (placeholders allowed) as sessions/<label>.json for an
         in-scope host. Real values go in here and never leave the gateway."""
@@ -665,7 +684,8 @@ def make_server(gw: Gateway, host: str = "127.0.0.1", port: int = 0, deny_from=(
                 self.end_headers()
                 self.wfile.write(data)
                 return
-            routes = {"/v1/request": gw.request, "/v1/mail": gw.mail, "/v1/session/save": gw.save_session}
+            routes = {"/v1/request": gw.request, "/v1/mail": gw.mail, "/v1/session/save": gw.save_session,
+                      "/v1/alert": gw.alert}
             if self.path not in routes:
                 return self._json(404, {"ok": False, "reason": "not found"})
             length = int(self.headers.get("Content-Length") or 0)

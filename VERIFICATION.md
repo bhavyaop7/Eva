@@ -927,3 +927,45 @@ WAF bypass and encoding material.
 - Google Chrome's download in `wsl-setup.sh` was refused by this environment's network, so the
   Chrome install step ran only its failure path (it reports and carries on).
 - `deploy/eva-vps.sh install` and the `eva@` service under WSL's systemd were not run here.
+
+## A model per job, phone alerts, eva update, business logic, skills and KB (Dec 24)
+
+### Verified (run here)
+
+- Model per job: the example `providers.yaml` loads as it is; per-model prices (dated model ids
+  included), cache-read and cache-write pricing; `hunter_effort` rules (two or more models, one
+  provider, no repeats); `eva run`'s plan sets `EVA_EFFORT_LLMS` from it. EVA's engine accepted
+  that setting with the gateway as its endpoint (`resolve_effort_models` returned the three models).
+- Gateway: a model not named in `providers.yaml` is refused with 403 before anything is sent
+  (`test_phase2_providers`), and named models still go through.
+- Phone alerts: only validated critical/high findings, each once, the daily cap, bad channel
+  values refused, a failed send retried next time, no token in results or in the gateway log;
+  the gateway's `/v1/alert` route builds the message itself from the finding file (a message a
+  caller sends is ignored). All with a fake sender: no real Telegram, Discord or ntfy message was
+  sent.
+- `eva update`: against local git repositories: `--check`, a fast-forward pull, the image rebuild
+  check when `eva/` changed, `eva doctor` afterwards, refusal with local changes and outside a clone.
+- `eva run --focus` and `EVA_FOCUS`: the focus becomes a note for the agents and names a skill page
+  that exists.
+- Skills: backup of EVA's pages from commit bdef104 in `skills_backup/2026-12-24/` (byte-for-byte
+  from git); seven new EVA pages load (`test_eva_loads_them`, run with the engine's Python) and
+  every bug-class link points to a page that exists.
+- Knowledge base: a real `eva kb import` of the six changed or new sources at their new pins:
+  PayloadsAllTheThings 1,004, OWASP Cheat Sheets 2,392, core skill pages 1,185, OWASP WSTG 1,162,
+  Awesome-WAF 75, OWASP API Security Top 10 49 entries; licence files matched; searches by class
+  return the new entries.
+- EVA suite with Docker running: 412 tests, OK (skipped=3), raw output in
+  `test-outputs/test-output-dec24-upgrade-full-suite.txt`. (A first run flagged the new alert
+  sender in the network check; it was added to that test's list with its reason.)
+- The gateway and agent images were rebuilt with this code, and the Docker tests (sandbox,
+  egress bypass, agents in Docker, VPS stack) passed: `test-outputs/test-output-dec24-docker.txt`.
+- Engine suite (tests_core): 2,968 passed, 4 skipped, 3 xfailed.
+
+### Not verified
+
+- No real alert was sent to Telegram, Discord or ntfy (no tokens here).
+- No agent scan ran with `hunter_effort`, so how much it saves isn't measured. EVA's engine
+  prices its own budget at the hunter model's price, so its `--max-budget` count is on the high
+  side when cheaper sub-agents run; the gateway's ledger uses the real per-model prices.
+- `eva update` was not run against GitHub, and its image rebuild was not run for real.
+- Devox and the HackerOne report index were not re-imported (their upstream commits are unchanged).

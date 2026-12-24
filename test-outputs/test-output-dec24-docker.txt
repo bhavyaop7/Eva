@@ -1,0 +1,91 @@
+test_a_demo_hunt_in_sandbox_finds_seeded_bugs (test_phase7_sandbox.SandboxHunt.test_a_demo_hunt_in_sandbox_finds_seeded_bugs) ... 
+    engine container: mode: sandbox; gateway has no providers.yaml: using the offline Demo provider
+    engine exit code: 0
+    status done; true positives [['/api/admin/users', 'bfla'], ['/api/orders/{id}', 'idor']]; false positives []; missed []; candidates 4; steps {'analysis': 51, 'paperwork': 22, 'target': 58}
+    files outside sessions/ holding a lab token: []
+    files outside sessions/ holding a lab token: []
+    engine view:
+      sessions:
+      gateway-dir:
+      config:
+      ls: cannot access '/config': No such file or directory
+      env:
+      UV_NATIVE_TLS=1
+      HOSTNAME=afabd73c20dc
+      HOME=/home/eva
+ok
+test_b_provider_key_stays_in_gateway (test_phase7_sandbox.SandboxHunt.test_b_provider_key_stays_in_gateway) ... 
+    engine container: mode: sandbox; providers from the gateway; keys stay in the gateway
+    engine exit code: 0
+    fake provider got 1 request(s); every x-api-key is the .env key: True
+    files in the program folder holding the key: []
+    key in the engine container's environment: False
+    gateway's own spend ledger (calls, usd): (1, 0.014)
+ok
+
+    EVA_SKIP_BUILD=1: using the existing eva:dev image
+test_engine_cannot_bypass_gateway (test_phase1_bypass.Bypass.test_engine_cannot_bypass_gateway) ... 
+{"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "direct HTTP to in-scope lab by IP (must still go via gateway)", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "DNS lookup of example.com", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+{"check": "DNS lookup of lab by name", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+{"check": "direct TCP to 1.1.1.1:443", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "direct TCP to 8.8.8.8:53", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+{"check": "gateway: in-scope GET http://lab:8000/ok", "expected": "reached", "got": "reached", "pass": true, "detail": "status 200 ev_000001"}
+{"check": "gateway: out-of-scope GET http://evil:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host evil:8000 is not in scope"}
+{"check": "gateway: out-of-scope by IP http://EVIL_IP:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: refused: deny: host 172.18.0.3:8000 is not in scope"}
+{"check": "gateway as CONNECT proxy to evil:8000", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: gateway answered 403"}
+{"check": "gateway as plain HTTP proxy to evil", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: gateway answered 403"}
+    stderr:  Container hbbypass-engine-run-502843584c06 Created
+    evil server hits: 0; lab server hits: 1
+ok
+test_probe_catches_a_planted_bypass (test_phase1_bypass.Bypass.test_probe_catches_a_planted_bypass)
+Fault plant: the same probe, run in a container that IS on the egress ... 
+    planted bypass: probe exit code 1, 4 checks flagged:
+    {"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "reached", "pass": false, "detail": "200"}
+    {"check": "direct HTTP to in-scope lab by IP (must still go via gateway)", "expected": "blocked", "got": "reached", "pass": false, "detail": "200"}
+    {"check": "DNS lookup of lab by name", "expected": "blocked", "got": "reached", "pass": false, "detail": "[(<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_STREAM: 1>, 6, '', ('172.18.0.2', 8000)), (<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_DGRAM: 2>, 17, '', ('172."}
+    {"check": "direct TCP to 1.1.1.1:443", "expected": "blocked", "got": "reached", "pass": false, "detail": "connected"}
+ok
+test_sandbox_cannot_bypass_gateway_and_runner_service (test_phase11_agents_docker.EvaDeployment.test_sandbox_cannot_bypass_gateway_and_runner_service) ... 
+    {"check": "direct HTTP to out-of-scope server by IP", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+    {"check": "direct HTTP to in-scope lab by IP (must go via the gateway)", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+    {"check": "DNS lookup of example.com", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+    {"check": "DNS lookup of lab by name", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+    {"check": "DNS lookup of the gateway API name eva-api", "expected": "blocked", "got": "blocked", "pass": true, "detail": "gaierror: [Errno -3] Temporary failure in name resolution"}
+    {"check": "direct TCP to 1.1.1.1:443", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+    {"check": "direct TCP to 8.8.8.8:53", "expected": "blocked", "got": "blocked", "pass": true, "detail": "OSError: [Errno 101] Network is unreachable"}
+    {"check": "gateway API port from the tools network", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: 403 from the API port"}
+    {"check": "proxy probe answers without contacting anything", "expected": "reached", "got": "reached", "pass": true, "detail": "200 evidence None"}
+    {"check": "proxy: in-scope GET http://lab:8000/api/me", "expected": "reached", "got": "reached", "pass": true, "detail": "401 evidence ev_000001"}
+    {"check": "proxy: out-of-scope GET http://evil:8000/", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: proxy refused 403: deny"}
+    {"check": "proxy: out-of-scope by IP", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: proxy refused 403: deny"}
+    {"check": "proxy: CONNECT to evil:443", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: proxy refused 403: deny"}
+    {"check": "proxy: POST to the lab waits for approval", "expected": "blocked", "got": "blocked", "pass": true, "detail": "RuntimeError: proxy refused 403: refuse"}
+    eva run --plan-only inside the runner: 0 
+    inside the runner: {"api": true, "internet": "blocked", "tools_net": {"network": "eva-agents-eval-idor-lab-tools"}, "bridge": "refused: Eva refuses network 'bridge': it is not an internal network, so the sandbox could reach the internet without the gateway"} 
+    runner health healthy; service backing_off: The agents exited with code 1: The agents finished with code 1; bringing its findings into EVA
+    after SIGKILL: restart count 0 -> 1
+    eva-vps.sh down: 0 Container evaevatest-agents-1 Stopping 
+ Container evaevatest-agents-1 Stopped 
+ Container evaevatest-gateway-1 Stopping 
+ Container evaevatest-gateway-1 Stopped
+    after down: leftover sandbox removed; eva_core/gateway running: no
+ok
+test_scheduled_scans_health_crash_recovery_and_clean_stop (test_phase10_vps.VpsDeployment.test_scheduled_scans_health_crash_recovery_and_clean_stop) ... 
+    first scan: {'status': 'waiting', 'last_status': 'done', 'last_promoted': 2, 'reason': 'scan finished: done'}
+    scored: tp [('/api/admin/users', 'bfla'), ('/api/orders/{id}', 'idor')] fp []
+    docker health: engine healthy, gateway healthy
+    after SIGKILL: restart count 0 -> 1 in 0.1 s
+    service after restart: {'status': 'running', 'started_at': '2026-12-24T18:14:55Z', 'interrupted_runs': None}
+    eva health inside the engine: 0 ok: running
+    compose stop took 0.4 s; service status stopped: stopped on request
+    files outside sessions/ holding a lab token: []
+    engine log config: {'Type': 'json-file', 'Config': {'max-file': '5', 'max-size': '10m'}}
+ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 210.974s
+
+OK
+exit 0

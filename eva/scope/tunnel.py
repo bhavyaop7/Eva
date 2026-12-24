@@ -17,13 +17,24 @@ MAX_BODY = 20 * 1024 * 1024
 PASS_HEADERS = ("content-type", "anthropic-version", "x-api-key", "anthropic-beta")
 
 
-def _usage(data: bytes) -> tuple[int, int, str]:
+def _usage(data: bytes) -> tuple[int, int, int, int, str]:
+    """(input, output, cache_read, cache_write, model) from a Messages API answer."""
     try:
         msg = json.loads(data)
         u = msg.get("usage") or {}
-        return int(u.get("input_tokens") or 0), int(u.get("output_tokens") or 0), str(msg.get("model") or "")
+        return (int(u.get("input_tokens") or 0), int(u.get("output_tokens") or 0),
+                int(u.get("cache_read_input_tokens") or 0), int(u.get("cache_creation_input_tokens") or 0),
+                str(msg.get("model") or ""))
     except (ValueError, AttributeError, TypeError):
-        return 0, 0, ""
+        return 0, 0, 0, 0, ""
+
+
+def _requested_model(body: bytes) -> str:
+    try:
+        m = json.loads(body).get("model")
+    except (ValueError, AttributeError):
+        return ""
+    return m if isinstance(m, str) else ""
 
 
 def forward(providers: ProvidersConfig | None, name: str, subpath: str, headers, body: bytes,
@@ -42,6 +53,12 @@ def forward(providers: ProvidersConfig | None, name: str, subpath: str, headers,
         return 403, b'{"error":"only /v1/messages is forwarded"}', f"refused: path {subpath!r}"
     if len(body) > MAX_BODY:
         return 413, b'{"error":"body too large"}', "refused: body too large"
+    # Only models named in providers.yaml go through, so spend is always priced from your file.
+    allowed = providers.allowed_models(name)
+    asked = _requested_model(body)
+    if allowed and asked not in allowed:
+        return 403, b'{"error":"model not listed for this provider in providers.yaml"}', \
+            f"refused: model {asked[:80]!r} is not listed for {name}"
     if ledger is not None and ledger.spent_today(name) >= spec.daily_cap_usd:
         return 429, b'{"error":"daily spend cap reached (gateway)"}', f"refused: {name} daily cap reached"
     out_headers = {k: headers.get(k) for k in PASS_HEADERS if headers.get(k)}
@@ -52,8 +69,10 @@ def forward(providers: ProvidersConfig | None, name: str, subpath: str, headers,
         with urllib.request.urlopen(req, timeout=spec.timeout_s) as resp:
             data = resp.read()
             if ledger is not None:
-                tin, tout, model = _usage(data)
-                ledger.record(name, model, "gateway", tin, tout, spec.cost(tin, tout))
+                tin, tout, cread, cwrite, model = _usage(data)
+                model = model or asked
+                ledger.record(name, model, "gateway", tin + cread + cwrite, tout,
+                              spec.cost(tin, tout, cread, cwrite, model=asked or model))
             return resp.status, data, f"forwarded to {spec.host}: {resp.status}"
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(), f"forwarded to {spec.host}: {exc.code}"

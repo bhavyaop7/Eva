@@ -67,9 +67,14 @@ class Base(unittest.TestCase):
 
 
 class Config(unittest.TestCase):
-    def test_example_refuses_until_prices_filled(self):
+    def test_example_loads_and_unpriced_provider_refused(self):
+        cfg = parse_providers(yaml.safe_load(EXAMPLE))  # loads with only an Anthropic key
+        self.assertEqual([c.model for c in cfg.roles["hunter_effort"]],
+                         ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"])
         with self.assertRaises(ProviderConfigError) as cm:
-            parse_providers(yaml.safe_load(EXAMPLE))
+            parse_providers({"providers": {"x": {"base_url": "https://x.example", "key_env": "K",
+                                                 "price_in_per_mtok": None, "price_out_per_mtok": 1,
+                                                 "daily_cap_usd": 1}}})
         self.assertIn("price", str(cm.exception))
 
     def test_demo_only_config_loads(self):
@@ -223,8 +228,9 @@ class Tunnel(unittest.TestCase):
         self.gw.close()
         self.llm.close()
 
-    def post(self, path):
-        req = urllib.request.Request(self.base + path, data=b'{"model":"m","messages":[]}', method="POST",
+    def post(self, path, model="model-a"):
+        body = json.dumps({"model": model, "messages": []}).encode()
+        req = urllib.request.Request(self.base + path, data=body, method="POST",
                                      headers={"content-type": "application/json", "x-api-key": KEY_A})
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
@@ -237,6 +243,8 @@ class Tunnel(unittest.TestCase):
         self.assertEqual(self.llm.requests[0]["headers"].get("x-api-key"), KEY_A)
         self.assertEqual(self.post("/v1/provider/evil/v1/messages"), 403)
         self.assertEqual(self.post("/v1/provider/a/v1/files"), 403)
+        # a model providers.yaml does not name is refused, so all spend is priced from your file
+        self.assertEqual(self.post("/v1/provider/a/v1/messages", model="claude-mythos-5-2"), 403)
         self.assertEqual(len(self.llm.requests), 1)
         with open(os.path.join(self.pdir, "logs", "gateway.log")) as fh:
             log = fh.read()
@@ -267,7 +275,7 @@ class GatewayHeldKeys(unittest.TestCase):
         self.llm.close()
 
     def post(self):
-        req = urllib.request.Request(self.base + "/v1/provider/a/v1/messages", data=b'{"model":"m","messages":[]}',
+        req = urllib.request.Request(self.base + "/v1/provider/a/v1/messages", data=b'{"model":"model-a","messages":[]}',
                                      method="POST", headers={"content-type": "application/json",
                                                              "x-api-key": "held-by-gateway"})
         try:
