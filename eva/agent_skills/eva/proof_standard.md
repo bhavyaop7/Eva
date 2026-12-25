@@ -63,3 +63,21 @@ without data, theoretical issues without a working request.
   control,
 - severity with a one-line reason tied to real impact,
 - the CWE, the endpoint and the method fields filled in, so EVA can replay it.
+
+## The proof script EVA runs (poc_script_code)
+
+EVA runs the `poc_script_code` of every report it cannot prove with its own validators, twice, in a
+locked container whose only exit is the gateway. Only a script that passes both runs makes the
+finding "validated"; anything else waits as unproven. Write it so a triager could run it too:
+
+- One Python 3 file, standard library only (`urllib.request`, `json`, `http.cookiejar`). No tokens,
+  passwords or cookies in it: add the header `X-Eva-Session: <label>` to send a request as a test
+  account (the gateway attaches the session). HTTP_PROXY, HTTPS_PROXY and SSL_CERT_FILE are set.
+- `python3 proof.py`: perform the attack from nothing (log in as needed through sessions, create
+  what you need on EVA's own accounts), check the effect in the live response, print
+  `EVA-PROOF-OK` and exit 0 only if the effect is there.
+- `python3 proof.py control`: send the nearest legitimate request (the attacker's own object, a
+  harmless value, the request with no payload) and apply the same check. It must not print the
+  marker. A check that passes on any answer fails here, so test for the effect itself (the
+  victim's email in the body, the reflected unescaped tag, the changed field), not for status 200.
+- Print short lines saying what you sent and saw. Finish within 60 seconds.

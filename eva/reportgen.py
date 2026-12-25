@@ -178,7 +178,22 @@ def render(program_dir: str, scope, cand: dict, evidence_get) -> str:
             continue
         L += ["```bash", curl(ev), "```",
               f"**Actual:** HTTP {ev.get('status')}", "```", _excerpt(ev.get("resp_body")), "```", ""]
-    if not checks:
+    proof_dir = os.path.join(program_dir, "proofs", str(cand.get("id")))
+    if isinstance(v.get("proof_script"), dict) and os.path.isfile(os.path.join(proof_dir, "proof.py")):
+        with open(os.path.join(proof_dir, "proof.py"), encoding="utf-8") as fh:
+            script = fh.read()
+        last = {}
+        try:
+            with open(os.path.join(proof_dir, "runs.json"), encoding="utf-8") as fh:
+                last = (json.load(fh) or [{}])[-1]
+        except (OSError, ValueError):
+            pass
+        L += [f"Proof script (EVA ran it as the attack and as a control: {v['proof_script'].get('outcome')}). "
+              "Run it with `python3 proof.py`, and with `python3 proof.py control` for the legitimate request.",
+              "", "```python", script.strip(), "```", "",
+              "**Attack run output:**", "```", _excerpt((last.get("attack_run") or {}).get("stdout")), "```",
+              "**Control run output:**", "```", _excerpt((last.get("control_run") or {}).get("stdout")), "```", ""]
+    elif not checks:
         L += ["EVA has no recorded replay for this finding yet. Write the steps from the agents' report and "
               f"your own reproduction: `{poc.get('method', 'GET')} {poc.get('path', cand['endpoint'])}`.", ""]
     L += ["## Evidence", "",

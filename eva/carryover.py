@@ -11,7 +11,8 @@ import os
 import re
 import sqlite3
 
-MAX_CHARS = 8000
+MAX_CHARS = 10000
+TRAFFIC_CHARS = 3000
 LINE = 220
 
 
@@ -59,6 +60,18 @@ def section(program_dir: str, max_chars: int = MAX_CHARS) -> str:
         out += ["", "Surface already covered (skip it unless something changed):"]
         out += [f"- {_clip(r['surface'])} / {r['risk_area']}: {r['outcome']}" for r in cov]
     text = "\n".join(out) + "\n"
-    if len(text) > max_chars:
-        text = text[:max_chars].rsplit("\n", 1)[0] + "\n- (more in hunt.db; cut to keep the brief small)\n"
+    room = max(max_chars - TRAFFIC_CHARS, max_chars // 2)
+    if len(text) > room:
+        text = text[:room].rsplit("\n", 1)[0] + "\n- (more in hunt.db; cut to keep the brief small)\n"
+    try:  # what the traffic shows is least tested, and variants of earlier findings (eva/traffic_coverage.py)
+        from . import traffic_coverage
+        open_finds = [(r["endpoint"], r["bug_class"]) for r in cands
+                      if r["status"] in ("validated", "promoted", "needs_approval", "unconfirmed")]
+        extra = traffic_coverage.brief(program_dir, open_finds)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        extra = f"\n(coverage from traffic not available: {_clip(exc)})\n"
+    cap = max(0, min(TRAFFIC_CHARS, max_chars - len(text)))
+    if len(extra) > cap:
+        extra = (extra[:cap].rsplit("\n", 1)[0] + "\n- (more in coverage/traffic.json)\n") if cap > 200 else ""
+    text += extra
     return text

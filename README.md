@@ -654,6 +654,26 @@ Harbor for the middle steps and Claude for proof, or any one of them alone.
   DeepSeek can't silently remap a Claude name), and the provider's own daily cap. `eva doctor`
   shows which model runs each job and which keys are missing.
 
+## Proof scripts, retests, writes, coverage gaps and gray-box (Dec 25)
+
+From studying OpenHack (code scans and live pentests) and ARTEX's newest releases. Both are
+AGPL-licensed, so these are EVA's own implementations of the ideas. Details: [docs/PROOFS.md](docs/PROOFS.md).
+
+- **Proof scripts:** for findings EVA's validators can't check, EVA runs the agents' proof script
+  as an attack and as a control in a locked container behind the gateway. Only a script that
+  passes both makes a finding validated.
+- **`eva retest <program>`:** runs saved proofs again to see what is still there and what is fixed.
+- **`eva matrix <program> --writes`:** the two-account pass for PUT and PATCH (and DELETE with
+  `--deletes`), with a no-login control and the victim's value put back.
+- **Coverage gaps:** what the traffic shows was never tried on each route, and sibling routes of
+  earlier findings, go into the next run's brief.
+- **`eva run <program> --source FOLDER`:** gray-box. The code's routes and risky files aim the
+  live test. The code is read, never run.
+- **Recon** follows source maps and reads routes from the original sources.
+- **Engine:** Strix's 30 newer fixes (Dec 13 to 24) are merged into EVA's engine, including
+  LiteLLM no longer loading a `.env` file on its own and sandbox processes being cleaned up when
+  an agent stops.
+
 ## Licence
 
 EVA's agent team (`eva_core/`) is built on Strix 1.8.1 (Apache-2.0). That licence requires the

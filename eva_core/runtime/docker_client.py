@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import math
 import os
 import uuid
+from pathlib import Path
 from typing import Any, cast
 
 from agents.sandbox.errors import ExposedPortUnavailableError
@@ -39,7 +41,7 @@ from agents.sandbox.sandboxes.docker import (
     _manifest_requires_sys_admin,
 )
 from agents.sandbox.session.sandbox_session import SandboxSession
-from agents.sandbox.types import ExposedPortEndpoint
+from agents.sandbox.types import ExecResult, ExposedPortEndpoint
 from docker import errors as docker_errors  # type: ignore[import-untyped, unused-ignore]
 from docker.models.containers import Container  # type: ignore[import-untyped, unused-ignore]
 from docker.types import LogConfig  # type: ignore[import-untyped, unused-ignore]
@@ -183,7 +185,35 @@ def _apply_run_labels(create_kwargs: dict[str, Any]) -> None:
 class EvaDockerSandboxSession(DockerSandboxSession):
     sandbox_network: str = ""
 
+    async def _exec_run(
+        self,
+        *,
+        cmd: list[str],
+        workdir: str | None,
+        user: str | None,
+        timeout: float | None,
+        command_for_errors: tuple[str | Path, ...],
+        kill_on_timeout: bool,
+    ) -> ExecResult:
+        """End a timed-out command with ``timeout`` instead of the SDK's cleanup.
+
+        The SDK runs ``pkill -f`` with the command line as a regular expression,
+        so a script containing ``||`` matches every process in the sandbox.
+        """
+        if kill_on_timeout and timeout is not None:
+            cmd = ["timeout", "-k", "5", str(math.ceil(timeout) + 1), *cmd]
+        return await super()._exec_run(
+            cmd=cmd,
+            workdir=workdir,
+            user=user,
+            timeout=timeout,
+            command_for_errors=command_for_errors,
+            kill_on_timeout=False,
+        )
+
     async def _resolve_exposed_port(self, port: int) -> ExposedPortEndpoint:
+        if not self.sandbox_network:
+            return await super()._resolve_exposed_port(port)
         try:
             self._container.reload()
         except docker_errors.APIError as e:
@@ -307,6 +337,9 @@ class EvaDockerSandboxClient(DockerSandboxClient):
         _eva_lock_network(self.docker_client, create_kwargs)  # Eva change
         _apply_sandbox_devices(create_kwargs)
         _apply_resource_limits(create_kwargs)
+        # An init as PID 1 reaps orphans; without one they stay zombies until
+        # the container's process limit is reached and nothing can fork.
+        create_kwargs["init"] = True
         _apply_log_limits(create_kwargs)
         _apply_run_labels(create_kwargs)
 
@@ -343,9 +376,9 @@ class EvaDockerSandboxClient(DockerSandboxClient):
         session = await super().create(**kwargs)
         network = _sandbox_network()
         inner = session._inner
-        if network and isinstance(inner, DockerSandboxSession):
+        if isinstance(inner, DockerSandboxSession):
             inner.__class__ = EvaDockerSandboxSession
-            cast("EvaDockerSandboxSession", inner).sandbox_network = network
+            cast("EvaDockerSandboxSession", inner).sandbox_network = network or ""
         return session
 
     async def delete(self, session: SandboxSession) -> SandboxSession:

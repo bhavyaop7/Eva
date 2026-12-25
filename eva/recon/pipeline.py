@@ -30,6 +30,7 @@ JS_PATH = re.compile(r"""["'`](/(?:[A-Za-z0-9_\-.~]+/?)*[A-Za-z0-9_\-.~]*(?:\$\{
 JS_TEMPLATE = re.compile(r"`(?:\$\{[^}`]{1,80}\})?(/(?:[A-Za-z0-9_\-.~/]|\$\{[^}`]{1,80}\})*)`")
 _SLOT = re.compile(r"\$\{[^}`]{1,80}\}")
 API_HINT = re.compile(r"^/(api|rest|v\d+|graphql|auth|admin|user|account)", re.I)
+SOURCE_MAP = re.compile(r"[#@]\s*sourceMappingURL=(\S+)")
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
 
@@ -128,7 +129,7 @@ def run_recon(egress, scope: Scope, out_dir: str, seeds: list[str], *, session: 
     queue: deque[str] = deque()
     seen: set[str] = set()
     out_of_scope: dict[str, str] = {}
-    pages, js_files, forms = [], [], []
+    pages, js_files, forms, source_maps = [], [], [], []
     endpoints: dict[str, dict] = {}
     refusals: list[dict] = []
     requests_made = 0
@@ -226,12 +227,31 @@ def run_recon(egress, scope: Scope, out_dir: str, seeds: list[str], *, session: 
             for js in parser.inline_js:
                 for p in _js_paths(js):
                     add_endpoint(p, f"inline script on {url}", eid)
+        elif path.endswith(".map") and status == 200 and body.lstrip().startswith("{"):
+            # A source map: the original (unminified) source files, often with routes and
+            # internal names the bundle hides. Read for paths only; never run.
+            try:
+                sm = json.loads(body)
+            except ValueError:
+                sm = None
+            if isinstance(sm, dict) and isinstance(sm.get("sources"), list):
+                contents = [c for c in (sm.get("sourcesContent") or []) if isinstance(c, str)]
+                paths = sorted({p for c in contents for p in _js_paths(c)})
+                source_maps.append({"url": url, "evidence_id": eid, "sources": len(sm["sources"]),
+                                    "with_source_text": len(contents), "paths_found": len(paths),
+                                    "sample_sources": [str(x)[:120] for x in sm["sources"][:15]]})
+                for p in paths:
+                    if API_HINT.match(p):
+                        add_endpoint(p, f"source map {path}", eid)
         elif "javascript" in ctype or path.endswith(".js"):
             paths = _js_paths(body)
             js_files.append({"url": url, "evidence_id": eid, "paths_found": len(paths)})
             for p in paths:
                 if API_HINT.match(p):
                     add_endpoint(p, f"js {path}", eid)
+            m = SOURCE_MAP.search(body[-4000:])
+            if m and not m.group(1).startswith("data:"):
+                enqueue(urljoin(url, m.group(1)), f"source map of {url}")
         elif path == "/robots.txt" and status == 200:
             for line in body.splitlines():
                 if line.lower().startswith(("disallow:", "allow:", "sitemap:")):
@@ -262,12 +282,13 @@ def run_recon(egress, scope: Scope, out_dir: str, seeds: list[str], *, session: 
         "endpoints.json": sorted(endpoints.values(), key=lambda x: x["endpoint"]),
         "forms.json": forms,
         "js_files.json": js_files,
+        "source_maps.json": source_maps,
         "out_of_scope.json": [{"url": u, "reason": why} for u, why in sorted(out_of_scope.items())],
         "refusals.json": refusals,
     }
     summary = {"requests": requests_made, "pages": len(pages), "endpoints": len(endpoints),
                "object_id_endpoints": sum(1 for e in endpoints.values() if e["has_object_id"]),
-               "forms": len(forms), "js_files": len(js_files), "out_of_scope_skipped": len(out_of_scope),
+               "forms": len(forms), "js_files": len(js_files), "source_maps": len(source_maps), "out_of_scope_skipped": len(out_of_scope),
                "refused_by_gateway": len(refusals), "repeated_bodies_skipped": duplicate_bodies,
                "stopped_at_page_cap": bool(queue)}
     result["summary.json"] = summary

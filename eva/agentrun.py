@@ -228,7 +228,7 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
     if not re.fullmatch(r"[A-Za-z0-9.-]+:\d{1,5}", gateway_proxy or ""):
         raise EvaRefused("EVA_GATEWAY_PROXY must be host:port of the gateway's proxy listener")
 
-    user_targets, rest, notes, i = [], [], [], 0
+    user_targets, rest, notes, sources, i = [], [], [], [], 0
     while i < len(extra):
         a = extra[i]
         if a in ("--instruction", "--instruction-file") and i + 1 < len(extra):
@@ -237,6 +237,10 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
             else:
                 with open(extra[i + 1], encoding="utf-8") as fh:
                     notes.append(fh.read())
+            i += 2
+            continue
+        if a == "--source" and i + 1 < len(extra):  # gray-box: a source folder you have (eva/source_review.py)
+            sources.append(os.path.abspath(extra[i + 1]))
             i += 2
             continue
         if a in ("--target", "-t") and i + 1 < len(extra):
@@ -267,6 +271,9 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
     if not targets:
         raise EvaRefused("scope.yaml has no host EVA can use as a target (wildcards need --target)")
     check_targets(scope, targets)
+    for src in sources:
+        if not os.path.isdir(src):
+            raise EvaRefused(f"--source {src!r} is not a folder on this computer")
 
     work = os.path.join(program_dir, "agents")
     home = os.path.join(work, "home")
@@ -295,6 +302,11 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
         except (OSError, ValueError) as exc:
             print(f"chains not updated: {exc}", file=sys.stderr)
         fh.write(chains.section(program_dir))
+        from . import source_review
+
+        for src in sources:
+            text, _res = source_review.prepare(program_dir, src)
+            fh.write(text)
         if notes:
             fh.write("\n## Your notes for this run\n\n" + "\n\n".join(n.strip() for n in notes) + "\n")
 
@@ -332,6 +344,8 @@ def plan(program_dir: str, scope: Scope, *, gateway_url: str, gateway_proxy: str
         argv.append("-n")
     for t in targets:
         argv += ["--target", t]
+    for src in sources:  # a local folder: the agents get a read copy in their sandbox
+        argv += ["--target", src]
     argv += ["--instruction-file", instr]
     for wf in agentskills.workspace_files(root):
         argv += ["--workspace-file", wf]

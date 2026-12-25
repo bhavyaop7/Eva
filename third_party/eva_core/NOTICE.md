@@ -5,6 +5,9 @@ Copyright the Strix authors, licensed under the Apache License 2.0 (third_party/
 also eva_core/LICENSE). This notice and the licence must stay with the code.
 
 - Source: Strix 1.8.1, upstream commit 0ac7e0ee646a00a29edbd771ef265141e39dc207.
+- Updated Dec 25, 2026 to upstream main at commit 1435efc2 (the 30 upstream commits from Dec 13
+  to Dec 24 after 1.8.1; no newer release exists), merged with EVA's changes below. pyproject.upstream.toml
+  and uv.lock are that commit's, unchanged.
   The copy you supplied (strix-main.zip in bhavyaop7/skills) was compared file by file
   with that commit and is identical.
 - Where it is: eva_core/ (the package, upstream "strix/"), tests_core/ (its tests, upstream

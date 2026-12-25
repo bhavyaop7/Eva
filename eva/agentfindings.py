@@ -25,6 +25,7 @@ import sys
 import time
 import urllib.parse
 
+from . import proof
 from .hunt import promote
 from .scope.gate import decide
 from .agentrun import scope_targets
@@ -156,7 +157,7 @@ def _linked_evidence(store, url: str, method: str, start: float | None, end: flo
 
 
 def import_run(program_dir: str, scope, db, run_dir: str, *, make_validator=None, egress=None, evidence_store=None,
-               since: float | None = None, until: float | None = None) -> list[dict]:
+               since: float | None = None, until: float | None = None, proof_runner=None) -> list[dict]:
     """Import one agent run. Returns one dict per report with what happened to it."""
     reports = load_reports(run_dir)
     run_name = os.path.basename(os.path.normpath(run_dir))
@@ -223,6 +224,18 @@ def import_run(program_dir: str, scope, db, run_dir: str, *, make_validator=None
                 status, reason = "rejected", f"EVA's validator: {v.get('reason')}"
             else:
                 status, reason = "unconfirmed", f"EVA could not reproduce it ({verdict}): {v.get('reason')}"
+        script = str(rep.get("poc_script_code") or "")
+        if status == "unconfirmed" and proof_runner is not None and script.strip():
+            # no built-in validator proved it, so run the agents' own proof script as attack and control
+            pr = proof_runner.run(script)
+            proof.save(program_dir, cid, script, pr)
+            v = {**(v or {}), "proof_script": {k: pr.get(k) for k in ("outcome", "reason", "sha256", "ran_at")}}
+            if pr["outcome"] == "proven":
+                status = "validated"
+                v.update(verdict="confirmed", control_ok=True, method="proof_script", reason=pr["reason"])
+                reason = f"EVA ran the agents' proof script: {pr['reason']} (proofs/{cid}/)"
+            else:
+                reason = f"{reason}; proof script {pr['outcome'].replace('_', ' ')}: {pr['reason']}"
         triage = {"verdict": "needs_human", "provider": "none (found by the agents)", "reason": reason}
         db.set_candidate(cid, status=status, validation=v or {}, triage=triage)
         record = {**cand, "status": status, "gate_reason": reason, "validation": v, "triage": triage}

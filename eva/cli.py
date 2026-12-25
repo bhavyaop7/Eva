@@ -161,6 +161,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--plan-only", action="store_true", help="print what would run, run nothing")
     s.add_argument("--focus", choices=sorted(FOCUS), help="spend this run on one area first "
                    "(business_logic, access_control, auth, injection, client_side)")
+    s.add_argument("--source", action="append", default=[], metavar="FOLDER",
+                   help="gray-box: a folder with the program's source code; its routes and risky files aim the "
+                        "live test (the code is read, never run)")
     s.add_argument("agent_args", nargs="*", help="agent options, after -- (e.g. -- --scan-mode deep)")
     s = sub.add_parser("skills", help="turn the security skills in your skill zip into agent skill pages "
                        "(kb/agent-skills); read from the zip, never extracted or run")
@@ -197,6 +200,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("program")
     s.add_argument("--limit", type=int, default=40, help="most endpoints to try (default 40; about 5 requests each)")
     s.add_argument("--gateway", help="URL of the running gateway (default: one in this process)")
+    s.add_argument("--writes", action="store_true",
+                   help="also try the victim's PUT/PATCH edits as the attacker (marker field, no-login control, restore)")
+    s.add_argument("--deletes", action="store_true", help="with --writes: also try DELETE (removes the victim's object)")
+    s = sub.add_parser("retest", help="run saved proof scripts again (attack and control): fixed or still there")
+    s.add_argument("program")
+    s.add_argument("ids", nargs="*", help="candidate ids (default: every saved proof)")
     s = sub.add_parser("chains", help="pairs of EVA's findings that make a higher-severity chain, with the proof left")
     s.add_argument("program")
     s.add_argument("--json", action="store_true")
@@ -1088,6 +1097,12 @@ def cmd_matrix(args) -> int:
               "with no login (GET only, through the gateway)")
         out = authz_matrix.run(_program_dir(args), sc, db, lambda base: Validator(egress, base),
                                limit=args.limit, egress=egress)
+        if getattr(args, "writes", False):
+            print("write pass: the victim's PUT/PATCH edits" + (" and DELETEs" if args.deletes else "")
+                  + " tried as the attacker, with a no-login control (EVA's own test accounts only)")
+            w = authz_matrix.run_writes(_program_dir(args), sc, db, egress, limit=args.limit, deletes=args.deletes)
+            out["tested"] += w["tested"]
+            out["confirmed"] += w["confirmed"]
     finally:
         db.close()
         if gw is not None:
@@ -1330,10 +1345,11 @@ def _eva_import(args, pdir, scope, run_dir=None) -> int:
     ev_path = os.path.join(pdir, "evidence.db")
     if os.path.exists(ev_path):
         store = EvidenceStore(ev_path, scope.program, Redactor())
+    runner = _proof_runner(pdir) if args.gateway else None
     db = HuntDB(os.path.join(pdir, "hunt.db"))
     try:
         res = import_run(pdir, scope, db, run_dir, make_validator=make_validator, egress=egress,
-                         evidence_store=store)
+                         evidence_store=store, proof_runner=runner)
     finally:
         db.close()
         if store:
@@ -1343,6 +1359,36 @@ def _eva_import(args, pdir, scope, run_dir=None) -> int:
     n = sum(1 for r in res if r.get("status") == "validated")
     print(f"{len(res)} agent report(s); {n} validated by EVA and drafted in review/. EVA never submits.")
     _send_alerts(args, pdir, scope, args.gateway)
+    return 0
+
+
+def _proof_runner(pdir: str):
+    """The proof-script runner (eva/proof.py), or None with a printed reason when it can't run here."""
+    from . import proof
+    if os.environ.get("EVA_PROOF_SCRIPTS", "1").lower() in ("0", "off", "false", "no"):
+        return None
+    try:
+        return proof.ProofRunner.from_env(pdir)
+    except proof.ProofUnavailable as exc:
+        print(f"proof scripts not run: {exc}", file=sys.stderr)
+        return None
+
+
+def cmd_retest(args) -> int:
+    from . import proof
+    pdir = _program_dir(args)
+    runner = _proof_runner(pdir)
+    if runner is None:
+        print("REFUSED: retests run proof scripts in a container on the tools network; set EVA_TOOLS_NETWORK "
+              "and EVA_GATEWAY_PROXY (see docs/PROOFS.md)", file=sys.stderr)
+        return 2
+    res = proof.retest(pdir, runner, args.ids or None)
+    if not res:
+        print("no saved proof scripts for this program yet (proofs/<candidate>/proof.py)")
+        return 0
+    for r in res:
+        print(f"{r['candidate_id']}: {r['result']}: {r['reason']}")
+    print(f"{len(res)} retested; results in retest/. A proof that no longer works usually means the issue is fixed.")
     return 0
 
 
@@ -1381,7 +1427,7 @@ def cmd_eva(args) -> int:
             sessions = []
         plan = agentrun.plan(pdir, scope, gateway_url=args.gateway, gateway_proxy=args.proxy or "",
                              tools_network=args.tools_network or "", providers=cfg, provider_role=args.role,
-                             extra_args=[a for a in args.agent_args if a != "--"] + focus_args(args.focus or (os.environ.get("EVA_FOCUS") if os.environ.get("EVA_FOCUS") in FOCUS else None)),
+                             extra_args=[a for a in args.agent_args if a != "--"] + [x for src in getattr(args, "source", []) for x in ("--source", src)] + focus_args(args.focus or (os.environ.get("EVA_FOCUS") if os.environ.get("EVA_FOCUS") in FOCUS else None)),
                              sessions=sessions,
                              interactive=args.interactive)
     except (agentrun.EvaRefused, OSError) as exc:
@@ -1439,4 +1485,4 @@ def cmd_agent_skills(args) -> int:
 _COMMANDS.update({"serve": cmd_serve, "skills": cmd_agent_skills, "health": cmd_health, "run": cmd_eva,
                   "import-findings": cmd_eva_import})
 _COMMANDS.update({"update": cmd_update, "alerts": cmd_alerts, "doctor": cmd_doctor, "draft": cmd_draft, "approve": cmd_approve, "prepare": cmd_prepare, "go": cmd_go, "accounts": cmd_accounts,
-                  "kb": cmd_kb, "matrix": cmd_matrix})
+                  "kb": cmd_kb, "matrix": cmd_matrix, "retest": cmd_retest})

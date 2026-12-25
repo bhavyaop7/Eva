@@ -242,7 +242,10 @@ class NothingSubmits(unittest.TestCase):
                    os.path.join("eva", "browser", "cdp.py"),
                    # alerts.py: posts a fixed-format message for a confirmed P1/P2 to the alert channels
                    # set in .env (api.telegram.org, a discord.com webhook, an https ntfy URL); never a target.
-                   os.path.join("eva", "alerts.py")}
+                   os.path.join("eva", "alerts.py"),
+                   # source_review.py: opens no connection; its regexes name HTTP client calls
+                   # (urlopen, requests.get, fetch) to find risky files in a source folder
+                   os.path.join("eva", "source_review.py")}
         net = re.compile(r"urlopen|HTTPConnection|HTTPSConnection|socket\.|requests\.|http\.client|smtplib")
         offenders = []
         for base, _, files in os.walk(os.path.join(helpers.ROOT, "eva")):

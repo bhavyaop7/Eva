@@ -1005,3 +1005,27 @@ WAF bypass and encoding material.
   `test-outputs/test-output-any-provider-full-suite.txt`. Images rebuilt with this code; the
   Docker tests (sandbox, egress bypass, agents in Docker with the new `/v1/route` base, VPS stack)
   passed: `test-outputs/test-output-any-provider-docker.txt`.
+
+## Proof scripts, retests, writes, coverage gaps, gray-box, Strix fixes (Dec 25)
+
+What was run here, and what was not:
+
+- Full EVA suite with Docker running: 447 tests; the one failure (the network-module allowlist did not yet list eva/source_review.py, whose regexes name HTTP client calls) is fixed and that test passes; output in test-outputs/test-output-dec25-full-suite.txt.
+- Strix upstream: the 30 commits after 1.8.1 (Dec 13 to 24, main at 1435efc2) merged into eva_core
+  with EVA's renaming applied to both sides first; 2 conflicts fixed by hand (runner.py,
+  test_cost_tracking.py). Engine suite: 3,082 passed, 4 skipped, 3 xfailed (one test needed the
+  upstream pyproject.toml it reads, now copied to third_party/eva_core/).
+- Proof scripts (tests/test_proof_scripts.py): verdict rules, the docker command (no mounts, the
+  script on stdin, read-only, no capabilities, user 10001, tools network, proxy settings, CA by
+  environment), import of an agent report into validated only when both runs pass, retest. The
+  Docker test ran real containers of eva:dev on an internal network with a stand-in proxy: attack
+  run printed the marker, control run did not, writing to the filesystem failed, the CA arrived,
+  a direct connection with the proxy unset failed.
+- Write pass (tests/test_matrix_writes.py): against a stand-in app: vulnerable app confirmed and the
+  victim's value restored; safe app not reproduced; no-login write reported as broken auth; a held
+  write not retried; DELETE both ways; picking writes from the evidence log; duplicates not filed twice.
+- Coverage from traffic and source maps (tests/test_traffic_coverage.py), gray-box
+  (tests/test_source_review.py): passed.
+- NOT run: a proof script written by a real agent against a real program, the write pass against a
+  real app through the real gateway's write policy, and `--source` with a real agent run. These
+  need your keys and a program.
